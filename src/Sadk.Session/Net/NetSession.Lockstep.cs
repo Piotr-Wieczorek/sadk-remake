@@ -384,9 +384,8 @@ public sealed partial class NetSession
             return;
         }
         data = AdmitBlock(slot, data);
-        // the newest package of each slot: a resync's player sends from the one after it (docs/remake/multiplayer.md §5)
-        if (collected.AddReceived(data, from) && TickPackage.IsPackage(data, out int tick))
-            lastBlock[slot] = Math.Max(tick, lastBlock.GetValueOrDefault(slot, int.MinValue));
+        // whose blocks came under the net id: a player who comes back has its blocks under its new one (RebindBlocks)
+        if (collected.AddReceived(data, from)) blockSlots[from] = slot;
     }
 
     /// <summary>

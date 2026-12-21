@@ -144,7 +144,8 @@ public sealed partial class NetSession
             if (slot >= 0)
             {
                 resyncing.Remove(user);
-                if (resyncHold && resyncing.Count == 0) resyncHold = false;
+                // a resync with nobody left ends; a load goes on for the host alone (DropForNow)
+                if (resyncHold && resyncing.Count == 0 && matchLoad is null) resyncHold = false;
                 // the remake's: in a running match the slot waits for the player (docs/remake/multiplayer.md §5)
                 if (!DropForNow(slot)) HandlePlayerLeft(description.Slots[slot].Owner, user, -1);
             }

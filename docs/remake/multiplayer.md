@@ -175,18 +175,88 @@ capture of another net tick is not handed over, and the save is asked for again.
 - **Reconnect** [decision 3]: a player whose connection ends in a running match keeps its slot (found again by its `NetGuid`) for
   60 s (`ReconnectSeconds`); the match waits for everyone with a letter. The player's game runs the packages it has, then comes
   back by itself on its own socket (a greeting that comes back to a slot, `RejoinEvent` 0x3000e), gets the host's world, and the
-  match goes on. A player who does not come back in time leaves as by the original's leave rule (0x3000b, 0x2002B).
-- **Host change** (network-session.md §3.9, the original's reconnect machine, ported): a player whose host connection ended runs
-  out the packages that came (state 1), then tries the old host (the remake's: two tries; a host that is still there keeps the
-  slot as above), then the next host by the original's rule, the first player in slot order (the remake leaves a player reached
-  only through the relay to the last). The next host becomes the host on its own socket (`IRejoinLink.BecomeHost`), so the address
-  the others know stays valid; the others learn every player's addresses from the host's peer list at the match start
-  (`PeerAddressesEvent`) and come back to it with `timeClientWaits`, `timesClientRetries` and `timeClientWaitsFailed`
-  (`network.ini [Reconnector]`). The new host waits `timeHostWaitForClients` (30 s) or until everyone is back, removes the missing
-  with 0x2002B and sends 0x3000f; the match goes on. A player that froze where the new host did goes on as in the original; one
-  that froze elsewhere gets the new host's world (the original kicks it with `!COULD NOT RECONNECT`). A player whose next host is
-  not reached either hosts alone (`Reconnector_DropRemotePlayers`). The remake keeps the net tick length and the driver's sub-tick
-  across the change (the original resets them to 4 and 0): every peer froze at the same point, so they agree without it.
+  match goes on. The host's packages know a block by the net id of the connection it came on, and the player comes back on a new
+  one: the blocks it sent before are bound to its new net id (`NetSession.RebindBlocks`, `TickPackageList.Rebind`), so a package
+  the host holds counts as sent; the player sends from the first one at or after the host's net tick that the host's packages
+  lack, and the host puts in one with its own check for each it lacks below its net tick (`NetSession.SendResync`). The host
+  often holds the player's packages up to its own net tick, when its own machine stopped for longer than the disconnect timeout
+  or it held the match for another player
+  (`RejoinTests.APlayerDroppedWhileTheHostHoldsItsNewestPackagesComesBackAndTheMatchGoesOn`). A hold for the host's world ends with
+  the connection it came on: a player that loses the host whose world it waits for comes back again without waiting for that
+  world (one that had come is still loaded, and its tick is the frozen point), and the host it reaches, or the player itself as
+  the next host, holds anew (`RejoinTests.APlayerHeldForTheWorldOfAHostThatIsGoneHostsNextAndTheMatchGoesOn`). A player who does
+  not come back in time leaves as by the original's leave rule (0x3000b, 0x2002B). A save the host loads into the match (§9) goes
+  on when every player of its round dropped: the host loads it alone, and a player who comes back gets the loaded world.
+- **Host change** (network-session.md §3.9, the original's reconnect machine, ported, with the remake's order, walk and way back):
+  a player whose host connection ended runs out the packages that came (state 1), then tries the old host (the remake's: two
+  tries; a host that is still there keeps the slot as above), then walks the order below. The next host becomes the host on its
+  own socket (`IRejoinLink.BecomeHost`), so the address the others know stays valid; the others learn every player's addresses
+  from the host's peer list (`PeerAddressesEvent`) and come back to it with `timeClientWaits`, `timesClientRetries` and
+  `timeClientWaitsFailed` (`network.ini [Reconnector]`). The new host waits `timeHostWaitForClients` (30 s) or until everyone is
+  back and sends 0x3000f. A player that froze where the new host did goes on as in the original; one that froze elsewhere gets the
+  new host's world (the original kicks it with `!COULD NOT RECONNECT`) and waits for it: the new host holds it (`ResyncHold`)
+  before its 0x3000f, whose world comes later, once the new host's driver has captured it, so the player does not run on from its
+  own frozen world in between (`RejoinTests.APlayerBackWithANewHostThatResyncsItWaitsForTheWorldAndTheMatchGoesOn`). The remake
+  keeps the net tick length and the driver's sub-tick across the change (the original resets them to 4 and 0): every peer froze
+  at the same point, so they agree without it.
+
+  **The invariant: a match has one host.** Two machines that can reach each other never both go on hosting it; a machine goes on
+  hosting without a player only when the two could not reach each other for the whole change (a partition), and then each side
+  is told. The original breaks it: its next host is the first player of the host's peer list, and a player that does not reach
+  that one hosts alone (`Reconnector_DropRemotePlayers` S 004109b0), so every player that missed the next host for a moment, and
+  every player the others passed over, became a host of its own. The remake keeps it by three rules:
+
+  1. **One order, alike on every machine** (`NetSession.Succession`): the human slots in slot order, the players the peer list
+     shows as come through the relay after the others (they cannot be reached directly). It is taken once per match, when it
+     starts running, from what every machine holds alike: the slots, which never move, and the peer list, which the host sends to
+     everyone on the session lane on every join in the room, so that each list arrives before the start does. A player's
+     own place is the one the others give it (its own entry in the list, not what it thinks of itself), and nothing in it depends
+     on a player's state at the moment: a dropped player keeps its place, as does one just back. Out of it are only the players
+     gone for good (`leftPlayers`: left by 0x3000b, kicked, or removed after their 60 s, the host's word to everyone).
+  2. **The walk**: after the old host's tries, a machine tries the players before it in the order, one after the other, with
+     `timesClientRetries` tries each; one that answers as a host is joined; one that does not is passed over; the machine whose
+     own place comes hosts. Every machine passes over the same players in the same time, so the first player that is there hosts
+     and the others reach it.
+  3. **The way back** (`NetSession.PumpProbes`, `IHostLink.Probe`): a machine that hosts by the walk keeps trying, for 60 s
+     (`ReconnectSeconds`) from then and every `timeClientWaitsFailed` seconds, the old host and every player before it in the
+     order, from its own socket and without letting its players go (a connection that comes back to a slot, closed once it is
+     answered). When one answers as a host, this host gives way: it tells its players to follow (`HostMoves` 0x3f009, the slot of
+     the host to follow), closes, comes back to that host as a player and gets its world (the resync above); its players do the
+     same without trying it first. The test is the same on both sides, so between two hosts that reach each other exactly one gives
+     way: the old host never does (it never learned of a change), and of two others the later in the order does.
+
+  A player that is missing when the new host's wait ends stays dropped (the remake's: the original removes it with 0x2002B), with
+  its 60 s counted from the change: the match waits for it as for any dropped player, so a machine that gave way, its players and
+  a player that was slow in its tries come back and get the new host's world instead of being removed after 30 s
+  (`APlayerBackAfterTheNewHostsWaitGetsItsWorldAndTheMatchGoesOn`). With the world comes the host's view of the lockstep, the
+  checks it expects and the players gone for good, which replaces the player's own: a machine that gave way counted itself alone
+  and had removed the old host, and a player that comes back after the new host's wait never gets its 0x3000f and still counted
+  the old host. One that is not back in 60 s leaves as above, and a machine that comes back after that is refused
+  (`!COULD NOT RECONNECT`) and its session ends, so it does not go on hosting a match of its own.
+
+  Why every view comes to one host (the tests are `RejoinTests`):
+  - **A dropped player that is alive**: it does not know it is dropped, and nobody passes it over for it; it hosts if its place
+    comes first and the others come to it, or it walks to the one before it like everyone else
+    (`AHostGoneWhileAPlayerIsDroppedLeavesOneHost`).
+  - **The others**: they hold the same order and walk it in the same time.
+  - **A host gone during the player's 60 s**: the same, the dropped player's place stays where it was.
+  - **A host gone just after the player's return, before the others heard of it**: a return changes no place, so nothing differs.
+  - **A host gone during a resync or a load**: the hold for the host's world ends with the connection (above); a load goes with
+    the host whose save it was, and the match goes on from the new host's world. A player whose host's world came but was not
+    loaded yet when it hosts next (its driver stood still through its tries) loads that world as the match's and starts the
+    lockstep again from its net tick, as at the change, and the players that come back get it
+    (`APlayerWhoseWorldCameButIsNotLoadedHostsNextAndTheMatchGoesOn`); it takes no load of its own before.
+  - **Two machines that still disagree for a moment**: a machine that was slow (its machine stood still during its tries) hosts
+    later than one after it, which then reaches it and gives way (`ALateNextHostIsJoinedByTheOneThatHostedBeforeIt`); the old host
+    that was only slow (its machine stood still longer than the others' tries, and the player's wait as a host) is reached by the
+    player that hosted, which comes back to it with its slot kept (`AHostThatWasOnlySlowGetsItsPlayerBack`). A player that was
+    back with the machine that gives way, or still on its way to it, goes to the host it names at once.
+
+  **A partition** (two groups that cannot reach each other): each group walks to its own first player, which tries the others for
+  60 s; when none answered, it says so ("the players before this one in the order were not reached: the match goes on here
+  without them") and goes on as the host of its group, and the missing leave after their 60 s with the leave letter. The other
+  group does the same. Groups that reach each other again within those 60 s come to one host as above (the later gives way);
+  after them the two matches do not join again.
 
 A resynced player's command log begins at the resync and says so (`CommandLog.StartTick`, as every log of a world loaded from a
 save): its replay runs from the host's save of that tick (`WorldInputs.Save`) and is refused without it, never run from the map; the
@@ -292,7 +362,7 @@ agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
   hash; a replay compares the checks net tick
   by net tick and names what differs. A log of format 1 to 10 is read for its header and its commands, not for its checksums (the
   original's form): a replay of it runs unproven (`ReplayResult.Proven`, headless `replay` says so).
-- **Protocol** `0x5adc0006`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
+- **Protocol** `0x5adc0007`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
 
 ## 7. Tests
 

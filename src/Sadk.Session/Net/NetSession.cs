@@ -348,9 +348,11 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>); 4: the room's save and the autosave interval; 5: the
     /// net tick's check in place of the original's checksum (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6); 6: the
     /// mods' session messages (<see cref="SessionMessageEvent"/>), the slot's values, nation and count, and one wire form of
-    /// commands (the base game's in the remake's form as a mod's, <see cref="CommandEvent"/>).
+    /// commands (the base game's in the remake's form as a mod's, <see cref="CommandEvent"/>); 7: the host change's order, walk and
+    /// way back (<see cref="NetEventIds.HostMoves"/>, a new host's probes; a player missing after the new host's wait stays dropped;
+    /// the resync's world carries the host's view of the lockstep, the checks it expects and the players gone for good).
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0006;
+    public const int RemakeProtocolVersion = 0x5adc0007;
 
     readonly object sync = new();
     INetLink link;
@@ -556,6 +558,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                         break;
                     case NetLinkEventKind.Received:
                         Received(report.From, report.Channel, report.Data!);
+                        break;
+                    case NetLinkEventKind.HostFound:
+                        HostFound(report.Reason ?? "");
                         break;
                 }
             }
@@ -782,6 +787,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 break;
             case IntEvent { Type: NetEventIds.ResyncHold or NetEventIds.ResyncReady or NetEventIds.ResyncLoaded } resync:
                 HandleResyncEvent(resync);
+                break;
+            case IntEvent { Type: NetEventIds.HostMoves } moves:
+                if (!IsHost && e.SenderId == NetIds.Host) HandleHostMoves(moves.Value);
                 break;
             case RejoinEvent rejoin:
                 if (IsHost) HandleRejoin(rejoin);

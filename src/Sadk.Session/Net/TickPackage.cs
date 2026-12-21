@@ -68,6 +68,19 @@ public sealed class TickPackage
     }
 
     /// <summary>
+    /// The remake's: the blocks of contributor <paramref name="from"/> count as <paramref name="to"/>'s (a player who comes back on a
+    /// new connection has a new net id, docs/remake/multiplayer.md §5). The bytes stay as they are; when <paramref name="to"/> has a
+    /// block already, <paramref name="from"/> is only forgotten.
+    /// </summary>
+    public void Rebind(uint from, uint to)
+    {
+        int i = contributors.IndexOf(from);
+        if (i < 0 || from == to || to == NetIds.None) return;
+        if (contributors.Contains(to)) contributors.RemoveAt(i);
+        else contributors[i] = to;
+    }
+
+    /// <summary>
     /// The package as sent: the header and the events.
     /// </summary>
     public byte[] ToBytes()
@@ -127,6 +140,14 @@ public sealed class TickPackageList
     {
         if (!TickPackage.IsPackage(data, out int tick)) return false;
         return FindOrCreate(tick).AppendBlock(data, contributor);
+    }
+
+    /// <summary>
+    /// <see cref="TickPackage.Rebind"/> in every package.
+    /// </summary>
+    public void Rebind(uint from, uint to)
+    {
+        foreach (var p in packages.Values) p.Rebind(from, to);
     }
 
     public void EraseOlderThan(int tick)

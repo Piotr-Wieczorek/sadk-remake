@@ -17067,6 +17067,9 @@ type enum Sadk.Session.Net.EventSender : System.Byte
 enum Sadk.Session.Net.EventSender.Connection = 1
 enum Sadk.Session.Net.EventSender.Host = 0
 enum Sadk.Session.Net.EventSender.SlotOwner = 2
+type interface Sadk.Session.Net.IHostLink : Sadk.Session.Net.INetLink, System.IDisposable
+Sadk.Session.Net.IRejoinLink Sadk.Session.Net.IHostLink.BecomeClient()
+System.Void Sadk.Session.Net.IHostLink.Probe(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
 type interface Sadk.Session.Net.IListeningLink : Sadk.Session.Net.INetLink, System.IDisposable
 System.Int32 Sadk.Session.Net.IListeningLink.Port { get; }
 type interface Sadk.Session.Net.INetLink : System.IDisposable
@@ -17134,6 +17137,7 @@ System.UInt32 Sadk.Session.Net.NetLinkEvent.From { get; init; }
 type enum Sadk.Session.Net.NetLinkEventKind : System.Byte
 enum Sadk.Session.Net.NetLinkEventKind.Connected = 1
 enum Sadk.Session.Net.NetLinkEventKind.Disconnected = 2
+enum Sadk.Session.Net.NetLinkEventKind.HostFound = 3
 enum Sadk.Session.Net.NetLinkEventKind.Received = 0
 type sealed record Sadk.Session.Net.NetLinkKind : System.IEquatable<Sadk.Session.Net.NetLinkKind>
 Sadk.Session.Net.NetLinkKind.ctor(System.Func<Sadk.Session.Net.NetLinkListen, Sadk.Session.Net.INetLink> Listen, System.Func<Sadk.Session.Net.NetLinkConnect, Sadk.Session.Net.INetLink> Connect)
@@ -17181,11 +17185,13 @@ System.Void Sadk.Session.Net.TcpLink.Disconnect(System.UInt32 user)
 System.Void Sadk.Session.Net.TcpLink.Ping()
 System.Void Sadk.Session.Net.TcpLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
 Sadk.Session.Net.INetLink Sadk.Session.Net.UdpLink.BecomeHost()
+Sadk.Session.Net.IRejoinLink Sadk.Session.Net.UdpLink.BecomeClient()
 System.Boolean Sadk.Session.Net.UdpLink.TryReceive(out Sadk.Session.Net.NetLinkEvent report)
 System.Int32 Sadk.Session.Net.UdpLink.LatencyMs(System.UInt32 user)
 System.Void Sadk.Session.Net.UdpLink.CloseSession()
 System.Void Sadk.Session.Net.UdpLink.Disconnect(System.UInt32 user)
 System.Void Sadk.Session.Net.UdpLink.Ping()
+System.Void Sadk.Session.Net.UdpLink.Probe(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
 System.Void Sadk.Session.Net.UdpLink.Rejoin(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
 System.Void Sadk.Session.Net.UdpLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
 type record struct Sadk.Session.NetTickState : System.IEquatable<Sadk.Session.NetTickState>

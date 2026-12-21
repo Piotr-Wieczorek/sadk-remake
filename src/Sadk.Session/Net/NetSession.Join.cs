@@ -497,7 +497,8 @@ public sealed partial class NetSession
 
     /// <summary>
     /// <c>BeginGameRunning</c> S 0040b270 (<c>GameStarting</c> → <c>GameRunning</c>; refused while the error latch is set):
-    /// net tick, base tick and sub-tick 0, not in sync, the checksum log cleared.
+    /// net tick, base tick and sub-tick 0, not in sync, the checksum log cleared; the remake's order of a host change taken
+    /// (<see cref="TakeSuccession"/>).
     /// </summary>
     bool BeginGameRunning()
     {
@@ -509,6 +510,7 @@ public sealed partial class NetSession
         checksums.Clear();
         parted.Clear();
         lastPing = clock();
+        TakeSuccession();
         return true;
     }
 }

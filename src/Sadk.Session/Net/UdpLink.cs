@@ -45,7 +45,7 @@ public sealed record UdpPeerInfo(uint Id, IPEndPoint Remote, LinkPath Path, IRea
 /// transfer never holds the lockstep back), <see cref="NetChannel.Redundant"/> an unreliable one. A frame is a kind byte, the
 /// session channel, the sender's and the receiver's net ids, then the message.
 /// </summary>
-public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
+public sealed class UdpLink : IRejoinLink, IHostLink, IListeningLink, INodeOwner
 {
     internal const byte ChannelCount = 3;
     const byte SessionLane = 0, FileLane = 1, RedundantLane = 2;
@@ -94,8 +94,10 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
 
     /// <summary>
     /// A host on an open node (a client's node whose host is gone, when it becomes the successor); the link owns the node.
+    /// <paramref name="hello"/>: what the node's client said of itself, said again when the host gives way (<see cref="BecomeClient"/>).
     /// </summary>
-    public static UdpLink HostOn(UdpNode node, Func<IPEndPoint, bool>? acceptRemote = null) => new(node, isHost: true, ownsNode: true, null, acceptRemote);
+    public static UdpLink HostOn(UdpNode node, Func<IPEndPoint, bool>? acceptRemote = null, UdpHello? hello = null) =>
+        new(node, isHost: true, ownsNode: true, hello, acceptRemote);
 
     /// <summary>
     /// A client on a new node on a free port, connecting to <paramref name="host"/> at once; <see cref="LocalId"/> is set
@@ -183,7 +185,58 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
 
     public void Rejoin(IPEndPoint host, LinkPath path) => ConnectTo(host, path, rejoin: true);
 
-    public INetLink BecomeHost() => HostOn(Detach());
+    public INetLink BecomeHost() => HostOn(Detach(), hello: hello);
+
+    public IRejoinLink BecomeClient()
+    {
+        if (!IsHost) throw new InvalidOperationException("only a host gives way");
+        Client[] gone;
+        NetPeer[] probing;
+        lock (sync)
+        {
+            gone = clients.Values.ToArray();
+            clients.Clear();
+            probing = probes.Keys.ToArray();
+            probes.Clear();
+        }
+        // the players hear first whom to follow, then that this host is no more
+        foreach (var c in gone) DisconnectWhenSent(c.Peer);
+        foreach (var p in probing) node.Manager.DisconnectPeerForce(p);
+        disposed = true;
+        if (node.Owner == this) node.Owner = null;
+        return ClientOn(node, hello);
+    }
+
+    // a host's probes by their peer: the address tried
+    readonly Dictionary<NetPeer, IPEndPoint> probes = new();
+
+    public void Probe(IPEndPoint host, LinkPath path)
+    {
+        if (!IsHost || disposed) return;
+        lock (sync)
+            if (probes.ContainsValue(host)) return;
+        var peer = node.Manager.Connect(host, ConnectData(path, rejoin: true));
+        if (peer is null) return;
+        lock (sync) probes[peer] = host;
+        node.Manager.TriggerUpdate();
+    }
+
+    // what a connection request says: the key, the way it came, whether it comes back to a slot, the addresses in its own networks
+    NetDataWriter ConnectData(LinkPath path, bool rejoin)
+    {
+        var w = new NetDataWriter();
+        w.Put(UdpNode.ConnectionKey);
+        w.Put((byte)path);
+        w.Put(rejoin);
+        var locals = hello.LocalEndPoints ?? Array.Empty<IPEndPoint>();
+        w.Put((byte)Math.Min(locals.Count, 8));
+        foreach (var ep in locals.Take(8))
+        {
+            w.Put(ep.Address.MapToIPv4().GetAddressBytes());
+            w.Put((ushort)ep.Port);
+        }
+        return w;
+    }
 
     void ConnectTo(IPEndPoint host, LinkPath? path, bool rejoin)
     {
@@ -202,18 +255,7 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         }
         if (old is not null) node.Manager.DisconnectPeerForce(old);
         localId = NetIds.None;
-        var w = new NetDataWriter();
-        w.Put(UdpNode.ConnectionKey);
-        w.Put((byte)(path ?? hello.Path));
-        w.Put(rejoin);
-        var locals = hello.LocalEndPoints ?? Array.Empty<IPEndPoint>();
-        w.Put((byte)Math.Min(locals.Count, 8));
-        foreach (var ep in locals.Take(8))
-        {
-            w.Put(ep.Address.MapToIPv4().GetAddressBytes());
-            w.Put((ushort)ep.Port);
-        }
-        var peer = node.Manager.Connect(host, w);
+        var peer = node.Manager.Connect(host, ConnectData(path ?? hello.Path, rejoin));
         lock (sync) server = peer;
     }
 
@@ -396,6 +438,8 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
             Client? gone = null;
             lock (sync)
             {
+                // a probe that was not answered reports nothing
+                if (probes.Remove(peer)) return;
                 awaiting.Remove(new IPEndPoint(peer.Address, peer.Port));
                 if (peer.Tag is Client c && clients.TryGetValue(c.Id, out var known) && known.Peer == peer)
                 {
@@ -421,7 +465,17 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         if (frame.IsEmpty) return;
         if (frame[0] == HelloFrame)
         {
-            if (IsHost || frame.Length < 11) return;
+            if (IsHost)
+            {
+                // a probe's answer: a host that takes players back is there
+                IPEndPoint? found;
+                lock (sync)
+                    if (!probes.Remove(peer, out found)) return;
+                node.Manager.DisconnectPeer(peer);
+                if (!disposed) inbox.Enqueue(new NetLinkEvent(NetLinkEventKind.HostFound, NetIds.None, Reason: found.ToString()));
+                return;
+            }
+            if (frame.Length < 11) return;
             lock (sync)
             {
                 if (server != peer) return;

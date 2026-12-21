@@ -118,7 +118,7 @@ public sealed partial class NetSession
         lock (sync)
         {
             if (!IsHost || state != NetSessionState.GameRunning || matchLoad is not null || resyncHold || resyncing.Count > 0
-                || reconnectState != ReconnectState.None)
+                || reconnectState != ReconnectState.None || pendingLoad is not null)
                 return false;
             if (setup?.Map is not { } map || map.ContentHash != running.Map?.ContentHash) return false;
             static IEnumerable<int> Humans(MatchSetup s) =>

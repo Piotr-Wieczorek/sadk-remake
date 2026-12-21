@@ -1542,8 +1542,8 @@ not marked); the signatures are `api/modapi.txt`.
   `CommandTransportRequest` (since 0.4), `CommandTransportWrapper` (since 0.4), `CommandTransports` (since 0.4),
   `ICommandTransport` (since 0.4), `NetTickState` (since 0.4), `Questions` (since 0.3), `ScheduledCommand` (since 0.4),
   `StandingAnswers`, `SubmitResult` (since 0.4), `WatchedAnswer<TQuery, TResult>`
-- `Sadk.Session.Net`: `EventSender` (since 0.4), `IListeningLink` (since 0.4), `INetLink` (since 0.4),
-  `IRejoinLink` (since 0.4), `ISessionMessages` (since 0.4), `LinkPath` (since 0.4), `NetChannel` (since 0.4),
-  `NetIds` (since 0.4), `NetLinkConnect` (since 0.4), `NetLinkEvent` (since 0.4), `NetLinkEventKind` (since 0.4),
-  `NetLinkKind` (since 0.4), `NetLinkListen` (since 0.4), `NetLinks` (since 0.4), `SessionMessageReceived` (since 0.4),
-  `SessionMessageType` (since 0.4), `SessionMessages` (since 0.4)
+- `Sadk.Session.Net`: `EventSender` (since 0.4), `IHostLink` (since 0.4), `IListeningLink` (since 0.4),
+  `INetLink` (since 0.4), `IRejoinLink` (since 0.4), `ISessionMessages` (since 0.4), `LinkPath` (since 0.4),
+  `NetChannel` (since 0.4), `NetIds` (since 0.4), `NetLinkConnect` (since 0.4), `NetLinkEvent` (since 0.4),
+  `NetLinkEventKind` (since 0.4), `NetLinkKind` (since 0.4), `NetLinkListen` (since 0.4), `NetLinks` (since 0.4),
+  `SessionMessageReceived` (since 0.4), `SessionMessageType` (since 0.4), `SessionMessages` (since 0.4)

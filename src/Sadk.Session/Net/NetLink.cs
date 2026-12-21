@@ -79,6 +79,12 @@ public enum NetLinkEventKind : byte
     /// S 0041bb20, <c>cb_ConnectionClosed</c> S 0041bcc0). A client: its connection to the host ended.
     /// </summary>
     Disconnected,
+
+    /// <summary>
+    /// The remake's: a host's probe was answered (<see cref="IHostLink.Probe"/>): a host that takes players back is at the address
+    /// in <see cref="NetLinkEvent.Reason"/> (its <see cref="System.Net.IPEndPoint.ToString"/>).
+    /// </summary>
+    HostFound,
 }
 
 /// <summary>
@@ -203,4 +209,27 @@ public interface IRejoinLink : INetLink
     /// The socket becomes a host's: the returned link listens on it, and this one ends without closing it.
     /// </summary>
     INetLink BecomeHost();
+}
+
+/// <summary>
+/// The remake's: a host's link that can find another host of its match and give way to it (docs/remake/multiplayer.md §5 "The way
+/// back"). A host by a host change tries the players before it in the order without letting its own players go, and becomes a
+/// player again on the same socket when one answers.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface IHostLink : INetLink
+{
+    /// <summary>
+    /// Tries whether a host that takes players back is at <paramref name="host"/>, from the host's own socket: a connection that
+    /// comes back to a slot, closed again once it is answered (<see cref="NetLinkEventKind.HostFound"/>); a try that is not answered
+    /// reports nothing. A try to an address already being tried is left as it is.
+    /// </summary>
+    void Probe(System.Net.IPEndPoint host, LinkPath path);
+
+    /// <summary>
+    /// The host gives way: its players' connections end once what was sent on them arrived, its probes end, and the socket
+    /// becomes a player's whose connections come back to a slot (<see cref="IRejoinLink.Rejoin"/>); this link ends without
+    /// closing it.
+    /// </summary>
+    IRejoinLink BecomeClient();
 }

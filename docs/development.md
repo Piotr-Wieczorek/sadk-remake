@@ -919,6 +919,24 @@ to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
 
+**The network soak.** With `SADK_NET_SOAK=<seed>` the tests that drive matches over the UDP link on 127.0.0.1 (`RejoinTests`,
+`NetSaveTests`) lose 5 % of the datagrams each node receives and stop one machine now and then for 0.2 to 3 s
+(`Session/NetFaults.cs`): the whole machine (its node deaf both ways, its ticks and its session not run, as in a pause of the
+runtime) or its ticks alone (as in a long frame or a save), shorter and longer than their disconnect timeouts. Their matches must
+reach their ticks and end in step and in sync; what a stop changes (a player back with the host and its resync, a save its return
+skipped) is then not asserted. `SADK_NET_SOAK_LOG=<file>` adds a line per match: the stops, and per peer its tick, returns,
+resyncs and drops; for a match that did not get there (every match with `SADK_NET_SOAK_TRACE=1`) the stops and every peer's
+notices by the second they came, which names a race between two machines' waits. The stops follow the seed: a seed's stops come
+again when its test runs alone (their timing against the match varies a little). A loop over seeds:
+
+```bash
+for seed in $(seq 1 50); do
+  SADK_NET_SOAK=$seed SADK_NET_SOAK_LOG=~/scratch/soak.log dotnet test tests/Sadk.Tests --no-build \
+      --filter "FullyQualifiedName~Session.RejoinTests|FullyQualifiedName~Session.NetSaveTests"
+done
+grep -c reached ~/scratch/soak.log; grep STALLED ~/scratch/soak.log
+```
+
 **Save files.** The game saves as `.aav` when no mod of the match changes the simulation (the base game alone, or mods of
 the presentation only) and as the remake's extended `.aavx` when one does (`SimulationCatalog.ExtendedBy`,
 `SaveGame.FileExtensionFor`); both are keyed as a `.aav`, so a renamed save still opens, and the load panel lists both.
