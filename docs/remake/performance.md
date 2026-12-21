@@ -298,6 +298,23 @@ A per-method comparison has to add up what moved: the JIT inlines by profile, so
 in one build and out of it in the other (the settlers' update sat inside `World.UpdateSystems` in the before's runs), and a
 first call compiles under whichever caller runs it.
 
+### 3.7 Reusing buffers and keeping snapshots
+
+- The statistics panel fills one point buffer for both graphs. Each curve compares the active slice with its own points
+  before copying, smoothing and rebuilding. Smoothing needs only the previous point from the start of each pass. The graph
+  keeps the mesh arrays and draw colours while the vertex count stays the same. Axis text follows changes of minute, range or maximum.
+  The player list is a snapshot published when the selection changes. Inventory histories are checked in place.
+- Audio walks emitters and channels by sorted index. Fades take ordered snapshots into lists kept by their players because
+  stopping a channel removes it. The mixer collects ended handles before callbacks run. The minimap keeps its four
+  corners. The editor checks the overlay group again on tree or membership changes and checks parent visibility each frame.
+- Temporary doodads are visited in id order from a reusable snapshot. Nested removals get a separate list. Garrison
+  queries walk slots in order and skip missing soldiers.
+- A net session encodes outgoing events into a reusable writer and reads a package through a window bounded by its
+  written length. Public byte snapshots remain independent. A frame receiving one handover uses its record array directly.
+  Published records and event arrays can outlive the frame. A settler can reuse its immutable path notice without cells
+  because it carries only its id. Each emission still occupies its own position in the record. The headless event census
+  counts occurrences, including repeated references. Use the tick thread's allocation counter for bytes allocated.
+
 ## 4. Decisions taken on 2026-10-15 [draft]
 
 From the maintainer's judgement during the viewer work, each recorded where it applies:

@@ -41,7 +41,7 @@ public sealed partial class StatisticsPanel
     readonly SortedDictionary<int, (RegistryEntry Good, UiGraph Curve)> inventoryCurves = new();
     Control? inventoryGraph;
     UiElement? curveTemplate;
-    List<Label> inventoryTimeLabels = new(), inventoryValueLabels = new();
+    GraphAxes inventoryAxes = new();
     int inventoryRange = 60;
     bool inventoryDirty = true;
     (int Count, int Last)[] seenHistories = Array.Empty<(int, int)>();
@@ -76,7 +76,7 @@ public sealed partial class StatisticsPanel
         var graphCont = ui.Build(root.Child("contGraphInventory"), page, page.Size, "picture");
         var graphElement = root.Child("graphInventory");
         var graph = inventoryGraph = ui.Build(graphElement, graphCont, graphCont.Size, "picture");
-        (inventoryTimeLabels, inventoryValueLabels) = AxisLabels(graphElement, graph);
+        inventoryAxes = AxisLabels(graphElement, graph);
         // StatsGraphInventory::LoadFromXml S 00642100 loads no curve: the layout's graphInventory/graph is never read; the curves
         // come from templates.xml's graph by name (CreateGraph S 00642970, Configurable::ApplyTemplate)
         curveTemplate = ui.Templates.Template("graph");
@@ -295,7 +295,7 @@ public sealed partial class StatisticsPanel
     {
         if (minutes == inventoryRange) return;
         inventoryRange = minutes;
-        RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
+        RefreshTimeLabels(inventoryAxes, inventoryRange);
         inventoryDirty = true;
     }
 
@@ -305,14 +305,22 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void RefreshInventoryGraphIfChanged(StatisticsShown shown)
     {
-        RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
+        RefreshTimeLabels(inventoryAxes, inventoryRange);
         if (shown.Histories.Length != inventoryCurves.Count) return;
-        if (!inventoryDirty && Seen(shown).SequenceEqual(seenHistories)) return;
+        if (!inventoryDirty && HistoriesUnchanged(shown.Histories)) return;
         RefreshInventoryGraph(shown);
     }
 
     // each shown history's length and last value: what tells a changed history from the one drawn
-    static (int Count, int Last)[] Seen(StatisticsShown shown) => shown.Histories.Select(h => h.Length > 0 ? (h.Length, h[^1]) : (0, 0)).ToArray();
+    static (int Count, int Last) Seen(int[] history) => history.Length > 0 ? (history.Length, history[^1]) : (0, 0);
+
+    bool HistoriesUnchanged(int[][] histories)
+    {
+        if (histories.Length != seenHistories.Length) return false;
+        for (int i = 0; i < histories.Length; i++)
+            if (Seen(histories[i]) != seenHistories[i]) return false;
+        return true;
+    }
 
     /// <summary>
     /// <c>StatsGraphInventory::Refresh</c> S 00642ca0: every curve gets its good's history from the answer of the panel's
@@ -322,23 +330,23 @@ public sealed partial class StatisticsPanel
     void RefreshInventoryGraph(StatisticsShown shown)
     {
         inventoryDirty = false;
-        int max = int.MinValue;
+        int max = StatisticsRules.InventoryMax(shown.Histories);
+        if (seenHistories.Length != shown.Histories.Length) seenHistories = new (int, int)[shown.Histories.Length];
         int i = 0;
         foreach (var (_, curve) in inventoryCurves.Values)
         {
             var h = shown.Histories[i++];
-            if (h.Length != 0)
-            {
-                curve.Resize(h.Length);
-                max = Math.Max(max, StatisticsRules.InventoryMax(new[] { h }));
-            }
+            if (h.Length != 0) curve.Resize(h.Length);
             var (scale, offset) = StatisticsCurves.Horizontal(curve.Points.Count, inventoryRange, curve.Size.X);
             curve.SetHorizontal(scale, offset);
         }
         i = 0;
         foreach (var (_, curve) in inventoryCurves.Values)
-            curve.SetPoints(StatisticsCurves.Points(shown.Histories[i++], max, curve.Points.Count));
-        SetValueLabels(inventoryValueLabels, max);
-        seenHistories = Seen(shown);
+        {
+            var series = shown.Histories[i];
+            SetCurvePoints(curve, series, max);
+            seenHistories[i++] = Seen(series);
+        }
+        inventoryAxes.SetMaximum(max);
     }
 }

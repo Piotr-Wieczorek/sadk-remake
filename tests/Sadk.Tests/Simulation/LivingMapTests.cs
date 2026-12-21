@@ -440,6 +440,34 @@ public sealed class LivingMapTests
 
     // ── Doodads ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    [Fact]
+    public void TemporaryDoodadsReuseTheirSnapshotAndExpireInIdOrder()
+    {
+        var types = Types();
+        types.Create("sign", "dd_create", "00000033");
+        types.Call("dd_setLifeTime", G("sign"), 102);
+        var world = Flat(types);
+        var doodads = world.System<DoodadSystem>();
+        var type = Entry(types, "doodad", 0x33);
+        var first = doodads.AddAtCell(type, new MapPos(3, 3));
+        var second = doodads.AddAtCell(type, new MapPos(4, 3));
+        world.TakeEvents();
+        doodads.Update();
+        doodads.RemoveObstructedAt(first.FinePos);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            doodads.Update();
+            doodads.RemoveObstructedAt(first.FinePos);
+        }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, bytes);
+        Assert.Equal(1, first.Lifetime);
+        Assert.Equal(1, second.Lifetime);
+        doodads.Update();
+        Assert.Equal(new[] { first.Id, second.Id }, world.TakeEvents().OfType<EntityRemoved>().Select(e => e.Id));
+    }
+
     /// <summary>
     /// A temporary doodad (a sign) counts its lifetime down each update and expires at 0 (<c>NDoodads::System::Update</c>
     /// S 005446c0); a settler's skeleton is made only where no doodad stands (S 00656ec0, S 00544080).

@@ -81,7 +81,8 @@ public sealed partial class MinimapView : Control
     // the rectangles of the mask and of overlay 0 changed since the last capture, and the original's dirty flag (+0x9a8)
     GridRect? dirtyMask, dirtyTerritory;
     bool dirty;
-    Vector2[] frame = Array.Empty<Vector2>();
+    readonly Vector2[] frame = new Vector2[4];
+    int frameCount;
     // the symbols drawn: a copy of the last answer of the symbols' question, replaced when the answer differs
     readonly List<MinimapWorldSymbol> worldSymbols = new();
     bool hadListSymbols;
@@ -420,13 +421,14 @@ public sealed partial class MinimapView : Control
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         Symbols.TickExpire();
-        // worked out on the stack every frame; the kept frame is made again only when it moved
+        // worked out on the stack every frame; keep a copy only when it moved
         Span<Vector2> corners = stackalloc Vector2[4];
         var now = corners[..ViewFrame(corners)];
-        if (!now.SequenceEqual(frame))
+        if (!now.SequenceEqual(frame.AsSpan(0, frameCount)))
         {
             layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
-            frame = now.ToArray();
+            now.CopyTo(frame);
+            frameCount = now.Length;
         }
         // the ships' and fights' symbols as their question answers them for this frame (the answer changes with a tick)
         if (symbolsWatched.TryAnswer(host, world, symbolsQuestion, out var answered)
@@ -557,7 +559,7 @@ public sealed partial class MinimapView : Control
                     break;
                 case Kind.Frame:
                     var f = owner.frame;
-                    if (f.Length != 4) break;
+                    if (owner.frameCount != 4) break;
                     // each edge clipped to the round picture and drawn in white with the shape's alpha (the layout's shape has no
                     // colour: 1), its ends truncated to whole pixels (__ftol2) as UIRenderer::DrawLine2D S 004e1cb0 takes them
                     for (int k = 0; k < 4; k++)

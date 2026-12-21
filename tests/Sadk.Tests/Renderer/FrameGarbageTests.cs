@@ -11,7 +11,7 @@ namespace Sadk.Tests.Renderer;
 /// <summary>
 /// What the interface asks every frame makes no garbage once it has run (docs/remake/performance.md "Garbage on the main
 /// thread"): an element's place from its layout, the chat's line places, the quest lines at a new tick, the message list's
-/// shown rows, an item added to a flag's pile by a state. Each is called a few times first (its lists grow to their size), then
+/// shown rows, the statistics curves, an item added to a flag's pile by a state. Each is called a few times first, then
 /// counted over many calls on this thread.
 /// </summary>
 public sealed class FrameGarbageTests
@@ -59,6 +59,22 @@ public sealed class FrameGarbageTests
         Assert.Equal(new Rect2((1024 - 300) / 2f, 768 - 200 - 10, 300, 200), panel.Rect(screen, screen));
         Assert.Equal(new Rect2(10, 8, 0, 0).Position, title.Rect(parent, screen).Position);
         Assert.Equal(new Rect2(300 - 64 - 4, 200 - 32 - 4, 64, 32), ok.Rect(parent, screen));
+    }
+
+    [Fact]
+    public void StatisticsCurvesReuseThePointBufferWithoutAllocating()
+    {
+        int[] players = [0, 2, 4, 6, 8];
+        int[] inventory = [4, 2, 0];
+        var buffer = new Vector2[players.Length];
+
+        Assert.Equal(0, BytesOf(() =>
+        {
+            StatisticsCurves.FillPoints(players, 8, buffer);
+            StatisticsCurves.FillPoints(inventory, 4, buffer.AsSpan(0, inventory.Length));
+        }));
+        Assert.Equal(new Vector2(1, 0), buffer[2]);
+        Assert.Equal(new Vector2(1, 1), buffer[4]);
     }
 
     [Fact]

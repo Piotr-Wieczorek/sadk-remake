@@ -73,13 +73,27 @@ public sealed class StatisticsPanelTests
         Assert.Equal(7, StatisticsRules.InventoryMax(new IReadOnlyList<int>[] { new[] { 100, 3, 7 }, new[] { 50 }, new[] { 0, 5 } }));
         Assert.Equal(int.MinValue, StatisticsRules.InventoryMax(new IReadOnlyList<int>[] { new[] { 9 } }));
         // the points include element 0
-        var p = StatisticsCurves.Points(new[] { 0, 3, 7 }, 7, 3);
+        Span<Vector2> p = stackalloc Vector2[3];
+        StatisticsCurves.FillPoints(new[] { 0, 3, 7 }, 7, p);
         Assert.Equal(new Vector2(0, 0), p[0]);
         Assert.Equal(new Vector2(1, 1), p[2]);
-        Assert.Equal(0.5f, p[1].X);
+        Assert.Equal(new Vector2(0.5f, 3 * (1f / 7)), p[1]);
         // the labels: half and the maximum, never below 0
         Assert.Equal(("3", "7"), StatisticsCurves.ValueLabels(7));
         Assert.Equal(("0", "0"), StatisticsCurves.ValueLabels(int.MinValue));
+    }
+
+    [Fact]
+    public void FillingAShorterCurveLeavesUnusedPointsAlone()
+    {
+        var points = new Vector2[3];
+        // A short destination still uses the spacing of the full series.
+        StatisticsCurves.FillPoints(new[] { 0, 2, 4, 6, 8 }, 8, points);
+        Assert.Equal(new[] { Vector2.Zero, new Vector2(0.25f, 0.25f), new Vector2(0.5f, 0.5f) }, points);
+
+        // Reuse the same buffer with a shorter series and a zero maximum.
+        StatisticsCurves.FillPoints(new[] { 3, 5 }, 0, points);
+        Assert.Equal(new[] { new Vector2(0, 3), new Vector2(1, 5), new Vector2(0.5f, 0.5f) }, points);
     }
 
     [Fact]

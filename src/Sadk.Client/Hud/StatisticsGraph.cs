@@ -1,5 +1,6 @@
 using Godot;
 using Core.Game.Rendering.Panels;
+using System.Runtime.InteropServices;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -54,12 +55,23 @@ public static class GraphMesh
     /// <paramref name="textureSize"/>) and the indices.
     /// </summary>
     public static (Vector2[] Positions, Vector2[] Uvs, int[] Indices) Build(IReadOnlyList<Vector2> points, Rect2 rect, Vector2 screen,
-        float thickness, float[] mappingX, float[] mappingY, Vector2 textureSize)
+        float thickness, float[] mappingX, float[] mappingY, Vector2 textureSize) =>
+        Rebuild(points, rect, screen, thickness, mappingX, mappingY, textureSize, Array.Empty<Vector2>(), Array.Empty<Vector2>(), Array.Empty<int>());
+
+    // A new range or line width changes positions while keeping the same number of vertices and triangles.
+    internal static (Vector2[] Positions, Vector2[] Uvs, int[] Indices) Rebuild(IReadOnlyList<Vector2> points, Rect2 rect, Vector2 screen,
+        float thickness, float[] mappingX, float[] mappingY, Vector2 textureSize, Vector2[] positions, Vector2[] uvs, int[] indices)
     {
         int n = points.Count;
         if (n < 2) return (Array.Empty<Vector2>(), Array.Empty<Vector2>(), Array.Empty<int>());
-        var positions = new Vector2[n * 2];
-        var uvs = new Vector2[n * 2];
+        if (positions.Length != n * 2)
+        {
+            positions = new Vector2[n * 2];
+            uvs = new Vector2[n * 2];
+            indices = new int[(n - 1) * 6];
+            for (int s = 0; s < n - 1; s++)
+                for (int k = 0; k < 6; k++) indices[s * 6 + k] = Quad[k] + s * 2;
+        }
         // a point of the mesh in pixels: (x, 1 − y) scaled into the rectangle
         Vector2 Pixel(Vector2 p) => rect.Position + new Vector2(p.X * rect.Size.X, (1f - p.Y) * rect.Size.Y);
         for (int i = 0; i < n; i++)
@@ -80,9 +92,6 @@ public static class GraphMesh
                 uvs[i * 2 + side] = new Vector2(u / textureSize.X, mappingY[side] / textureSize.Y);
             }
         }
-        var indices = new int[(n - 1) * 6];
-        for (int s = 0; s < n - 1; s++)
-            for (int k = 0; k < 6; k++) indices[s * 6 + k] = Quad[k] + s * 2;
         return (positions, uvs, indices);
     }
 
@@ -124,6 +133,7 @@ public sealed partial class UiGraph : Control
     Vector2[] positions = Array.Empty<Vector2>(), uvs = Array.Empty<Vector2>();
     int[] indices = Array.Empty<int>();
     Vector2[] smoothed = Array.Empty<Vector2>();
+    Color[] colours = Array.Empty<Color>();
     Texture2D? texture;
     double seconds;
     bool lineWide;
@@ -170,7 +180,7 @@ public sealed partial class UiGraph : Control
     public IReadOnlyList<Vector2> Points => points;
 
     /// <summary>
-    /// The points of the mesh (the smoothed copy of the last <see cref="SetPoints"/> with two or more points).
+    /// The points of the mesh (the smoothed copy of the last <see cref="SetPoints(ReadOnlySpan{Vector2})"/> with two or more points).
     /// </summary>
     public IReadOnlyList<Vector2> MeshPoints => smoothed;
 
@@ -213,8 +223,22 @@ public sealed partial class UiGraph : Control
         if (list.Count == points.Count && list.SequenceEqual(points) && (list.Count < 2 || smoothed.Length > 0)) return;
         points.Clear();
         points.AddRange(list);
+        SmoothAndRebuild();
+    }
+
+    /// <summary>Copies the active slice of a reusable point buffer when the curve changes.</summary>
+    public void SetPoints(ReadOnlySpan<Vector2> span)
+    {
+        if (span.Length == points.Count && span.SequenceEqual(CollectionsMarshal.AsSpan(points)) && (span.Length < 2 || smoothed.Length > 0)) return;
+        points.Clear();
+        points.AddRange(span);
+        SmoothAndRebuild();
+    }
+
+    void SmoothAndRebuild()
+    {
+        if (points.Count < 2) return;
         var copy = StatisticsCurves.Smooth(points, Style.Strength, Style.Iterations);
-        if (copy.Length < 2) return;
         smoothed = copy;
         Rebuild();
     }
@@ -239,7 +263,8 @@ public sealed partial class UiGraph : Control
         var rect = new Rect2(GraphOffset, Size * GraphScale);
         float thickness = Style.Thickness * (lineWide ? 1f + Style.LineAni.Y : 1f);
         var size = texture is null ? Vector2.One : new Vector2(GraphMesh.CreatedSide(texture.GetWidth()), GraphMesh.CreatedSide(texture.GetHeight()));
-        (positions, uvs, indices) = GraphMesh.Build(smoothed, rect, Screen, thickness, Style.MappingX, Style.MappingY, size);
+        (positions, uvs, indices) = GraphMesh.Rebuild(smoothed, rect, Screen, thickness, Style.MappingX, Style.MappingY, size,
+            positions, uvs, indices);
         QueueRedraw();
     }
 
@@ -269,7 +294,7 @@ public sealed partial class UiGraph : Control
         if (texture is null || indices.Length == 0) return;
         var c = Colour;
         if (Style.AlphaAni.X != 0f) c.A *= 1f - (MathF.Sin((float)seconds * Style.AlphaAni.X) * Style.AlphaAni.Y + Style.AlphaAni.Y);
-        var colours = new Color[positions.Length];
+        if (colours.Length != positions.Length) colours = new Color[positions.Length];
         Array.Fill(colours, c);
         RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), indices, positions, colours, uvs, null, null, texture.GetRid());
     }

@@ -473,7 +473,10 @@ public sealed partial class SimHost
                 {
                     again = false;
                     if (kept.Motion.Length > 1) Raise(ref counts.PoolRebuilds);
-                    kept.Motion = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : kept.Motion.Where((_, k) => k != index).ToArray();
+                    var remaining = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : new MotionSample[kept.Motion.Length - 1][];
+                    kept.Motion.AsSpan(0, index).CopyTo(remaining);
+                    kept.Motion.AsSpan(index + 1).CopyTo(remaining.AsSpan(index));
+                    kept.Motion = remaining;
                     FreeMotion(array, t);
                 }
             }
@@ -529,7 +532,9 @@ public sealed partial class SimHost
         shown.ShowTick(shownClock.Tick, live.GameSpeed, live.NetTickLength);
         // the thread publishes for the next frame, and what it kept back follows
         wake.Set();
-        return new FrameTicks(takenRecords.Count == 0 ? Array.Empty<TickRecord>() : takenRecords.ToArray(), ticks, live.Stalled, live.Owed);
+        // Each handover owns its record array. Only a frame combining turns needs another array.
+        var records = takenNow.Count == 1 ? takenNow[0].Records : takenRecords.ToArray();
+        return new FrameTicks(records, ticks, live.Stalled, live.Owed);
     }
 
     // the clock the main thread shows: the tick of the newest records it took, with the accumulated time carried on from the

@@ -25,8 +25,9 @@ public sealed partial class StatisticsPanel
 
     readonly List<PlayerRow> playerRows = new();
     readonly List<UiGraph> curves = new();
+    readonly List<int> shownPlayers = new();
     readonly bool[] graphEnabled = Enumerable.Repeat(true, 8).ToArray();
-    List<Label> playerTimeLabels = new(), playerValueLabels = new();
+    GraphAxes playerAxes = new();
     UiCombo? filter;
     int category, range = 60;
 
@@ -188,7 +189,7 @@ public sealed partial class StatisticsPanel
             curve.Visible = false;
             curves.Add(curve);
         }
-        (playerTimeLabels, playerValueLabels) = AxisLabels(graphElement, graph);
+        playerAxes = AxisLabels(graphElement, graph);
         if (cont.FindChild("timeScaling", true, false) is UiSlider slider)
             slider.ValueChanged += v => SetPlayerRange(StatisticsCurves.TimeRange(v));
         // filter is a ComboBoxNew (template comboboxSettings): the generic build made a plain node of it, which the combo box
@@ -211,7 +212,7 @@ public sealed partial class StatisticsPanel
     {
         if (minutes == range) return;
         range = minutes;
-        RefreshTimeLabels(playerTimeLabels, range);
+        RefreshTimeLabels(playerAxes, range);
         RefreshPlayerGraph(Shown());
     }
 
@@ -237,7 +238,7 @@ public sealed partial class StatisticsPanel
     /// to <c>n</c> and the maximum raised to the largest sample of the whole series; then the curve's place from its point
     /// list's size (<see cref="StatisticsCurves.Horizontal"/>) and its colour, the interface colour at the player's colour
     /// index;</description></item>
-    /// <item><description>one maximum for all (1 when 0); the points of each shown curve (<see cref="StatisticsCurves.Points"/>,
+    /// <item><description>one maximum for all (1 when 0); the points of each shown curve (<see cref="StatisticsCurves.FillPoints"/>,
     /// <c>Graph::SetPoints</c>);</description></item>
     /// <item><description>the value labels (<c>SetValueAxisMax</c>).</description></item>
     /// </list>
@@ -246,17 +247,19 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void RefreshPlayerGraph(StatisticsShown? answer)
     {
-        RefreshTimeLabels(playerTimeLabels, range);
+        RefreshTimeLabels(playerAxes, range);
         if (!PlayerTable.IsSlot(local)) return;
         var me = players.Of(local);
-        var shown = new List<int>();
+        var shown = shownPlayers;
+        shown.Clear();
         for (int i = 0; i < curves.Count; i++)
         {
             bool show = graphEnabled[i] && StatisticsRules.Shows(players.Of(i), me, map.MapType);
             curves[i].Visible = show;
             if (show) shown.Add(i);
         }
-        ShownPlayers = shown;
+        // Publish a new snapshot only when the selection changes. A caller may still hold the old one.
+        if (!SamePlayers(shown, ShownPlayers)) ShownPlayers = shown.ToArray();
         // the series are the answer's: none before the first answer of a question (the curves keep their points)
         if (shown.Count == 0 || answer is null || answer.Series.Length < curves.Count) return;
         int max = int.MinValue;
@@ -273,8 +276,15 @@ public sealed partial class StatisticsPanel
             curve.SetHorizontal(scale, offset);
             curve.Colour = CurveColour(uiColours, colours.IndexOf(i));
         }
-        foreach (int i in shown)
-            curves[i].SetPoints(StatisticsCurves.Points(answer.Series[i], max, curves[i].Points.Count));
-        SetValueLabels(playerValueLabels, max);
+        foreach (int i in shown) SetCurvePoints(curves[i], answer.Series[i], max);
+        playerAxes.SetMaximum(max);
+    }
+
+    static bool SamePlayers(List<int> shown, IReadOnlyList<int> previous)
+    {
+        if (shown.Count != previous.Count) return false;
+        for (int i = 0; i < shown.Count; i++)
+            if (shown[i] != previous[i]) return false;
+        return true;
     }
 }

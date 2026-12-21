@@ -181,8 +181,8 @@ public class AttackPolicy : StackedPiece<AttackPolicy, IAttackPolicy>, IAttackPo
         var garrisons = c.Garrisons;
         Soldier? best = null;
         int bestValue = 0;
-        foreach (var s in garrisons.GarrisonOf(b))
-            if (garrisons.IsAvailableInBuilding(s) && garrisons.LevelOf(s) == level && bestValue < s.HitPoints)
+        for (int i = 0; i < b.Military.Garrison.Count; i++)
+            if (garrisons.GarrisonAt(b, i) is { } s && garrisons.IsAvailableInBuilding(s) && garrisons.LevelOf(s) == level && bestValue < s.HitPoints)
             {
                 bestValue = s.HitPoints;
                 best = s;

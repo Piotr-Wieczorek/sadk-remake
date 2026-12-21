@@ -111,12 +111,37 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     /// </summary>
     public override void Update()
     {
+        VisitTemporary(null);
+    }
+
+    List<Doodad>? temporarySnapshot = new();
+
+    // A tick ages every temporary doodad. A vertex check visits only that vertex, without ageing.
+    // Removal changes the table and may trigger a nested check. Each walk keeps its own ordered snapshot.
+    void VisitTemporary(FinePos? vertex)
+    {
         var temporary = classes[(int)DoodadClass.Temporary];
         if (temporary.Count == 0) return;
-        foreach (var d in temporary.Values.ToList())
+        var snapshot = temporarySnapshot ?? new List<Doodad>();
+        temporarySnapshot = null;
+        try
         {
-            if (d.Lifetime > 0) d.Lifetime--;
-            if (ShouldBeRemoved(d)) Remove(d, d.Lifetime == 0 ? RemoveReason.Expired : RemoveReason.Obstructed);
+            foreach (var d in temporary.Values) snapshot.Add(d);
+            foreach (var d in snapshot)
+            {
+                if (vertex is { } v)
+                {
+                    if (d.FinePos == v && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+                    continue;
+                }
+                if (d.Lifetime > 0) d.Lifetime--;
+                if (ShouldBeRemoved(d)) Remove(d, d.Lifetime == 0 ? RemoveReason.Expired : RemoveReason.Obstructed);
+            }
+        }
+        finally
+        {
+            snapshot.Clear();
+            temporarySnapshot = snapshot;
         }
     }
 
@@ -291,8 +316,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
     {
         var map = World.System<MapSystem>();
         if (staticAt.TryGetValue(v.Y * map.VertexWidth + v.X, out var s) && ShouldBeRemoved(s)) Remove(s, RemoveReason.Obstructed);
-        foreach (var d in classes[(int)DoodadClass.Temporary].Values.ToList())
-            if (d.FinePos == v && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+        VisitTemporary(v);
     }
 
     void IMapBatchHandler.FlushDoodads(MapBatchFlush flush)

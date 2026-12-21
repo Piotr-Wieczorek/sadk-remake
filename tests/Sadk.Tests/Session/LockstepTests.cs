@@ -448,6 +448,12 @@ public sealed class LockstepTests
         Assert.False(merged.AppendBlock(wire, 1));
         Assert.False(new TickPackage(4).AppendBlock(wire, 1));
         Assert.Equal(sum, merged.Events());
+        // Public snapshots stay independent of later appends and of the session's reader.
+        var snapshot = merged.Events();
+        snapshot[0] ^= 1;
+        Assert.True(merged.AppendBlock(wire, 2));
+        Assert.Equal(sum.Concat(sum), merged.Events());
+        Assert.Equal(sum.Length * 2, merged.EventBytes);
     }
 }
 

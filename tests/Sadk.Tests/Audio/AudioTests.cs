@@ -73,6 +73,28 @@ public sealed class AudioTests
         return (new SoundSystem(library, output, AudioKit.Rules, new Random(1)), output);
     }
 
+    [Fact]
+    public void PlayingMusicAndAmbienceMakeNoGarbageBetweenChannelChanges()
+    {
+        var (sys, _) = System(Rec(1, "theme", SoundType.Music), Rec(2, "wind", SoundType.Ambient));
+        sys.PlayMusicGroup(1);
+        sys.Emitters.Add(2, Vector3.Zero);
+        var mixer = new MixerChannels<object>(32, _ => { });
+        mixer.Open(new object());
+        void Frame()
+        {
+            sys.Update(0.01f);
+            mixer.FreeEnded();
+        }
+        for (int i = 0; i < 20; i++) Frame();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) Frame();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Single(sys.Music.Channels);
+        Assert.Single(sys.Emitters.Channels);
+        Assert.Equal(0, bytes);
+    }
+
     // ── settings and buses ──
 
     [Fact]

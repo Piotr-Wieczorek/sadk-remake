@@ -597,6 +597,7 @@ public sealed class HudTests
         Assert.Equal(new Vector2(2 / 3f, 0.2f), once[2]);                       // from the points before the pass
         Assert.Equal(points[0], once[0]);
         Assert.Equal(points[3], once[3]);
+        Assert.Equal(StatisticsCurves.Smooth(once, 0.2f, 1), StatisticsCurves.Smooth(points, 0.2f, 2));
         // four samples in a 60-minute range: the curve takes the right 4/60 of the plot
         var (scale, offset) = StatisticsCurves.Horizontal(4, 60, 722);
         Assert.Equal(4 / 60f, scale, 6);

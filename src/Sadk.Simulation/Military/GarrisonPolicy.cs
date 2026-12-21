@@ -298,7 +298,9 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
         int better = 0;
         foreach (var a in fights.SideSoldiers(fight, 0))
             if (a.SoldierKind == s.SoldierKind && a.Building != target.Id && a.HitPoints > s.HitPoints) better++;
-        int inside = g.Garrisons.GarrisonOf(target).Count(x => x.Player == s.Player);
+        int inside = 0;
+        for (int i = 0; i < target.Military.Garrison.Count; i++)
+            if (g.Garrisons.GarrisonAt(target, i) is { } soldier && soldier.Player == s.Player) inside++;
         return better < Top.Capacity(g) - inside;
     }
 

@@ -292,7 +292,10 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         s.PathCells = copy;
         s.PathChangedSinceCollect = true;
         s.System.MarkMotion(s);
-        return new SettlerPathChanged(s.Id) { Cells = copy };
+        if (copy is not null) return new SettlerPathChanged(s.Id) { Cells = copy };
+        if (s.PathWithoutCells is not { } notice || notice.Id != s.Id)
+            s.PathWithoutCells = notice = new SettlerPathChanged(s.Id);
+        return notice;
     }
 
     // the rough path's cells of a walk along no street (a free walk, or a street path whose street is not valid) without a fine

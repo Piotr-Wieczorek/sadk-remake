@@ -56,7 +56,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^(Worker|Carrier|Constructor|Soldier|Building|Package|Ship)\.(RenderMarked|RenderWatched|InputsMarked|InputsWatched|WatchListed|CollectedIn|InputsCollectedIn)$"),
             "the marks of the render inputs and the collection they were taken in (presentation, sim-boundary.md \"The marks\")"),
         (new(@"^Building\.maxHitpoints$"), "the type's health, pinned between an upgrade's type change and its rescale (the original keeps it neither)"),
-        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample|LastInputs|PathCells|PathChangedSinceCollect)$"), "the motion output's (presentation)"),
+        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample|LastInputs|PathCells|PathWithoutCells\.Id|PathChangedSinceCollect)$"), "the motion output's (presentation)"),
         (new(@"^Ship\.LastSample$"), "the motion output's (presentation)"),
         (new(@"^Building\.(AnnouncedInputs|AnnouncedSiteStock)$|^Package\.AnnouncedHolder$|^Ship\.AnnouncedInputs$|^ShipRoute\.AnnouncedServed$"),
             "the render inputs announced last (presentation)"),

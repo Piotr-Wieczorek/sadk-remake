@@ -103,8 +103,13 @@ public sealed class MixerChannels<T> where T : class
     /// </summary>
     public int FreeEnded()
     {
+        // Stop calls the owner's free callback, which may change the table or re-enter FreeEnded.
+        Span<int> ended = slots.Count <= 64 ? stackalloc int[slots.Count] : new int[slots.Count];
+        int count = 0;
+        foreach (var (id, slot) in slots)
+            if (slot.Ended) ended[count++] = id;
         int n = 0;
-        foreach (var id in slots.Where(s => s.Value.Ended).Select(s => s.Key).ToList())
+        foreach (int id in ended[..count])
             if (Stop(id)) n++;
         return n;
     }

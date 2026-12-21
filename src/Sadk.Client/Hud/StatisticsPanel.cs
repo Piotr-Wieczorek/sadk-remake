@@ -34,8 +34,14 @@ public static class StatisticsCurves
         if (p.Length < 3) return p;
         for (int k = 0; k < iterations; k++)
         {
-            var before = (Vector2[])p.Clone();
-            for (int i = 1; i < p.Length - 1; i++) p[i] += ((before[i - 1] + before[i + 1]) * 0.5f - before[i]) * strength;
+            // Only the left neighbour has already been overwritten in this pass.
+            var left = p[0];
+            for (int i = 1; i < p.Length - 1; i++)
+            {
+                var current = p[i];
+                p[i] += ((left + p[i + 1]) * 0.5f - current) * strength;
+                left = current;
+            }
         }
         return p;
     }
@@ -48,12 +54,19 @@ public static class StatisticsCurves
     /// </summary>
     public static Vector2[] Points(IReadOnlyList<int> values, int max, int count)
     {
+        var p = new Vector2[Math.Min(count, values.Count)];
+        FillPoints(values, max, p);
+        return p;
+    }
+
+    /// <summary>Writes the points that fit, with the spacing of the entire series. Leaves any unused tail alone.</summary>
+    public static void FillPoints(IReadOnlyList<int> values, int max, Span<Vector2> destination)
+    {
         int n = values.Count;
         float xStep = 1f / (n - 1);
         float yScale = 1f / (max == 0 ? 1 : max);
-        var p = new Vector2[Math.Min(count, n)];
-        for (int j = 0; j < p.Length; j++) p[j] = new Vector2(j * xStep, values[j] * yScale);
-        return p;
+        int length = Math.Min(destination.Length, n);
+        for (int j = 0; j < length; j++) destination[j] = new Vector2(j * xStep, values[j] * yScale);
     }
 
     /// <summary>
@@ -108,6 +121,18 @@ public sealed partial class StatisticsPanel : Control
     /// </summary>
     public static Color CurveColour(IReadOnlyList<Color> table, int colourIndex) =>
         colourIndex >= 0 && colourIndex < table.Count ? table[colourIndex] : Colors.White;
+
+    // Both graphs copy the points they keep, so one buffer serves all their curves.
+    Vector2[] pointBuffer = Array.Empty<Vector2>();
+
+    void SetCurvePoints(UiGraph curve, int[] series, int max)
+    {
+        int count = Math.Min(curve.Points.Count, series.Length);
+        if (pointBuffer.Length < count) Array.Resize(ref pointBuffer, count);
+        var points = pointBuffer.AsSpan(0, count);
+        StatisticsCurves.FillPoints(series, max, points);
+        curve.SetPoints(points);
+    }
 
     public const string LayoutFile = "game/ui/layout/menuStatistics.xml";
 
@@ -222,15 +247,14 @@ public sealed partial class StatisticsPanel : Control
     /// The axis labels of a graph (<c>nMenu::StatsGraph</c> S 0064bef0: <c>textTimeInfo0..6</c>, <c>textHeightInfo0..1</c>), each at
     /// its own place in the shared text's look.
     /// </summary>
-    (List<Label> Time, List<Label> Value) AxisLabels(UiElement graphElement, Control graph)
+    GraphAxes AxisLabels(UiElement graphElement, Control graph)
     {
-        var time = new List<Label>();
-        var value = new List<Label>();
+        var axes = new GraphAxes();
         var timeText = graphElement.Child("textTimeInfo").Text();
-        for (int i = 0; i < 7; i++) time.Add(AxisLabel(graphElement.Child($"textTimeInfo{i}"), graph, timeText));
+        for (int i = 0; i < 7; i++) axes.Time.Add(AxisLabel(graphElement.Child($"textTimeInfo{i}"), graph, timeText));
         var valueText = graphElement.Child("textHeightInfo").Text();
-        for (int i = 0; i < 2; i++) value.Add(AxisLabel(graphElement.Child($"textHeightInfo{i}"), graph, valueText));
-        return (time, value);
+        for (int i = 0; i < 2; i++) axes.Value.Add(AxisLabel(graphElement.Child($"textHeightInfo{i}"), graph, valueText));
+        return axes;
     }
 
     Label AxisLabel(UiElement e, Control parent, UiText? look)
@@ -246,18 +270,29 @@ public sealed partial class StatisticsPanel : Control
     /// <c>RefreshTimeAxisLabels</c> S 0064bd60 (every frame, <c>StatsGraph</c>'s update S 0064be30): <c>now</c> is the next
     /// tick's time in simulated minutes, rounded.
     /// </summary>
-    void RefreshTimeLabels(List<Label> labels, int range)
+    void RefreshTimeLabels(GraphAxes axes, int range)
     {
         int now = (int)MathF.Round((float)(host.Clock.Tick * host.Clock.TickInterval / 60.0));
-        for (int i = 0; i < labels.Count; i++) labels[i].Text = StatisticsCurves.TimeLabel(i, now, range).ToString();
+        if (axes.Window == (now, range)) return;
+        axes.Window = (now, range);
+        for (int i = 0; i < axes.Time.Count; i++) axes.Time[i].Text = StatisticsCurves.TimeLabel(i, now, range).ToString();
     }
 
-    static void SetValueLabels(List<Label> labels, int max)
+    // The two graphs have distinct ranges and maxima. Format and send labels only on a change.
+    sealed class GraphAxes
     {
-        if (labels.Count != 2) return;
-        var (half, top) = StatisticsCurves.ValueLabels(max);
-        labels[0].Text = half;
-        labels[1].Text = top;
+        public readonly List<Label> Time = new(), Value = new();
+        public (int Now, int Range)? Window;
+        int? maximum;
+
+        public void SetMaximum(int max)
+        {
+            if (Value.Count != 2 || maximum == max) return;
+            maximum = max;
+            var (half, top) = StatisticsCurves.ValueLabels(max);
+            Value[0].Text = half;
+            Value[1].Text = top;
+        }
     }
 
     /// <summary>
@@ -319,7 +354,7 @@ public sealed partial class StatisticsPanel : Control
         RefreshPlayerGraph(shown);
         if (shown is null)
         {
-            RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
+            RefreshTimeLabels(inventoryAxes, inventoryRange);
             return;
         }
         RefreshGoodLists(shown);

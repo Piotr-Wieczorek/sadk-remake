@@ -241,6 +241,9 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// </summary>
     internal IReadOnlyList<MapPos>? PathCells { get; set; }
 
+    // A notice without cells carries only the id. It is immutable even when a listener keeps it.
+    internal SettlerPathChanged? PathWithoutCells { get; set; }
+
     /// <inheritdoc cref="PathCells"/>
     internal bool PathChangedSinceCollect { get; set; }
 
