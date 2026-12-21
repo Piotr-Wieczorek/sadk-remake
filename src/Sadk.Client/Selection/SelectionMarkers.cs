@@ -164,9 +164,10 @@ public sealed partial class StreetPreviewNode : Node3D
             return;
         }
         var g = map.Geometry;
+        var heightAt = g.HeightSampler;
         var points = path.Select(c => g.CellCenter(c)).ToArray();
-        var normals = points.Select(p => StreetMesher.GroundNormal(p.X, p.Z, g.HeightAt)).ToArray();
-        var data = StreetMesher.Strip(new RouteSpline(points, normals), gfx.NumSegments, gfx.Width, gfx.TexStretch, false, false, g.HeightAt);
+        var normals = points.Select(p => StreetMesher.GroundNormal(p.X, p.Z, heightAt)).ToArray();
+        var data = StreetMesher.Strip(new RouteSpline(points, normals), gfx.NumSegments, gfx.Width, gfx.TexStretch, false, false, heightAt);
         if (data.IsEmpty)
         {
             data.Return();

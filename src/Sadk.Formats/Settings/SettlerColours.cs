@@ -207,9 +207,21 @@ public sealed class PaletteGenerator
     /// </summary>
     public uint[] Build(SettlerColours c, string slotMap)
     {
-        var map = c.ColourMaps.FirstOrDefault(m => m.Name == slotMap);
-        if (map.RampIndexBySlot is null) map = c.ColourMaps.Count > 0 ? c.ColourMaps[0] : ("", Enumerable.Repeat(-1, 16).ToArray());
         var palette = new uint[256];
+        Build(c, slotMap, palette);
+        return palette;
+    }
+
+    /// <summary>
+    /// <see cref="Build(SettlerColours, string)"/> into <paramref name="palette"/> (256 colours), for a caller that copies the
+    /// colours on and keeps one array for every settler.
+    /// </summary>
+    public void Build(SettlerColours c, string slotMap, uint[] palette)
+    {
+        (string Name, int[] RampIndexBySlot) map = default;
+        foreach (var m in c.ColourMaps)
+            if (m.Name == slotMap) { map = m; break; }
+        if (map.RampIndexBySlot is null) map = c.ColourMaps.Count > 0 ? c.ColourMaps[0] : ("", Enumerable.Repeat(-1, 16).ToArray());
         for (int slot = 0; slot < 16; slot++)
         {
             int g = map.RampIndexBySlot[slot];
@@ -225,6 +237,5 @@ public sealed class PaletteGenerator
             LastVariants[slot] = v;
             for (int i = 0; i < 16; i++) palette[slot * 16 + i] = variants[v][15 - i];
         }
-        return palette;
     }
 }

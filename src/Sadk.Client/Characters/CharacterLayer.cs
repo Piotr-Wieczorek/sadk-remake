@@ -505,6 +505,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// False when no map is shown or the id is taken; a type that cannot be drawn gets a record without a visual (reported
     /// once). A settler gets a palette from its colour map; a new character is drawn until its notifier has answered.
     /// </summary>
+    readonly uint[] newPalette = new uint[256];
+
     public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose)
     {
         if (!held && (map is null || library is null) || records.ContainsKey(id)) return false;
@@ -512,9 +514,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         var visual = library?.Get(spec.Family, spec.Type);
         pose = OnGround(spec, pose);
         var r = new CharacterRecord { Id = id, Spec = spec, Visual = visual, Previous = pose, Current = pose, SampleTick = tick };
-        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library!.NewPalette(slotMap) is { } palette)
+        // the atlas copies the colours: one array serves every settler added
+        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library!.NewPalette(slotMap, newPalette))
         {
-            r.Palette = library.Atlas.Add(palette);
+            r.Palette = library.Atlas.Add(newPalette);
             if (r.Palette is null) Report("the palette atlas is full: further settlers share no palette");
         }
         r.Colour = CharacterInstance.Colour(spec.Owner, r.Palette, 1);

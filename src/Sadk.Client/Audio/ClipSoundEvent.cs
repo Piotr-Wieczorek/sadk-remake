@@ -19,7 +19,11 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
     public const float LateLimit = 0.5f;
 
     readonly WorldSounds sounds;
-    readonly Func<Vector3?> where;
+    // the event's world position: a delegate, or an owner's slot of shared places
+    readonly Func<Vector3?>? where;
+    readonly IClipPlaces? places;
+    readonly long owner;
+    readonly int slot;
     Vector3 last;
 
     /// <param name="sounds">the sounds it plays through</param>
@@ -35,6 +39,26 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
         last = where() ?? Vector3.Zero;
     }
 
+    /// <param name="sounds">the sounds it plays through</param>
+    /// <param name="start">the descriptor's <c>start</c> (+0x04), seconds of the clip's local time</param>
+    /// <param name="duration">the descriptor's <c>duration</c> (+0x08), 0 when absent</param>
+    /// <param name="sound">the record id of its <c>name</c> (+0x28, <c>FindSoundIdByName</c>), −1 for none</param>
+    /// <param name="places">the places the event's is asked of; null from them when its model is gone (the last one is kept)</param>
+    /// <param name="owner">the event's model among them</param>
+    /// <param name="slot">its slot's key (<see cref="IClipPlaces.SlotOf"/>)</param>
+    public ClipSoundEvent(WorldSounds sounds, float start, float duration, int sound, IClipPlaces places, long owner, int slot)
+        : base(start, duration)
+    {
+        this.sounds = sounds;
+        Sound = sound;
+        this.places = places;
+        this.owner = owner;
+        this.slot = slot;
+        last = Where() ?? Vector3.Zero;
+    }
+
+    Vector3? Where() => places is not null ? places.PlaceOf(owner, slot) is { } p ? p.WorldPosition : null : where!();
+
     public int Sound { get; }
 
     /// <summary>
@@ -46,7 +70,7 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
     {
         get
         {
-            if (where() is { } p) last = p;
+            if (Where() is { } p) last = p;
             return last;
         }
     }

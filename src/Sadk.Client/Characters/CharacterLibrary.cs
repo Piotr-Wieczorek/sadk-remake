@@ -235,6 +235,17 @@ public sealed class CharacterLibrary
     /// </summary>
     public uint[]? NewPalette(string slotMap) => Colours is { } c ? Generator.Build(c, slotMap) : null;
 
+    /// <summary>
+    /// <see cref="NewPalette(string)"/> into <paramref name="palette"/> (256 colours), which the caller keeps for every
+    /// settler it adds; false without colours.
+    /// </summary>
+    public bool NewPalette(string slotMap, uint[] palette)
+    {
+        if (Colours is not { } c) return false;
+        Generator.Build(c, slotMap, palette);
+        return true;
+    }
+
     // a ramp table through the file system: the converted picture's pixels as ARGB, row 0 the top row
     TgaImage? RampTable(string reference, List<string> log)
     {

@@ -18,6 +18,8 @@ namespace Core.Game.Rendering.Characters;
 internal sealed class CharacterClipEvents
 {
     readonly Dictionary<long, ClipEventRunner> clips = new();
+    // the characters' places for the events, one object for all of them (Places)
+    Places? places;
 
     /// <summary>
     /// The characters with events of their clip.
@@ -30,13 +32,10 @@ internal sealed class CharacterClipEvents
     public void Begin(CharacterLayer layer, WorldSounds? sounds, IParticles? particles, CharacterRecord r, CharacterAnimation? clip)
     {
         End(r.Id);
-        // most clips have no events: the places' closure is made only for a clip that has some
         if (clip is null || clip.Events.Count == 0) return;
-        if (RunnerOf(layer, sounds, particles, r.Id, clip) is { } events) clips[r.Id] = events;
+        if (places?.Layer != layer) places = new Places(layer);
+        if (ClipEventRunner.Of(clip.Events, sounds, particles, places, r.Id) is { } events) clips[r.Id] = events;
     }
-
-    static ClipEventRunner? RunnerOf(CharacterLayer layer, WorldSounds? sounds, IParticles? particles, long id, CharacterAnimation clip) =>
-        ClipEventRunner.Of(clip.Events, sounds, particles, slot => PlaceOf(layer, id, slot));
 
     /// <summary>
     /// The character goes, or its clip changes: its events go.
@@ -65,15 +64,19 @@ internal sealed class CharacterClipEvents
         }
     }
 
-    // the event's place: its slot's bone in the world, else the character's own transform, its position only while it is not
-    // drawn; null once the character is gone
-    static Func<ClipPlace?> PlaceOf(CharacterLayer layer, long id, string? slot)
+    // an event's place: its slot's bone in the world, else the character's own transform, its position only while it is not
+    // drawn; null once the character is gone. The characters start clips all the time, so the events ask this one object by
+    // character and bone, not a delegate each
+    sealed class Places(CharacterLayer layer) : IClipPlaces
     {
-        int bone = string.IsNullOrEmpty(slot) ? -1 : layer.BoneIndex(id, slot);
-        return () =>
+        public CharacterLayer Layer => layer;
+
+        public int SlotOf(long owner, string? slot) => string.IsNullOrEmpty(slot) ? -1 : layer.BoneIndex(owner, slot);
+
+        public ClipPlace? PlaceOf(long owner, int slot)
         {
-            if (layer.Get(id) is not { } r) return null;
-            return new ClipPlace(null, layer.TryAttachment(id, bone, out var world) ? world : new Transform3D(Basis.Identity, r.Current.Position));
-        };
+            if (layer.Get(owner) is not { } r) return null;
+            return new ClipPlace(null, layer.TryAttachment(owner, slot, out var world) ? world : new Transform3D(Basis.Identity, r.Current.Position));
+        }
     }
 }
