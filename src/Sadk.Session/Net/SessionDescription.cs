@@ -329,6 +329,16 @@ public sealed class SessionDescription
     public int AutosaveSeconds;
 
     /// <summary>
+    /// The remake's part: the identity of this network match (docs/remake/multiplayer.md §5 "The way back"), drawn by the host that
+    /// opens the session (<see cref="NetSession.Host"/>, <see cref="NetSession.HostRoom"/>) and kept by every peer for the session's
+    /// life: a host change, a resync and a save loaded into the running match keep it, a room opened anew (one that starts from a
+    /// save included) draws its own. A player's way back to a host and a new host's tries name it (<see cref="IRejoinLink.Match"/>,
+    /// <see cref="IHostLink.Match"/>), so only a host of this match answers them. The referee's seed cannot be it: a LAN match has
+    /// none (0), and the lobby's is drawn again for a match continued from a save. Empty before the host's description came.
+    /// </summary>
+    public NetGuid MatchId = NetGuid.Empty;
+
+    /// <summary>
     /// <c>EventGameInformation::GetSlotPlayerIndex</c> S 00413290: the slot's player index when <c>slot</c> is below
     /// <see cref="MaxPlayers"/> and not -1, else -1. The original indexes before its array for other negative values; the
     /// remake answers -1 (§9 hardening).
@@ -594,7 +604,8 @@ public sealed class SessionDescription
     }
 
     /// <summary>
-    /// The remake's part as one block: the setup in its format version, the match settings and what the room needs.
+    /// The remake's part as one block: the setup in its format version, the match settings, what the room needs, the room's save,
+    /// the autosave interval, the match's identity (<see cref="MatchId"/>), then the slots' values when a slot has one.
     /// </summary>
     internal void WriteRemake(SimBinaryWriter w)
     {
@@ -616,6 +627,7 @@ public sealed class SessionDescription
         block.Bool(Save is not null);
         Save?.Write(block);
         block.VarInt(AutosaveSeconds);
+        NetWire.Guid(block, MatchId);
         if (HasSlotValues)
         {
             block.VarUInt((ulong)Slots.Length);
@@ -657,6 +669,7 @@ public sealed class SessionDescription
         Needs = RoomNeeds.Parse(block.String(), MapName);
         Save = block.Bool() ? RoomSave.Read(block) : null;
         AutosaveSeconds = (int)Math.Clamp(block.VarInt(), 0, int.MaxValue);
+        MatchId = NetWire.Guid(block);
         // the slots' values, only when a slot has one
         if (block.AtEnd) return;
         int slots = block.Count(1);

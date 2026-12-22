@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -12,7 +11,8 @@ namespace Core.Game.Rendering.Minimap;
 /// <summary>
 /// The minimap (<c>nMenu::MiniMap</c>, <c>menuingame.xml &lt;miniMap&gt;</c>; hud-panels.md §2.7, §3.7, ingame-ui.md §3.8.5): the
 /// map picture, overlay 0 (territory) and overlay 1 (buildings) through the round mask <c>ui_mask_minimap</c>, the camera's
-/// view frame and the list symbols on top; a left press, and every move while the left button stays held, moves the camera to
+/// view frame and the list symbols on top, each a part of <see cref="MinimapContributors"/> drawn in its order (a mod adds,
+/// replaces or wraps one by name); a left press, and every move while the left button stays held, moves the camera to
 /// the vertex under the cursor (<c>MiniMap::FocusCameraOnCursor</c> S 005f1520 from <c>OnMouseButton0Down</c> S 005f18e0 and
 /// <c>OnMouseMove_Face8</c> S 005f2130).
 /// <para>
@@ -20,16 +20,17 @@ namespace Core.Game.Rendering.Minimap;
 /// <c>Scene::RenderOverviewTexture</c> S 00680d90), drawn once on the minimap's first update. A capture
 /// (<c>MiniMap::CaptureMapTexture</c> S 005f3dd0) masks it with the local player's exploration
 /// (<c>MiniMap_ApplyExplorationMask</c> S 005f16d0, <see cref="MinimapPixels.MaskPixel"/>; the remake draws the mask as a picture
-/// over the render), and the minimap's <c>Render</c> S 005f49e0 rebuilds both overlays after it (<c>UpdateTerritoryOverlay</c>
+/// over the render, <see cref="MinimapExplorationMask"/>), and the minimap's <c>Render</c> S 005f49e0 rebuilds both overlays after it (<c>UpdateTerritoryOverlay</c>
 /// S 005f3fc0, <c>UpdateObjectOverlay</c> S 005f4390). <c>Render</c> captures when the dirty flag (+0x9a8) is set and the first
 /// render is done (countdown −1), then clears the flag; the flag is set by the constructor, by every changed rectangle of any
 /// player's exploration (<c>OnVisibilityRegionChanged</c> S 005f11a0, from <c>NotifyPlayerRectChanged</c> S 00677ea0: an
 /// explored area, a reset of the player grids, the map's load) and by <c>MarkDirty</c> S 005f1190 for a building that comes or
 /// goes (<c>Game::OnBuildingCreated</c> S 005ead80, at the placement, every player's; <c>OnBuildingRemoved</c> S 005eadb0) and a
-/// sacrifice that starts or ends (S 005eb2e0, S 005eae10). <see cref="Note"/> sets the flag on those events and collects the
-/// rectangles that changed; <see cref="Flush"/>, once per frame, captures: the remake repaints only the changed rectangles of
-/// the mask and of overlay 0 (the same pixels as the original's whole rebuild, which reads the same state) and overlay 1 whole,
-/// and uploads what changed.
+/// sacrifice that starts or ends (S 005eb2e0, S 005eae10). <see cref="Note"/> sets the flag on those events and hands them to
+/// the parts, which collect the rectangles that changed; <see cref="Flush"/>, once per frame, captures when every part is
+/// ready (<see cref="IMinimapContributor.Ready"/>): the remake repaints only the changed rectangles of the mask and of
+/// overlay 0 (the same pixels as the original's whole rebuild, which reads the same state) and overlay 1 whole, and uploads
+/// what changed.
 /// </para>
 /// <para>
 /// Zoom and pan: the widget shows a rectangle of the pictures (<see cref="Source"/>, the original's mapping of the shape,
@@ -49,43 +50,21 @@ namespace Core.Game.Rendering.Minimap;
 /// </para>
 /// <para>
 /// Symbols (<c>MiniMap::RenderSymbols</c> S 005f5bb0): the local player's finished ships (symbol 3), the fights (symbol 4,
-/// those of other players at half alpha), the camera's view frame, then the list symbols; see <see cref="SymbolLayer"/>.
+/// those of other players at half alpha), the camera's view frame, then the list symbols (<see cref="MinimapWorldSymbols"/>,
+/// <see cref="MinimapViewFrame"/>, <see cref="MinimapListSymbols"/>). What the parts paint as explored is the map's exploration
+/// source (<see cref="FogOfWar.IExplorationSource"/>).
 /// </para>
 /// </summary>
 public sealed partial class MinimapView : Control
 {
     readonly MinimapPixels pixels = null!;
     readonly IMapView map = null!;
-    readonly IWorldView world = null!;
-    readonly MapData shown = null!;
-    readonly int local;
-    readonly PlayerColours colours = null!;
     readonly Action<int, int, bool> focus = null!;
-    readonly Camera3D eye = null!;
-    readonly RenderContext rc = null!;
-    readonly MinimapColours objectColours = null!;
-    readonly MinimapOverview overview = null!;
-    readonly TextureRect picture = null!;
-    readonly Image?[] images = new Image?[3];
-    readonly ImageTexture?[] textures = new ImageTexture?[3];
-    readonly bool[] changed = new bool[3];
-    readonly List<ShaderMaterial> pictureMaterials = new();
-    readonly SymbolLayer[] layers = new SymbolLayer[3];
-    // the host the minimap's questions are asked of (null: answered at once from the world given)
-    readonly ISimHost? host;
-    readonly MinimapSymbolsQuestion symbolsQuestion = new(-1);
-    readonly WatchedAnswer<MinimapSymbolsQuestion, MinimapSymbolsShown> symbolsWatched = new();
-    // the object overlay's buildings: asked for at a capture, painted when the answer is handed over
-    readonly Questions questions = null!;
-    bool objectsAsked, objectsDirty;
-    // the rectangles of the mask and of overlay 0 changed since the last capture, and the original's dirty flag (+0x9a8)
-    GridRect? dirtyMask, dirtyTerritory;
+    readonly MinimapContext context = null!;
+    readonly List<IMinimapContributor> parts = new();
+    readonly List<string> partNames = new();
+    // the original's dirty flag (+0x9a8)
     bool dirty;
-    readonly Vector2[] frame = new Vector2[4];
-    int frameCount;
-    // the symbols drawn: a copy of the last answer of the symbols' question, replaced when the answer differs
-    readonly List<MinimapWorldSymbol> worldSymbols = new();
-    bool hadListSymbols;
     bool dragging, panning;
     Vector2 lastPress;
 
@@ -115,19 +94,10 @@ public sealed partial class MinimapView : Control
     /// <param name="host">the host the minimap's questions are asked of (<see cref="MinimapObjectsQuery"/>,
     /// <see cref="MinimapSymbolsQuestion"/>); null answers them at once from <paramref name="world"/></param>
     public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, IWorldView world, int local, PlayerColours colours,
-                       Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols, ISimHost? host = null)
+                       Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols, IMatchHost? host = null)
     {
         Name = "miniMap";
-        this.host = host;
-        symbolsQuestion = new MinimapSymbolsQuestion(local);
-        questions = new Questions(() => host, () => world);
-        this.rc = rc;
-        this.shown = shown;
-        this.world = world;
-        this.local = local;
-        this.colours = colours;
         this.focus = focus;
-        eye = renderer.Camera;
         Symbols = symbols;
         map = world.Map!;
         MouseFilter = MouseFilterEnum.Stop;
@@ -135,71 +105,24 @@ public sealed partial class MinimapView : Control
         var r = e.Rect(new Vector2(1024, 768), ui.Screen);
         Size = r.Size;
         CustomMinimumSize = r.Size;
-        objectColours = new MinimapColours(ColourAttr(e, "sacrifices_color"), ColourAttr(e, "chests_color"));
-
-        // the constructor sets the dirty flag; the mask and the overlays are painted at once, the picture under them follows
-        // the first render
+        var objectColours = new MinimapColours(ColourAttr(e, "sacrifices_color"), ColourAttr(e, "chests_color"));
         pixels = new MinimapPixels(map.Width, map.Height);
-        var all = GridRect.All(map.Width, map.Height);
-        dirtyMask = dirtyTerritory = all;
-        dirty = true;
-        Capture();
-        overview = new MinimapOverview(renderer, shown);
-        overview.Rendered += () => picture!.Visible = true;
-        AddChild(overview);
-        // the countdown +0x28c starts at 0 (the constructor S 005f39b0): the first update draws the picture
-        overview.Request();
+        context = new MinimapContext(this, Source, symbols, world, local, host, renderer, shown, e, rc, pixels, objectColours,
+            colours.Of, () => dirty = true);
 
-        // the map picture is the widget's own shape: CaptureMapTexture S 005f3dd0 binds the capture to it
-        // (ShapedObject::BindTexture) in the first update, so the layout's ui_ingame "0 0 1 1" is never drawn; it goes
-        // through the shape's mask, the two overlay pictures through the mask of <overlays><shape> (menuingame.xml <miniMap>).
-        // All are sampled linearly: the layout has no pointfiltering (the Object constructor S 004a3cc0 clears it), and
-        // DrawQuad S 004a88a0 then picks RenderUIElementMaskedTex2Linear. The render and its exploration mask are two pictures
-        // here, drawn one over the other through the same mask: the original's one masked capture
-        var shape = e.Child("shape");
-        var overlayShape = e.Child("overlays").Child("shape");
-        var baseMaterial = Hud.HudFrame.MaskShaderMaterial(rc, shape, Size);
-        var overlayMaterial = Hud.HudFrame.MaskShaderMaterial(rc, overlayShape, Size);
-        foreach (var m in new[] { baseMaterial, overlayMaterial })
-            if (m is not null) pictureMaterials.Add(m);
-        // hidden until the first render is drawn
-        picture = new TextureRect
+        // the parts in their order, each over the ones before it; the constructor sets the dirty flag and the parts paint
+        // their pictures at once as they are built (the picture under them follows the first render)
+        foreach (var entry in MinimapContributors.Registry.Current.Entries)
         {
-            Name = "picture", Texture = overview.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore,
-            Material = baseMaterial, Visible = false,
-        };
-        picture.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(picture);
-        for (int i = 0; i < 3; i++)
-        {
-            int side = i == 0 ? pixels.BaseSize : pixels.OverlaySize;
-            images[i] = Image.CreateFromData(side, side, false, Image.Format.Rgba8, Picture(i));
-            textures[i] = ImageTexture.CreateFromImage(images[i]);
-            var rect = new TextureRect
-            {
-                Name = i switch { 0 => "exploration", 1 => "territory", _ => "objects" }, Texture = textures[i],
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-                TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore, Material = i == 0 ? baseMaterial : overlayMaterial,
-            };
-            rect.SetAnchorsPreset(LayoutPreset.FullRect);
-            AddChild(rect);
+            var part = entry.Value();
+            parts.Add(part);
+            partNames.Add(entry.Name);
+            if (part.Build(context) is not { } control) continue;
+            control.MouseFilter = MouseFilterEnum.Ignore;
+            control.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(control);
         }
-        // the symbols go through the overlays' mask (MiniMap_DrawMapSymbol S 005f55a0: overlays[0]'s mask and mask UVs), the
-        // view frame is clipped by hand and drawn unmasked (DrawCameraFrustum S 005f2a50)
-        var symbolMaterial = Hud.HudFrame.MaskedMaterial(rc, overlayShape, Size) ?? Hud.HudFrame.MaskedMaterial(rc, shape, Size);
-        foreach (var kind in Enum.GetValues<SymbolLayer.Kind>())
-        {
-            var layer = new SymbolLayer(this, kind)
-            {
-                Name = kind switch { SymbolLayer.Kind.World => "worldSymbols", SymbolLayer.Kind.Frame => "frame", _ => "symbols" },
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            if (kind != SymbolLayer.Kind.Frame) layer.Material = symbolMaterial;
-            layer.SetAnchorsPreset(LayoutPreset.FullRect);
-            AddChild(layer);
-            layers[(int)kind] = layer;
-        }
+        dirty = false;
     }
 
     /// <summary>
@@ -207,54 +130,31 @@ public sealed partial class MinimapView : Control
     /// </summary>
     public MinimapPixels Pixels => pixels;
 
+    /// <summary>
+    /// The names of the minimap's parts in their order (<see cref="MinimapContributors"/>).
+    /// </summary>
+    public IReadOnlyList<string> Parts => partNames;
+
+    /// <summary>
+    /// What the minimap's parts reach.
+    /// </summary>
+    public MinimapContext Context => context;
+
     static uint ColourAttr(UiElement e, string name) =>
         UiLayout.Colour(e.Attr(name)) is { } c ? MinimapPixels.Argb(c.R, c.G, c.B, c.A) : 0xffffffffu;
 
-    byte[] Picture(int i) => i switch { 0 => pixels.Mask, 1 => pixels.Territory, _ => pixels.Objects };
-
-    /// <summary>
-    /// The map picture's render.
-    /// </summary>
-    public MinimapOverview Overview => overview;
-
-    bool Explored(int x, int y) => map.IsExplored(new MapPos(x, y), local);
-
-    uint PlayerArgb(int player)
-    {
-        var c = colours.Of(player);
-        return MinimapPixels.Argb(c.R, c.G, c.B);
-    }
-
     /// <summary>
     /// Takes one event of a published tick record: the events that set the original's dirty flag set it (any player's
-    /// exploration, a building that comes or goes, a sacrifice that starts or ends; see the class), and the rectangles whose
-    /// mask or territory changed are collected for the next capture. Territory changes alone do not capture: the original
-    /// rebuilds overlay 0 only at a capture.
+    /// exploration, a building that comes or goes, a sacrifice that starts or ends; see the class), and every part hears it
+    /// (the rectangles whose mask or territory changed are collected for the next capture).
     /// </summary>
     public void Note(SimEvent e)
     {
         switch (e)
         {
-            case MapChanged mc:
-                var all = GridRect.All(map.Width, map.Height);
-                var r = mc.Rect.IsEmpty ? all : mc.Rect;
-                if (mc.Layer == MapLayer.Territory) Mark(ref dirtyTerritory, r);
-                else if (mc.Layer == MapLayer.Exploration)
-                {
-                    // OnVisibilityRegionChanged S 005f11a0 ignores the player; the mask and overlay 0 read only the local one's
-                    if (mc.Player == local || mc.Player < 0)
-                    {
-                        Mark(ref dirtyMask, r);
-                        Mark(ref dirtyTerritory, r);
-                    }
-                    dirty = true;
-                }
-                else if (mc.Layer == MapLayer.Reinitialised)
-                {
-                    Mark(ref dirtyMask, all);
-                    Mark(ref dirtyTerritory, all);
-                    dirty = true;
-                }
+            // OnVisibilityRegionChanged S 005f11a0 ignores the player
+            case MapChanged { Layer: var layer } when layer == MapLayer.Exploration || layer == MapLayer.Reinitialised:
+                dirty = true;
                 break;
             case EntityAdded a when a.Kind == EntityKind.Building:
                 dirty = true;
@@ -266,64 +166,27 @@ public sealed partial class MinimapView : Control
                 dirty = true;
                 break;
         }
+        foreach (var part in parts) part.Note(e);
     }
 
-    static void Mark(ref GridRect? dirty, GridRect r) => dirty = dirty is { } d ? d.Union(r) : r;
-
     /// <summary>
-    /// After a frame's ticks (<c>MiniMap::Render</c> S 005f49e0, once per frame): a capture when the dirty flag is set and the
-    /// map picture has been drawn, then the pictures that changed are uploaded.
+    /// After a frame's ticks (<c>MiniMap::Render</c> S 005f49e0, once per frame): a capture when the dirty flag is set and
+    /// every part is ready (the map picture drawn), then the parts upload what changed.
     /// </summary>
     public void Flush()
     {
-        if (dirty && overview.Drawn) Capture();
-        PaintObjects();
-        for (int i = 0; i < 3; i++)
+        if (dirty && parts.TrueForAll(static p => p.Ready))
         {
-            if (!changed[i] || images[i] is not { } img || textures[i] is not { } tex) continue;
-            int side = i == 0 ? pixels.BaseSize : pixels.OverlaySize;
-            img.SetData(side, side, false, Image.Format.Rgba8, Picture(i));
-            tex.Update(img);
-            changed[i] = false;
+            foreach (var part in parts) part.Capture();
+            dirty = false;
         }
-    }
-
-    // CaptureMapTexture S 005f3dd0 (the mask; the source rectangle back to the whole picture) and Render's overlay rebuilds
-    // (UpdateTerritoryOverlay S 005f3fc0, UpdateObjectOverlay S 005f4390); the flag is cleared
-    void Capture()
-    {
-        if (dirtyMask is { } m) { pixels.PaintMask(m, Explored); changed[0] = true; dirtyMask = null; }
-        if (dirtyTerritory is { } t) { pixels.PaintTerritory(t, map, local, PlayerArgb); changed[1] = true; dirtyTerritory = null; }
-        objectsDirty = true;
-        PaintObjects();
-        dirty = false;
-    }
-
-    // UpdateObjectOverlay S 005f4390: the buildings are asked of the world (one question at a time; a capture while one is
-    // out asks again after it) and painted when the answer is handed over, with the exploration as it is then
-    void PaintObjects()
-    {
-        questions.Take();
-        if (objectsAsked || !objectsDirty) return;
-        objectsDirty = false;
-        objectsAsked = true;
-        questions.Ask(new MinimapObjectsQuery(), found =>
-        {
-            objectsAsked = false;
-            pixels.PaintObjects(found, Explored, objectColours);
-            changed[2] = true;
-        });
+        foreach (var part in parts) part.Flush();
     }
 
     /// <summary>
-    /// A cell's place on the minimap in pixels of the widget (<c>MapCellToViewPos</c> S 005f20c0 and <c>TextureToViewCoords</c>
-    /// S 005f13f0): the picture point <c>(x / W, 1 − y / H)</c> of the cell's corner, through the zoom and pan.
+    /// A cell's place on the minimap in pixels of the widget (<see cref="MinimapContext.CellToLocal"/>).
     /// </summary>
-    public Vector2 CellToLocal(MapPos c)
-    {
-        var (x, y) = Source.ToView(c.X / (float)map.Width, 1f - c.Y / (float)map.Height);
-        return new Vector2(x, y) * Size;
-    }
+    public Vector2 CellToLocal(MapPos c) => context.CellToLocal(c);
 
     /// <summary>
     /// <c>FocusCameraOnCursor</c> S 005f1520: the camera to the vertex under a point of the widget (0..1 across and down). The
@@ -363,9 +226,8 @@ public sealed partial class MinimapView : Control
     // the pictures show the new source rectangle; the symbols and the view frame are placed through it
     void SourceChanged()
     {
-        var src = new Vector4(Source.X, Source.Y, Source.W, Source.H);
-        foreach (var m in pictureMaterials) m.SetShaderParameter("src_rect", src);
-        foreach (var layer in layers) layer.QueueRedraw();
+        context.SourceChanged();
+        foreach (var part in parts) part.SourceChanged();
     }
 
     Vector2 Fraction(Vector2 local) => local / Size;
@@ -421,73 +283,12 @@ public sealed partial class MinimapView : Control
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         Symbols.TickExpire();
-        // worked out on the stack every frame; keep a copy only when it moved
-        Span<Vector2> corners = stackalloc Vector2[4];
-        var now = corners[..ViewFrame(corners)];
-        if (!now.SequenceEqual(frame.AsSpan(0, frameCount)))
-        {
-            layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
-            now.CopyTo(frame);
-            frameCount = now.Length;
-        }
-        // the ships' and fights' symbols as their question answers them for this frame (the answer changes with a tick)
-        if (symbolsWatched.TryAnswer(host, world, symbolsQuestion, out var answered)
-            && !CollectionsMarshal.AsSpan(answered.Symbols).SequenceEqual(CollectionsMarshal.AsSpan(worldSymbols)))
-        {
-            worldSymbols.Clear();
-            worldSymbols.AddRange(answered.Symbols);
-            layers[(int)SymbolLayer.Kind.World].QueueRedraw();
-        }
-        bool list = Symbols.Symbols.Count > 0;
-        if (list || hadListSymbols) layers[(int)SymbolLayer.Kind.List].QueueRedraw();
-        hadListSymbols = list;
+        foreach (var part in parts) part.Process(delta);
     }
 
-    public override void _ExitTree() => symbolsWatched.Dispose();
-
-    /// <summary>
-    /// The camera's near and far planes the original's frustum has (<c>nGame::Camera::ResetView</c> S 007867c0: 1 and 500;
-    /// renderer.md §8.1); the remake's own camera may reach farther with the fog.
-    /// </summary>
-    const float NearPlane = 1f, FarPlane = 500f;
-
-    // the camera's view frame on the minimap, in the widget's pixels (MiniMap::DrawCameraFrustum S 005f2a50 [known]): the
-    // frustum's corners 0, 1, 7, 6 (Frustum::ComputeCorners S 004d51b0: left-bottom-near, right-bottom-near,
-    // right-top-far, left-top-far), each cast from the camera position onto the ground (GroundRay.HitApprox,
-    // Terrain_RayHitGroundApprox S 0068a610; a miss keeps the corner); the near pair always takes the result, the far pair only
-    // when it lies nearer to the camera than the far corner; when all four miss there is no frame. A point goes to the map's
-    // (u, v) = ((x − originX) / extentX, 1 − (z − originZ) / extentZ) in the original's axes (Map_GetWorldExtentX S 00686f80:
-    // (vertices − 1) × step), then through the source rectangle to the widget (TextureToViewCoords S 005f13f0)
-    // the four corners into `result`; returns 4, or 0 for no frame
-    int ViewFrame(Span<Vector2> result)
+    public override void _ExitTree()
     {
-        if (!IsInstanceValid(eye) || !eye.IsInsideTree()) return 0;
-        var g = shown.Geometry;
-        var vp = eye.GetViewport().GetVisibleRect().Size;
-        var camGodot = eye.GlobalPosition;
-        var cam = new Vector3(camGodot.X, camGodot.Y, -camGodot.Z);
-        Span<Vector2> screen = stackalloc Vector2[] { new Vector2(0, vp.Y), vp, new Vector2(vp.X, 0), Vector2.Zero };
-        Span<Vector3> corners = stackalloc Vector3[4];
-        int misses = 0;
-        for (int k = 0; k < 4; k++)
-        {
-            var c = eye.ProjectPosition(screen[k], k < 2 ? NearPlane : FarPlane);
-            var corner = new Vector3(c.X, c.Y, -c.Z);
-            var point = corner;
-            // Ray::SetFromPoints(camera, corner)
-            if (GroundRay.HitApprox(g, cam, corner - cam, ref point) < 0) misses++;
-            if (k < 2 || (cam - point).LengthSquared() < (cam - corner).LengthSquared()) corner = point;
-            corners[k] = corner;
-        }
-        if (misses == 4) return 0;
-        float extentX = (g.Map.VertexWidth - 1) * g.StepX, extentZ = (g.Map.VertexHeight - 1) * g.StepZ;
-        for (int k = 0; k < 4; k++)
-        {
-            var uv = new Vector2((corners[k].X - g.OriginX) / extentX, 1 - (corners[k].Z - g.OriginZ) / extentZ);
-            var (vx, vy) = Source.ToView(uv.X, uv.Y);
-            result[k] = new Vector2(vx, vy) * Size;
-        }
-        return 4;
+        foreach (var part in parts) part.Close();
     }
 
     /// <summary>
@@ -528,65 +329,5 @@ public sealed partial class MinimapView : Control
         var a = startOut ? start + d * t2 : start;
         var b = endOut ? start + d * t1 : end;
         return (a, b);
-    }
-
-    /// <summary>
-    /// One of the three layers over the pictures, in the order <c>MiniMap::RenderSymbols</c> S 005f5bb0 draws them: the ships
-    /// and fights, the camera's view frame (<c>DrawCameraFrustum</c> S 005f2a50), the list symbols (messages and
-    /// <c>menu.addMinimapSymbol</c>, <c>MinimapSymbolList_DrawAll</c> S 005f5a90). The symbols are sprites of the symbol's
-    /// mapping size in screen pixels (<c>MiniMap_DrawMapSymbol</c> S 005f55a0: white, centred on the cell's place, no scaling
-    /// with the zoom or the widget), cut by the round mask; the view frame is clipped to the circle by hand and not masked.
-    /// </summary>
-    sealed partial class SymbolLayer : Control
-    {
-        public enum Kind { World, Frame, List }
-
-        readonly MinimapView owner;
-        readonly Kind kind;
-
-        public SymbolLayer(MinimapView owner, Kind kind)
-        {
-            this.owner = owner;
-            this.kind = kind;
-        }
-
-        public override void _Draw()
-        {
-            switch (kind)
-            {
-                case Kind.World:
-                    foreach (var s in owner.worldSymbols) Symbol(s.Type, new MapPos(s.X, s.Y), s.Alpha);
-                    break;
-                case Kind.Frame:
-                    var f = owner.frame;
-                    if (owner.frameCount != 4) break;
-                    // each edge clipped to the round picture and drawn in white with the shape's alpha (the layout's shape has no
-                    // colour: 1), its ends truncated to whole pixels (__ftol2) as UIRenderer::DrawLine2D S 004e1cb0 takes them
-                    for (int k = 0; k < 4; k++)
-                        if (ClipToCircle(f[k], f[(k + 1) & 3], owner.Size) is { } seg)
-                            DrawLine(new Vector2((int)seg.A.X, (int)seg.A.Y), new Vector2((int)seg.B.X, (int)seg.B.Y), Colors.White, 1f);
-                    break;
-                default:
-                    // MiniMap_DrawMinimapSymbolEntry S 005f5a20: the alpha is the widget's (1) times remaining / (lifetime / 2) while
-                    // the symbol has a lifetime (full above half of it), at the symbol's cell truncated to whole cells
-                    foreach (var s in owner.Symbols.Symbols)
-                    {
-                        float alpha = 1f;
-                        if (s.Remaining >= 0 && owner.Symbols.Definitions.TryGetValue(s.Type, out var life) && life.Lifetime / 2 > 0)
-                            alpha = s.Remaining / (float)(life.Lifetime / 2);
-                        Symbol(s.Type, new MapPos((int)s.X, (int)s.Y), alpha);
-                    }
-                    break;
-            }
-        }
-
-        void Symbol(int type, MapPos cell, float alpha)
-        {
-            if (!owner.Symbols.Definitions.TryGetValue(type, out var d)) return;
-            if (owner.rc.Texture(UiLayout.TexturePath(d.Texture)) is not { } tex) return;
-            var at = owner.CellToLocal(cell);
-            DrawTextureRectRegion(tex, new Rect2(at - new Vector2(d.W, d.H) / 2, new Vector2(d.W, d.H)), new Rect2(d.X, d.Y, d.W, d.H),
-                new Color(1, 1, 1, Math.Clamp(alpha, 0f, 1f)));
-        }
     }
 }

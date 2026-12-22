@@ -213,7 +213,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     WorldFeeds feeds = null!;
     readonly List<string> summary = new();
     MapViewStats? stats;
-    ISimHost? host;
+    IMatchHost? host;
     // the match's context, once built
     MatchContext? context;
 
@@ -274,9 +274,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     Button? back;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the world's build on its worker thread (Load), and whether the match was closed
+    // the world's build on its worker thread (Load), whether the load took its world, and whether the match was closed
     Task? worldBuild;
-    bool closed;
+    bool worldTaken, closed;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -350,8 +350,12 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var building = Sadk.Presentation.Rendering.ParallelWork.Run(create);
         worldBuild = building;
         yield return LoadStep.Await(building);
+        worldTaken = true;
         if (TakeWorld(building, mapPath) is not { } built) yield break;
         var (world, loaded) = built;
+        // the view owns the built world until its host does: a load that ends before the host is made drops it here (World.Drop),
+        // and the host's own drop (SimHost.Dispose) makes this one do nothing
+        installs.Add(world.Drop, "world");
         // what the presentation reads of the world from here on: its read-only views (sim-boundary.md §6.1) and its setup
 #pragma warning disable CA1859 // the boundary is the type: the presentation reads the views, never the concrete world (ClientBoundaryTests)
         IWorldView shown = world;
@@ -391,6 +395,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var running = activeNet?.Resync is { } resume
             ? SimHost.Resume(world, transport, options, activeNet.LoadsIntoMatch ? resume.At with { Tick = world.Tick } : resume.At)
             : new SimHost(world, transport, options);
+        // the host owns the world from here on: the close disposes it after the thread stopped and the parts are gone, which drops
+        // the world (OnWorldDropped), on the main thread, before the map's script goes
+        installs.Add(running, "host");
         // a network match's autosave after the same ticks on every game: the host's interval in game seconds as ticks (§9)
         if (activeNet is not null && activeNet.Session.AutosaveSeconds is > 0 and var autosave)
             running.SaveEvery = Math.Max(1, (int)Math.Round(autosave / options.TickInterval));
@@ -440,6 +447,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         if (ReadMapData(rc, loaded, mapPath, colours) is not { } shownMap) yield break;
         map = shownMap;
         shownMap.ViewingPlayer = local;
+        // what a street's number is in the match's mod set: its look is its kind's (StreetLookTable)
+        shownMap.StreetKinds = Selection.StreetBuildMode.KindsOf(host);
         // TerrainMesh::UpdateVertexPositions S 006bec70 ("Building Elevation Map"): the layers are shown one by one, the stage's
         // weight shared among them; the terrain's first picture is built when the view enters the tree
         float layerWeight = LoadStages.Elevation / Math.Max(1, renderer.Layers.Count);
@@ -478,7 +487,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var c = context = new MatchContext
         {
             Registries = scope.Registries,
-            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
+            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, Driver = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = intents },
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
@@ -486,6 +495,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Players = players, MapInfo = mapInfo, Questions = questions,
             Loaded = loaded, Quests = quests, ScriptUi = scriptUi, Feeds = feeds, Network = netSession,
         };
+        // the save handler asks the match's services for its driver (IMatchDriver) while the match runs
+        installs.Add(match.Services.Bind(c.Services), "services");
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
         Avatars.AvatarView.Register(c.Registries.For("core.game"), rc);
         // the context's own consumers of the records and frames (BaseRecordConsumers): the messages, the quests, the map script's
@@ -521,7 +532,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             session.Driver.Patchers = ctx.PatchersOf;
             simDriver = session.Driver;
             session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
-            c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match", new MatchPerformance(session.Driver, renderer), "core.game");
+            c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match",
+                new MatchPerformance(session.Driver, c.Services.Get<IMatchDriver>() ?? session.Service, renderer), "core.game");
             if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
         }
         BuildMode.UiFrameProfile.Enabled = withStats;
@@ -1197,6 +1209,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     public override void _Ready()
     {
         if (stats is not null) AddChild(stats);
+        // the launch option --alloc-bench: the allocation bench over this match (MatchView.AllocBench.cs)
+        if (context is not null && AllocBenchOption() is { } benchFolder) AddChild(new AllocBench(this, context, benchFolder, AllocBenchFrames(), AllocBenchSegments()));
     }
 
     public override void _ExitTree() => LeaveMapTexts();
@@ -1290,6 +1304,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Task.WaitAny(worldBuild);
             // a failed build the load did not take any more: observed here, not at the finalizer
             _ = worldBuild.Exception;
+            // a world built after the load stopped waiting for it: nobody took it, so the view drops it (World.Drop)
+            if (!worldTaken && worldBuild is Task<(World World, LoadedMap Map)> { IsCompletedSuccessfully: true } built) built.Result.World.Drop();
         }
         LeaveMapTexts();
         installs.Dispose();

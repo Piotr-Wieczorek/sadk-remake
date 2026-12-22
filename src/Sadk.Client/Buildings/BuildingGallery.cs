@@ -137,7 +137,9 @@ public sealed class GalleryBuildings : IBuildingSource
     /// <summary>
     /// A type's state: the progress split by its frame and main material counts (a type built at once, construction time
     /// 0 or less, is always finished), the upgrade where it has one, the gallery's own choice of flag (types with
-    /// soldiers get an active one with their soldier limit).
+    /// soldiers get an active one with their soldier limit). The upgrade is the type's own <c>upgrade</c>: the gallery has no
+    /// match, and the rule <c>village.upgradeTarget</c> answers for a building of one (in a match the layer draws the
+    /// target the simulation's <see cref="Sadk.Engine.Simulation.UpgradeStarted"/> names).
     /// </summary>
     public BuildingState StateOf(Entry e)
     {
@@ -154,7 +156,7 @@ public sealed class GalleryBuildings : IBuildingSource
         }
         var m = e.Def.Military;
         MilitaryFlagState? flag = Flags && m.SoldierLimit > 0
-            ? new MilitaryFlagState(true, m.SoldierLimit, false, m.TerritoryBuilding, 0)
+            ? new MilitaryFlagState(true, m.SoldierLimit, 0, m.TerritoryBuilding, 0)
             : null;
         return new BuildingState { Frame = frame, Build = build, Upgrade = upgrade, Health = Health, Flag = flag };
     }
@@ -204,6 +206,8 @@ public sealed partial class BuildingGallery : Node3D
     readonly Label progressValue = new();
     GalleryBuildings? source;
     BuildingLayer? layer;
+    // the gallery's source on the layer (BuildingLayer.AddSource)
+    IDisposable? added;
     MapData? map;
     double sinceReport;
     readonly BuildingGalleryParams start = null!;
@@ -264,7 +268,7 @@ public sealed partial class BuildingGallery : Node3D
         };
         var centre = Lay(map, tribe.Value.Key, tribe.Value.Def, p);
         ClearSites(map);
-        layer.Source = source;
+        added = layer.AddSource(source);
         Frame(map, p, centre);
         Controls(box);
         box.AddChild(report);
@@ -529,7 +533,8 @@ public sealed partial class BuildingGallery : Node3D
     public void Close()
     {
         if (IsInsideTree()) GetTree().Paused = false;
-        if (layer is not null) layer.Source = null;
+        added?.Dispose();
+        added = null;
         renderer.Clear();
         map?.Dispose();
         map = null;

@@ -1,0 +1,8 @@
+<Mod id="streammod" version="1.0.0">
+  <Title>Stream test mod</Title>
+  <Description>The acceptance of docs/remake/mod-api.md §5.3: a component's values on buildings streamed to the main thread by the read model's generator.</Description>
+  <Dependencies><Requires id="core.game" version="^0.4"/></Dependencies>
+  <Assemblies>
+    <Simulation>bin/StreamMod.dll</Simulation>
+  </Assemblies>
+</Mod>

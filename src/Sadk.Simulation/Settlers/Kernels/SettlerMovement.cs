@@ -210,6 +210,7 @@ public sealed partial class SettlerMovement : Movement
     /// <c>SettlerMovement::IsBusy</c> S 00657570: queued, aboard, or <c>progress &gt;= 0</c>. Leaf walk movies are finished
     /// when this is false.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public bool IsBusy => IsQueued || IsAboard || Interpolator.IsMoving;
 
     // SettlerMovement::ClearPosC8 S 00772f80 and StopMode40_Clear10 S 00772ff0, the prologue of every walk start

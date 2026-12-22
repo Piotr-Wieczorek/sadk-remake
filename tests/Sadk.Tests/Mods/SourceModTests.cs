@@ -279,15 +279,15 @@ public sealed class SourceModTests : IDisposable
     }
 
     /// <summary>
-    /// The read model's generator runs over every part of a source mod (sim-boundary.md §4.4): a simulation part's
-    /// <c>[Published]</c> view gets its snapshot and its publisher, as a built mod's does.
+    /// The read model's generator runs over every part of a source mod (mod-api.md §5.3): a simulation part's <c>[Stream]</c>
+    /// values get their stream members and their change event, as a built mod's do.
     /// </summary>
     [Fact]
-    public void ASourceModsPublishedViewGetsItsSnapshot()
+    public void ASourceModsStreamGetsItsMembersAndItsEvent()
     {
         var part = new SourcePart("Views", "src/");
         var sources = new[] { ("src/V.cs", System.Text.Encoding.UTF8.GetBytes(
-            "using Sadk.Engine.Simulation.ReadModel;\nnamespace Views;\n\n[Published] public interface IGaugeView { int Level { get; } }\n")) };
+            "using Sadk.Engine.Simulation.ReadModel;\nnamespace Views;\n\n[Stream(\"views.gauge\", Kind = \"building\")] public readonly partial record struct Gauge(int Level);\n")) };
         var compiler = new SourceCompiler(Path.Combine(Cache, "views"), generators: new[] { typeof(Sadk.ReadModel.Generator.ReadModelGenerator).Assembly.Location });
         var build = compiler.Build("views", part, sources, compiler.EngineReferences(client: false), client: false);
         Assert.True(build.Succeeded, string.Join("\n", build.Diagnostics));
@@ -295,8 +295,9 @@ public sealed class SourceModTests : IDisposable
         try
         {
             var assembly = context.LoadFromStream(new MemoryStream(build.Image));
-            Assert.NotNull(assembly.GetType("Views.GaugeViewSnapshot"));
-            Assert.NotNull(assembly.GetType("Views.GaugeViewPublisher"));
+            var gauge = assembly.GetType("Views.Gauge")!;
+            Assert.Contains(gauge.GetInterfaces(), i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(Sadk.Engine.Simulation.ReadModel.IStreamValues<>));
+            Assert.NotNull(assembly.GetType("Views.GaugeChanged"));
         }
         finally { context.Unload(); }
     }

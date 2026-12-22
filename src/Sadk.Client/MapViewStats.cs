@@ -36,11 +36,11 @@ public sealed partial class MapViewStats : Node
     // the window starts at the driver's totals now
     void MarkDriver()
     {
-        tickMsAt = driver?.Host?.TickTotalMs ?? 0;
+        tickMsAt = driver?.TickTotalMs ?? 0;
         ticksAt = driver?.TicksTotal ?? 0;
         owedAt = driver?.OwedTotal ?? 0;
         consumersAt = driver?.ConsumersTotalMs ?? 0;
-        publishAt = driver?.Host?.PublishTotalMs ?? 0;
+        publishAt = driver?.PublishTotalMs ?? 0;
     }
     readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
     // the settling time, the window, its frames, its longest frame with the collector's pause in it and its longest pause
@@ -112,7 +112,7 @@ public sealed partial class MapViewStats : Node
                 (sampleGen0, sampleGen1, sampleGen2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
                 (sampleAllocated, sampleJit) = (GC.GetTotalAllocatedBytes(), System.Runtime.JitInfo.GetCompilationTime(currentThread: true));
                 sampleMainAllocated = GC.GetAllocatedBytesForCurrentThread();
-                if (driver?.Host is Sadk.Session.SimHost host) sampleHandovers = host.Handovers;
+                if (driver?.Handovers is { } handovers) sampleHandovers = handovers;
                 GD.Print($"core.game.stats: every frame recorded to {path}");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -284,7 +284,7 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
-        GD.Print(string.Create(c, $"STATS t={frameWindow.Clock:0.0}s fps={n / window:0.0} worst frame={frameWindow.WorstFrameMs:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.Host?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
+        GD.Print(string.Create(c, $"STATS t={frameWindow.Clock:0.0}s fps={n / window:0.0} worst frame={frameWindow.WorstFrameMs:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={frameWindow.WorstGcMs:0.0}ms gc in worst frame={frameWindow.WorstFrameGcMs:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + PipelinesLine()
@@ -359,9 +359,8 @@ public sealed partial class MapViewStats : Node
             s.DriverFrame = (long)d.ProcessFrame;
             (s.WaitingBefore, s.KeptBackBefore, s.Records, s.Ticks, s.Owed) = (d.WaitingBefore, d.KeptBackBefore, d.Records, d.Ticks, d.Owed);
             (s.AdvanceMs, s.ConsumersMs) = ((float)d.AdvanceMs, (float)d.ConsumersMs);
-            if (driver.Host is Sadk.Session.SimHost host)
+            if (driver.Handovers is { } h)
             {
-                var h = host.Handovers;
                 s.KeepBacks = (int)(h.KeepBacks - sampleHandovers.KeepBacks);
                 s.Thinned = (int)(h.Thinned - sampleHandovers.Thinned);
                 s.ThinnedAgain = (int)(h.ThinnedAgain - sampleHandovers.ThinnedAgain);

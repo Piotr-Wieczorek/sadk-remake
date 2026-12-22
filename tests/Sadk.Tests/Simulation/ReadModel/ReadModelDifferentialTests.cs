@@ -7,21 +7,51 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.Simulation.ReadModel;
 
 /// <summary>
-/// The read model's differential test (sim-boundary.md §4.4): a frame published at a tick equals the live world at that tick in
-/// every view a publisher registers (<see cref="FrameDiff"/>), and the grid patches the records carry bring a copy of the grids
-/// along with the live ones. An empty match, and a free game with its computer players on the synchronous driver and at the
-/// handoff of the simulation thread.
+/// A standing question over the players' contacts (<see cref="IPlayerContactsView"/>, what the match's music reads): every
+/// slot's state, tribe and spotted flags as one line, which the read model's tests compare between a frame and the live world.
+/// </summary>
+sealed record ContactsQuery : IWorldQuery<string>
+{
+    public string Answer(IWorldView live)
+    {
+        var c = live.View<IPlayerContactsView>()!;
+        var b = new System.Text.StringBuilder().Append(c.Slots);
+        for (int slot = 0; slot < c.Slots; slot++)
+        {
+            b.Append(' ').Append(slot).Append(c.IsActive(slot) ? '+' : '-').Append(c.TribeOf(slot)?.Key ?? "none").Append(':');
+            for (int other = 0; other < c.Slots; other++) b.Append(c.HasSpotted(slot, other) ? '1' : '0');
+        }
+        return b.ToString();
+    }
+}
+
+/// <summary>
+/// The read model's differential test (sim-boundary.md §4.4): a frame published at a tick holds the standing answers and the
+/// session values of the live world at that tick, and the grid patches the records carry bring a copy of the grids along with
+/// the live ones. An empty match, and a free game with its computer players on the synchronous driver and at the handoff of the
+/// simulation thread. What the drawing reads of the entities comes with the change streams, whose differential tests are
+/// <c>WorldStreamTests</c> and <c>SettlerStreamTests</c>.
 /// </summary>
 public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
 {
+    static void AssertFrameIsTheWorld(World world, IWorldFrame frame, StandingQuery<string> contacts)
+    {
+        Assert.Equal(world.Tick, frame.Tick);
+        Assert.True(frame.TryAnswer(contacts, out string? answered));
+        Assert.Equal(new ContactsQuery().Answer(world), answered);
+        Assert.Equal((world.Session.GameSpeed, world.Session.NetTickLength, world.Session.TicksPerNetTick),
+            (frame.Session.GameSpeed, frame.Session.NetTickLength, frame.Session.TicksPerNetTick));
+    }
+
     [Fact]
     public void AnEmptyMatchsFrameEqualsTheWorld()
     {
         var (world, host, _) = SimKit.Offline();
+        var contacts = host.Watch(new ContactsQuery());
         for (int round = 0; round < 10; round++)
         {
             host.Step(7);
-            Assert.Empty(FrameDiff.Compare(world, host.PublishNow(), host.Publication.Publishers));
+            AssertFrameIsTheWorld(world, host.PublishNow(), contacts);
         }
     }
 
@@ -36,6 +66,7 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
         {
             GridPatches = true,
         };
+        var contacts = host.Watch(new ContactsQuery());
         var map = world.Map!;
         int[] heights = map.Heights.ToArray(), territory = map.Territory.ToArray();
         int patches = 0;
@@ -60,15 +91,12 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
             long before = GC.GetAllocatedBytesForCurrentThread();
             var frame = host.PublishNow();
             bytes += GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
+            AssertFrameIsTheWorld(world, frame, contacts);
             Assert.True(heights.AsSpan().SequenceEqual(map.Heights), $"heights after tick {world.Tick}");
             Assert.True(territory.AsSpan().SequenceEqual(map.Territory), $"territory after tick {world.Tick}");
         }
         // and on the simulation thread: the frame it published between two ticks, of the live world's tick while its clock
-        // stands (a frame holds what is switched over: here every publisher's view; the comparison reads the live world on
-        // the simulation thread, as a question)
-        foreach (var publisher in host.Publication.Publishers.Systems.Concat(host.Publication.Publishers.Entities))
-            host.Shown.SwitchOver(publisher.View);
+        // stands (the comparison reads the live world on the simulation thread, as a question)
         host.StartThread();
         for (int i = 0; i < 120; i++)
         {
@@ -84,8 +112,13 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
             host.AwaitIdle();
             Apply(host.Advance(0, 0));
             var frame = host.Shown.Frame!;
-            Assert.Equal(world.Tick, frame.Tick);
-            Assert.Empty(SimKit.OnSimulation(host, w => FrameDiff.Compare(w, frame, host.Publication.Publishers)));
+            // the frame's values first: the main thread holds it until it takes a newer one
+            Assert.True(frame.TryAnswer(contacts, out string? answered));
+            var (shownTick, shownSpeed) = (frame.Tick, frame.Session.GameSpeed);
+            var (tick, live, speed) = SimKit.OnSimulation(host, w => (w.Tick, new ContactsQuery().Answer(w), w.Session.GameSpeed));
+            Assert.Equal(tick, shownTick);
+            Assert.Equal(live, answered);
+            Assert.Equal(speed, shownSpeed);
         }
         host.StopThread();
         Assert.True(patches > 0);

@@ -29,7 +29,7 @@ public sealed class ConsumerEquivalenceTests
     /// The interfaces the feed and the door passes call, writing each call into the side's log; their answers depend only on
     /// the calls before, so two sides that call alike are answered alike.
     /// </summary>
-    sealed class Fakes(List<string> log) : IAttachedItems, IWorkplaceAnimations, IWorkObjects, IBuildingEntrances
+    internal sealed class Fakes(List<string> log) : IAttachedItems, IWorkplaceAnimations, IWorkObjects, IBuildingEntrances
     {
         readonly Dictionary<long, int> works = new();
         readonly Dictionary<long, (WorkObjectState State, int Finds)> objects = new();

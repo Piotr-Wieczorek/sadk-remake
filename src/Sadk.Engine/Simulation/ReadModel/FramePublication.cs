@@ -4,16 +4,20 @@ namespace Sadk.Engine.Simulation.ReadModel;
 
 /// <summary>
 /// The read model of one world (docs/remake/sim-boundary.md §4.4): three <see cref="WorldFrame"/>s in rotation, the standing
-/// queries answered with each, and the one-shot queries waiting for the thread that holds the world.
+/// queries answered with each (and the session values beside them), and the one-shot queries waiting for the thread that holds
+/// the world.
 /// <para>
 /// The thread that holds the world fills the <i>back</i> frame at a tick boundary (<see cref="Publish()"/>) and swaps it with the
 /// <i>ready</i> one; the main thread takes the ready frame as its <i>front</i> when a newer one is there (<see cref="TakeFrame"/>)
 /// and reads only that. A frame is refilled only after the main thread has moved past it, so what it read stays valid for its
 /// frame; the swaps are lock-free, so neither side waits for the other. Nothing of a publication flows back: with the fences on, a
-/// fill or a query that draws a random number or takes an id throws.
+/// query that draws a random number or takes an id throws.
+/// </para>
+/// <para>
+/// The tick driver's wiring (docs/remake/mod-api.md §5.2): reachable, not on the supported surface. A match part asks its
+/// questions through the context (<c>MatchContext.Ask</c>, <c>MatchContext.Watch</c>).
 /// </para>
 /// </summary>
-[ModApi]
 public sealed class FramePublication
 {
     /// <summary>
@@ -25,7 +29,6 @@ public sealed class FramePublication
     readonly World world;
     readonly WorldFrame[] frames;
     readonly bool fenced;
-    readonly List<EntityId> scratch = new();
     readonly object inbox = new();
     readonly List<QueryTicket> asked = new(), answered = new(), serving = new();
     volatile int askedCount;
@@ -38,18 +41,15 @@ public sealed class FramePublication
     long publishTicks;
 
     /// <summary>
-    /// The read model of <paramref name="world"/> with the publishers of its catalog (<see cref="PublisherSet.Of"/>).
+    /// The read model of <paramref name="world"/>; <paramref name="fenced"/> checks every answer for a random draw or an id taken.
     /// </summary>
-    public FramePublication(World world, PublisherSet publishers, bool fenced)
+    public FramePublication(World world, bool fenced)
     {
         this.world = world;
         this.fenced = fenced;
-        Publishers = publishers;
         frames = new WorldFrame[FrameCount];
-        for (int i = 0; i < FrameCount; i++) frames[i] = new WorldFrame(i, publishers, fenced);
+        for (int i = 0; i < FrameCount; i++) frames[i] = new WorldFrame(i, fenced);
     }
-
-    public PublisherSet Publishers { get; }
 
     /// <summary>
     /// The publications made so far.
@@ -86,16 +86,10 @@ public sealed class FramePublication
     public bool WatchedChanged => !ReferenceEquals(Volatile.Read(ref standing), answeredSet);
 
     /// <summary>
-    /// Fills the back frame from the world, answers the standing queries into it and makes it the ready frame. On the thread that
-    /// holds the world, at a tick boundary. The frame holds every publisher's views (tests, a frame asked for whole).
+    /// Fills the back frame from the world (its tick and session values), answers the standing queries into it and makes it the
+    /// ready frame. On the thread that holds the world, at a tick boundary.
     /// </summary>
-    public void Publish() => Publish(null);
-
-    /// <summary>
-    /// <see cref="Publish()"/> with what the frame holds: of the publishers' views and entity kinds only those switched over in
-    /// <paramref name="readers"/> (<see cref="ShownWorld.RoutedViews"/>), so what nothing reads is not walked; null: all of them.
-    /// </summary>
-    public void Publish(ShownWorld? readers)
+    public void Publish()
     {
         long start = Stopwatch.GetTimestamp();
         // before the frame is filled: a frame the main thread takes while this one is made asks for the next one
@@ -103,7 +97,7 @@ public sealed class FramePublication
         long draws = world.Random.Draws;
         ulong ids = world.Ids.Next;
         var frame = frames[back];
-        frame.Fill(world, scratch, readers?.RoutedViews, readers?.RoutedKinds);
+        frame.Fill(world);
         var watched = Volatile.Read(ref standing);
         answeredSet = watched;
         foreach (var q in watched) q.AnswerInto(world, frame);

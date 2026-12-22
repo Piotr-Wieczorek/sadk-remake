@@ -1,34 +1,75 @@
 using Godot;
 using Sadk.Engine;
+using Sadk.Engine.Mods;
 using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Sadk.Presentation.Rendering;
 
 /// <summary>
-/// The world renderers' global shader parameters (docs/remake/renderer.md §7.3). The engine declares them once when the
-/// game starts (<see cref="DeclareAll"/>), so they exist before any shader compiles and for as long as the game runs,
-/// whichever mods come and go; the game's project declares none. The shaders read them through the engine's
-/// <c>shaders/sadk/globals.gdshaderinc</c> (and <c>fog.gdshaderinc</c>), which declare each one once. Switches are globals
-/// so that they apply at once without recompiling a shader.
+/// The world renderers' global shader parameters (docs/remake/renderer.md §7.3). Every global is declared by name in the open
+/// registry <see cref="Registry"/> (an entry <see cref="ShaderGlobal"/>: its type and its value until a renderer sets it), and
+/// the rendering server holds what the followed scopes declare (<see cref="Server"/>): the engine's globals (<see cref="All"/>)
+/// in the process's scope from the game's start (<see cref="DeclareAll"/>), so they exist before any shader compiles and for as
+/// long as the game runs; core.game's and every mod's in the loaded set's scope, from their <c>OnLoad</c> until the set
+/// unloads. The game's project declares none. The shaders read them through the engine's <c>shaders/sadk/globals.gdshaderinc</c>
+/// (and <c>fog.gdshaderinc</c>), which declare each one once. Switches are globals so that they apply at once without
+/// recompiling a shader.
 /// <para>
-/// A mod that needs globals of its own declares them with <see cref="Declare"/> in its <c>OnLoad</c> and hands the
-/// declarations to its context (<c>ctx.Own(RenderGlobals.Declare(...))</c>), so they go with the mod; a global stays declared
-/// while any declaration of it is held. The names of the engine's globals start with <c>sadk_</c>.
+/// A mod declares a global of its own as an entry, which goes with the mod (and the global with its last declaration), and sets
+/// it with <see cref="Set(string, Variant)"/>:
+/// <code><![CDATA[
+/// ctx.Register(RenderGlobals.Registry, "mymod_tint", new ShaderGlobal(RenderingServer.GlobalShaderParameterType.Color, Colors.White));
+/// ]]></code>
+/// A name has one type: a declaration of a declared name with another type is left out and reported, naming both owners
+/// (<see cref="Registry{T}.Problems"/>, <see cref="ShaderGlobalServer.Problems"/>); a second one of the same type holds the
+/// global too, and the first one's value stands. The names of the engine's globals start with <c>sadk_</c>.
 /// </para>
 /// </summary>
 public static class RenderGlobals
 {
     /// <summary>
-    /// One global: name, type and the value it has before a renderer sets it.
+    /// One global of a list: name, type and the value it has before a renderer sets it.
     /// </summary>
-    public sealed record Global(string Name, GlobalType Type, Variant Default);
+    [ModApi(Since = "0.4")]
+    public sealed record Global(string Name, GlobalType Type, Variant Default)
+    {
+        /// <summary>
+        /// The global as a registry entry.
+        /// </summary>
+        public ShaderGlobal Declaration => new(Type, Default);
+    }
+
+    /// <summary>
+    /// The declarations of the global shader parameters by name (<c>engine.shaderGlobals</c>, mods.md §14.5). A declaration of
+    /// a declared name with another type is refused and reported (<see cref="RegistryKey{T}.Conflict"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly RegistryKey<ShaderGlobal> Registry = new("engine.shaderGlobals")
+    {
+        Conflict = (below, over) => below.Type == over.Type ? null : $"a {over.Type}, not a {below.Type}",
+    };
+
+    /// <summary>
+    /// Declares every global of a list for the registrar's owner (a layer's globals: <c>RenderGlobals.Register(ctx.Registrar,
+    /// MyLayer.Globals)</c>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static void Register(Registrar to, IEnumerable<Global> globals)
+    {
+        foreach (var g in globals) to.Register(Registry, g.Name, g.Declaration);
+    }
+
+    /// <summary>
+    /// The engine's owner of its declarations in the process's scope.
+    /// </summary>
+    public const string EngineOwner = "engine";
 
     /// <summary>
     /// The renderer's globals. Their declared values only stand until a renderer sets them from the map, the settings
     /// files and the render settings, so they are neutral (no light, no sky, unit scales), never values of the original's
-    /// data.
+    /// data. Made at the first read (a matrix's value is Godot's to make).
     /// </summary>
-    public static IReadOnlyList<Global> All { get; } = new Global[]
+    public static IReadOnlyList<Global> All => all ??= new Global[]
     {
         // light (the original's model, set by the environment from the map and its spheres)
         new("sadk_light_color", GlobalType.Vec3, Vector3.Zero),
@@ -90,94 +131,54 @@ public static class RenderGlobals
         new("sadk_anim_own_phase", GlobalType.Bool, false),
     };
 
-    // the rendering server lists its globals only in the editor, so the declared ones are tracked here, each with the number
-    // of declarations held
-    static readonly Dictionary<string, int> declared = new(StringComparer.Ordinal);
-
-    sealed class Declaration(string name) : IDisposable
-    {
-        bool disposed;
-
-        public void Dispose()
-        {
-            if (disposed) return;
-            disposed = true;
-            Release(name);
-        }
-    }
+    static Global[]? all;
 
     /// <summary>
-    /// Declares the engine's globals (once, when the game starts); they stay until <see cref="RemoveAll"/>.
+    /// What Godot's rendering server holds of the declarations: the process's (<see cref="DeclareAll"/>) and those of each scope
+    /// the host follows (the loaded mod set's), a conflict between two scopes printed once.
+    /// </summary>
+    public static ShaderGlobalServer Server => server ??= new ShaderGlobalServer(new RenderingServerTarget(), GD.PrintErr);
+
+    static ShaderGlobalServer? server;
+    static IDisposable? processFollowed;
+
+    /// <summary>
+    /// Declares the engine's globals (once, when the game starts; again does nothing): they are registered in the process's
+    /// scope for <see cref="EngineOwner"/>, which <see cref="Server"/> follows from now on, so they stay for as long as the game runs.
     /// </summary>
     public static void DeclareAll()
     {
-        foreach (var g in All) Declare(g.Name, g.Type, g.Default);
+        if (processFollowed is not null) return;
+        Register(RegistrySet.Default.For(EngineOwner), All);
+        processFollowed = Server.Follow(RegistrySet.Default);
     }
 
     /// <summary>
-    /// Takes away every global declared through this class (when the game ends, or a test's cleanup).
+    /// Holds every global the server holds now, until the result is disposed (<see cref="ShaderGlobalServer.Hold"/>): for the time
+    /// between two mod sets.
     /// </summary>
-    public static void RemoveAll()
-    {
-        foreach (var name in declared.Keys.ToArray()) RenderingServer.GlobalShaderParameterRemove(name);
-        declared.Clear();
-        heldObjects.Clear();
-        heldProjections.Clear();
-    }
+    public static IDisposable HoldDeclared() => Server.Hold();
 
-    /// <summary>
-    /// Declares one global unless it is declared already (then the first declaration's type and value stand). Dispose the
-    /// result to give the declaration back: the global is taken away when no declaration of it is held any more.
-    /// </summary>
-    [ModApi]
-    public static IDisposable Declare(string name, GlobalType type, Variant value)
+    // Godot's rendering server; a global declared or taken away forgets what Set last gave it
+    sealed class RenderingServerTarget : ShaderGlobalServer.ITarget
     {
-        if (declared.TryGetValue(name, out int held)) declared[name] = held + 1;
-        else
+        public void Add(string name, GlobalType type, Variant value)
         {
-            declared[name] = 1;
-            heldObjects.Remove(name);
-            heldProjections.Remove(name);
+            Forget(name);
             RenderingServer.GlobalShaderParameterAdd(name, type, value);
         }
-        return new Declaration(name);
-    }
 
-    /// <summary>
-    /// Holds every global declared now, until the result is disposed: for the time between two mod sets. The materials of the old
-    /// set's world are freed by the garbage collector after its globals' declarations go, and a global taken away under them is
-    /// an engine warning per material; the new set declares the same ones again.
-    /// </summary>
-    public static IDisposable HoldDeclared()
-    {
-        var names = declared.Keys.ToArray();
-        foreach (var name in names) declared[name]++;
-        return new Held(names);
-    }
-
-    sealed class Held(string[] names) : IDisposable
-    {
-        bool disposed;
-
-        public void Dispose()
+        public void Remove(string name)
         {
-            if (disposed) return;
-            disposed = true;
-            foreach (var name in names) Release(name);
-        }
-    }
-
-    static void Release(string name)
-    {
-        if (!declared.TryGetValue(name, out int held)) return;
-        if (held > 1) declared[name] = held - 1;
-        else
-        {
-            declared.Remove(name);
-            heldObjects.Remove(name);
-            heldProjections.Remove(name);
+            Forget(name);
             RenderingServer.GlobalShaderParameterRemove(name);
         }
+    }
+
+    static void Forget(string name)
+    {
+        heldObjects.Remove(name);
+        heldProjections.Remove(name);
     }
 
     /// <summary>
@@ -188,6 +189,7 @@ public static class RenderGlobals
     /// again after every height change). Values of the other types go into the globals' buffer, which costs nothing of the
     /// kind, and are passed on as they come.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static void Set(string name, Variant value)
     {
         heldProjections.Remove(name);
@@ -207,6 +209,7 @@ public static class RenderGlobals
     /// young collection, and the mirror's matrix is set every frame (unchanged while the camera stands). The one passed is
     /// released at once.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static void Set(string name, Projection value)
     {
         if (heldProjections.TryGetValue(name, out var before) && before == value) return;

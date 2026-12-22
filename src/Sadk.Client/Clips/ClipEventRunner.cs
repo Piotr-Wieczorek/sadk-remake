@@ -1,6 +1,7 @@
 using Core.Game.Rendering.Audio;
 using Core.Game.Rendering.Particles;
 using Godot;
+using Sadk.Engine;
 using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering.Clips;
@@ -10,6 +11,7 @@ namespace Core.Game.Rendering.Clips;
 /// own without a slot): <paramref name="At"/> in the space of <paramref name="Owner"/>, the node the event's effects hang
 /// under (null: the world's space, the effects free of any node).
 /// </summary>
+[ModApi(Since = "0.4")]
 public readonly record struct ClipPlace(Node3D? Owner, Transform3D At)
 {
     /// <summary>
@@ -21,9 +23,11 @@ public readonly record struct ClipPlace(Node3D? Owner, Transform3D At)
 
 /// <summary>
 /// The places of the clip events of many models, asked by owner and slot: what a model's clips pass to
-/// <see cref="ClipEventRunner.Of(IEnumerable{AnimationEvent}, WorldSounds?, IParticles?, IClipPlaces, long)"/> where a delegate
-/// per event would be made at every play of a clip (the characters start clips all the time). One object serves every owner.
+/// <see cref="ClipEventRunner.Of(IReadOnlyList{AnimationEvent}, ClipEventContext, IClipPlaces, long)"/> and a clip event kind
+/// passes on to its event (<see cref="ClipEventKind.Make"/>), where a delegate per event would be made at every play of a clip
+/// (the characters start clips all the time). One object serves every owner.
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface IClipPlaces
 {
     /// <summary>
@@ -43,6 +47,7 @@ public interface IClipPlaces
 /// audio.md §3.9): its descriptor's <c>start</c> (+0x04) and <c>duration</c> (+0x08) on the clip's local time, whether it
 /// has started (+0x18) and whether it is still ticked (+0x20); <see cref="ClipEventRunner.Tick"/> drives it.
 /// </summary>
+[ModApi(Since = "0.4")]
 public abstract class ClipEvent
 {
     protected ClipEvent(float start, float duration)
@@ -81,6 +86,22 @@ public abstract class ClipEvent
     /// The event's destructor (vftable slot 0), when its clip goes.
     /// </summary>
     protected internal abstract void Destroy();
+
+    /// <summary>
+    /// Made as new after its destructor ran, for its clip played again on the same model (<see cref="ClipEventRunner.Rearm"/>):
+    /// not started, active, and the kind's own state as its constructor left it; false for a kind that cannot (a mod's), whose
+    /// events are made anew.
+    /// </summary>
+    internal bool Rearm()
+    {
+        if (!RearmOwn()) return false;
+        Started = false;
+        Active = true;
+        return true;
+    }
+
+    // the kind's own state as new (the base game's kinds), or false
+    private protected virtual bool RearmOwn() => false;
 }
 
 /// <summary>
@@ -94,43 +115,32 @@ public abstract class ClipEvent
 /// duration ends its births (<c>SetEmitterLooping(false)</c> S 00696480) and the event. Its destructor S 006b0250 stops what
 /// still emits (<c>Particles::Stop(true)</c> S 00696400, then <c>Particles::dtor</c> S 00696570).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class ClipParticleEvent : ClipEvent
 {
     readonly IParticles particles;
     readonly string effect;
     readonly Vector3 offset;
-    // the event's place: a delegate, or an owner's slot of shared places
-    readonly Func<ClipPlace?>? place;
-    readonly IClipPlaces? places;
+    // the event's place: an owner's slot of shared places
+    readonly IClipPlaces places;
     readonly long owner;
     readonly int slot;
-
-    /// <param name="particles">the renderer's particles the effect is started on</param>
-    /// <param name="e">the descriptor: <c>start</c>, <c>duration</c> (0 when absent), <c>name</c> and <c>offset</c> (S 006b09f0)</param>
-    /// <param name="place">the event's place now; null when its model is gone</param>
-    public ClipParticleEvent(IParticles particles, AnimationEvent e, Func<ClipPlace?> place) : this(particles, e) => this.place = place;
 
     /// <param name="particles">the renderer's particles the effect is started on</param>
     /// <param name="e">the descriptor: <c>start</c>, <c>duration</c> (0 when absent), <c>name</c> and <c>offset</c> (S 006b09f0)</param>
     /// <param name="places">the places the event's is asked of</param>
     /// <param name="owner">the event's model among them</param>
     /// <param name="slot">its slot's key (<see cref="IClipPlaces.SlotOf"/>)</param>
-    public ClipParticleEvent(IParticles particles, AnimationEvent e, IClipPlaces places, long owner, int slot) : this(particles, e)
+    public ClipParticleEvent(IParticles particles, AnimationEvent e, IClipPlaces places, long owner, int slot) : base(e.Start, e.Duration)
     {
+        this.particles = particles;
         this.places = places;
         this.owner = owner;
         this.slot = slot;
-    }
-
-    ClipParticleEvent(IParticles particles, AnimationEvent e) : base(e.Start, e.Duration)
-    {
-        this.particles = particles;
         effect = e.Name;
         // the original's axes: Godot's z is its negation
         offset = e.Offset is { Length: 3 } o ? new Vector3(o[0], o[1], -o[2]) : Vector3.Zero;
     }
-
-    ClipPlace? Place() => places is not null ? places.PlaceOf(owner, slot) : place!();
 
     /// <summary>
     /// The effect it started, or null (none yet, unknown, the detail off or the budget full).
@@ -139,7 +149,7 @@ public sealed class ClipParticleEvent : ClipEvent
 
     protected internal override void Begin(double now, float localTime, float rate)
     {
-        if (Place() is not { } p) return;
+        if (places.PlaceOf(owner, slot) is not { } p) return;
         // the event's own moment: the clock's time minus its lateness on the clip's local time
         double at = rate > 0 ? now - (localTime - Start) / rate : now;
         Emitter = particles.Start(effect, p.Owner, Turned(p.At), at);
@@ -154,13 +164,19 @@ public sealed class ClipParticleEvent : ClipEvent
             particles.Stop(em, immediate: true);
             return false;
         }
-        if (Place() is { } p) em.TurnTo(Turned(p.At));
+        if (places.PlaceOf(owner, slot) is { } p) em.TurnTo(Turned(p.At));
         return true;
     }
 
     protected internal override void Destroy()
     {
         if (Emitter is { Alive: true } em) particles.Stop(em, immediate: true);
+    }
+
+    private protected override bool RearmOwn()
+    {
+        Emitter = null;
+        return true;
     }
 
     // the place's position plus the offset turned by its rotation, and that rotation (Quaternion::FromMatrix44, RotateVec3)
@@ -176,9 +192,11 @@ public sealed class ClipParticleEvent : ClipEvent
 /// once per play of the clip (from <c>EffectScriptMgr::FindAnimEvents</c> S 006d8610), in descriptor order, ticked every
 /// frame by <c>AnimatedVisual::Callback_OnAnimUpdate</c> S 006d8570 through <c>EventBase::Tick</c> S 006b00f0, and destroyed
 /// with the clip (<c>AnimatedVisual::RemoveAnimation</c> S 006d8500). Buildings and characters play their clips through the
-/// same visual, so both use this runner.
+/// same visual, so both use this runner. Each of the clip's events is made by the clip event kind of its element's name
+/// (<see cref="ClipEventKinds"/>); the original's closed list of <c>Sound</c>, <c>Particle</c> and <c>Item</c> is the
+/// registry's base entries (its <c>Item</c> not made: <c>[TODO] S 006b0800</c>).
 /// <code><![CDATA[
-/// var events = ClipEventRunner.Of(clip.Events, sounds, particles, slot => () => PlaceOf(slot));
+/// var events = ClipEventRunner.Of(clip.Events, context, places, id);
 /// events?.Tick(now, localTime, rate, enabled);   // every frame
 /// events?.End();                                  // the clip goes
 /// ]]></code>
@@ -191,7 +209,7 @@ public sealed class ClipParticleEvent : ClipEvent
 /// <item><term><c>EventBase::Tick</c> S 006b00f0</term><description>complete: <see cref="Tick"/>, the local time the caller's</description></item>
 /// <item><term><c>Callback_OnAnimUpdate</c> S 006d8570</term><description>complete for the events (the time base is the
 /// caller's clip time)</description></item>
-/// <item><term><c>PlayAnimationWithEffects</c> S 006d8670</term><description>the events' part: <see cref="Of"/> per play; the
+/// <item><term><c>PlayAnimationWithEffects</c> S 006d8670</term><description>the events' part: <see cref="Of(IReadOnlyList{AnimationEvent}, ClipEventContext, IClipPlaces, long)"/> per play; the
 /// clip itself is the caller's</description></item>
 /// <item><term><c>RemoveAnimation</c> S 006d8500</term><description>the events' part: <see cref="End"/></description></item>
 /// <item><term><c>ParticleEvent::Start</c> S 006b05e0, <c>::Update</c> S 006b0710, dtor S 006b0250</term><description>complete:
@@ -200,6 +218,7 @@ public sealed class ClipParticleEvent : ClipEvent
 /// <see cref="ClipSoundEvent"/></description></item>
 /// </list>
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class ClipEventRunner
 {
     readonly ClipEvent[] events;
@@ -219,66 +238,52 @@ public sealed class ClipEventRunner
     public IReadOnlyList<ClipEvent> Events => events;
 
     /// <summary>
-    /// The events of a clip's <c>&lt;Sound&gt;</c> and <c>&lt;Particle&gt;</c> list, each placed by <paramref name="placeOf"/> of its
-    /// slot (null or empty: the model itself); a kind without its service (no sounds, no particle layer) is left out. Null
-    /// when the clip has none.
+    /// The events of a clip's list on <paramref name="owner"/>'s model, each made by the clip event kind of its element's name
+    /// (<see cref="ClipEventKinds"/>: <c>&lt;Sound&gt;</c> and <c>&lt;Particle&gt;</c> the base game's, a mod's own kinds beside
+    /// them) and placed by <paramref name="places"/> at its slot (null or empty: the model itself), without a delegate or a
+    /// closure per event. A kind that makes nothing (no sounds, no particle layer, no effect named) is left out, and so is an
+    /// event of a kind without an entry (reported once by the context). Null when the clip has none.
     /// </summary>
-    public static ClipEventRunner? Of(IEnumerable<AnimationEvent> list, WorldSounds? sounds, IParticles? particles,
-        Func<string?, Func<ClipPlace?>> placeOf)
+    public static ClipEventRunner? Of(IReadOnlyList<AnimationEvent> events, ClipEventContext context, IClipPlaces places, long owner)
     {
-        // counted first, then made into an array of that length: a runner is made per play of a clip with events
-        var events = list as IReadOnlyList<AnimationEvent> ?? list.ToArray();
+        // an array only when the clip has events here: a runner is made per play of a clip with events
+        ClipEvent[]? made = null;
         int count = 0;
-        for (int k = 0; k < events.Count; k++)
-            if (Makes(events[k], sounds, particles)) count++;
-        if (count == 0) return null;
-        var made = new ClipEvent[count];
-        int i = 0;
         for (int k = 0; k < events.Count; k++)
         {
             var e = events[k];
-            if (Makes(e, sounds, particles))
-                made[i++] = e.Kind == "Sound" ? SoundOf(sounds!, e, placeOf(e.Slot)) : new ClipParticleEvent(particles!, e, placeOf(e.Slot));
+            // the slot is looked up only for an event that is made
+            if (context.KindOf(e.Kind) is not { } kind || !kind.Makes(context, e)) continue;
+            if (kind.Make(context, e, places, owner, places.SlotOf(owner, e.Slot)) is not { } ev) continue;
+            made ??= new ClipEvent[events.Count - k];
+            made[count++] = ev;
         }
+        if (made is null) return null;
+        if (count < made.Length) Array.Resize(ref made, count);
         return new ClipEventRunner(made);
-
-        static ClipSoundEvent SoundOf(WorldSounds sounds, AnimationEvent e, Func<ClipPlace?> place) =>
-            new(sounds, e.Start, e.Duration, sounds.IdOf(e.Name), () => place() is { } p ? p.WorldPosition : null);
     }
 
     /// <summary>
-    /// The events of a clip's <c>&lt;Sound&gt;</c> and <c>&lt;Particle&gt;</c> list on <paramref name="owner"/>'s model, each
-    /// placed by <paramref name="places"/> at its slot; as the overload with a delegate, without a delegate or a closure per
-    /// event. Null when the clip has none.
+    /// <see cref="Of(IReadOnlyList{AnimationEvent}, ClipEventContext, IClipPlaces, long)"/> for one model whose places are
+    /// functions: <paramref name="placeOf"/> gives the function of a slot once per event made, which answers the slot's place
+    /// now. For a caller with a model of its own; a layer of many models passes its <see cref="IClipPlaces"/>.
     /// </summary>
-    public static ClipEventRunner? Of(IEnumerable<AnimationEvent> list, WorldSounds? sounds, IParticles? particles, IClipPlaces places,
-        long owner)
-    {
-        var events = list as IReadOnlyList<AnimationEvent> ?? list.ToArray();
-        int count = 0;
-        for (int k = 0; k < events.Count; k++)
-            if (Makes(events[k], sounds, particles)) count++;
-        if (count == 0) return null;
-        var made = new ClipEvent[count];
-        int i = 0;
-        for (int k = 0; k < events.Count; k++)
-        {
-            var e = events[k];
-            if (!Makes(e, sounds, particles)) continue;
-            int slot = places.SlotOf(owner, e.Slot);
-            made[i++] = e.Kind == "Sound"
-                ? new ClipSoundEvent(sounds!, e.Start, e.Duration, sounds!.IdOf(e.Name), places, owner, slot)
-                : new ClipParticleEvent(particles!, e, places, owner, slot);
-        }
-        return new ClipEventRunner(made);
-    }
+    public static ClipEventRunner? Of(IReadOnlyList<AnimationEvent> events, ClipEventContext context, Func<string?, Func<ClipPlace?>> placeOf) =>
+        Of(events, context, new PlaceFunctions(placeOf), 0);
 
-    static bool Makes(AnimationEvent e, WorldSounds? sounds, IParticles? particles) => e.Kind switch
+    // one model's places as functions, one per event made: the slot's key is its function's index
+    sealed class PlaceFunctions(Func<string?, Func<ClipPlace?>> placeOf) : IClipPlaces
     {
-        "Sound" => sounds is not null,
-        "Particle" => particles is not null && e.Name.Length > 0,
-        _ => false,
-    };
+        readonly List<Func<ClipPlace?>> functions = new();
+
+        public int SlotOf(long owner, string? slot)
+        {
+            functions.Add(placeOf(slot));
+            return functions.Count - 1;
+        }
+
+        public ClipPlace? PlaceOf(long owner, int slot) => functions[slot]();
+    }
 
     /// <summary>
     /// Whether an event waits to start by <paramref name="localTime"/> (the caller's enabled flag decides then).
@@ -320,5 +325,17 @@ public sealed class ClipEventRunner
     public void End()
     {
         foreach (var e in events) e.Destroy();
+    }
+
+    /// <summary>
+    /// After <see cref="End"/>, the same events as new for the clip played again on the same model, in the place of the events
+    /// <c>PlayAnimationWithEffects</c> makes per play (a runner per play of a clip was the clip events' garbage: the events and
+    /// the array); false when an event cannot be (<see cref="ClipEvent.Rearm"/>), and the caller makes them anew.
+    /// </summary>
+    internal bool Rearm()
+    {
+        foreach (var e in events)
+            if (!e.Rearm()) return false;
+        return true;
     }
 }

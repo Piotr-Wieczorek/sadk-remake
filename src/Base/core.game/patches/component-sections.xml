@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The components' panel sections in the building info boxes (docs/remake/mods.md §14.2), a remake addition to the original's
-     layouts: the slot <ComponentSections/> in every box a building shows, below the box's own members (the box grows by the
-     selected building's sections; a building without inspectable components shows the box as before), and the section
+<!-- The components' panel sections in the info boxes (docs/remake/mods.md §14.2, docs/remake/mod-api.md §5.6), a remake addition
+     to the original's layouts: the slot <ComponentSections/> in every box a building, a ship, a flag or a street shows, below the
+     box's own members (the box grows by the selected entity's sections; an entity without inspectable components shows the box
+     as before), and the section
      template it names (src/Sadk.Client/Selection/ComponentSectionsView.cs). A mod restyles the sections by patching the
      template: the margins and line heights are its attributes, its children the elements of a title, a text, a value, a bar,
      a good's picture and a button. -->
@@ -15,6 +16,9 @@
     <Add xpath="/*/selection/infoboxTerritoryBuilding"><ComponentSections template="componentSection"/></Add>
     <Add xpath="/*/selection/infoboxCasern"><ComponentSections template="componentSection"/></Add>
     <Add xpath="/*/selection/infoboxConstruction"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxShip"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxFlag"><ComponentSections template="componentSection"/></Add>
+    <Add xpath="/*/selection/infoboxStreet"><ComponentSections template="componentSection"/></Add>
   </Patch>
   <Patch file="game/ui/layout/templates.xml">
     <Add xpath="/templates">

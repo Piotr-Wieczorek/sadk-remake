@@ -8,7 +8,8 @@ namespace Core.Game.Rendering.FogOfWar;
 
 /// <summary>
 /// The fog of war of a match (docs/remake/renderer.md §4.5; sadk-resurrected docs/sim/rendering.md §3.7): the viewing
-/// player's exploration (<see cref="MapData.ViewingPlayer"/>) as the original's overlay and block flags
+/// player's exploration (<see cref="MapData.ViewingPlayer"/>) as the map's exploration source answers it
+/// (<see cref="IExplorationSource"/>, which the layer offers as <see cref="ViewerExploration"/>) as the original's overlay and block flags
 /// (<see cref="FogOfWarGrid"/>), handed to every world shader as global textures. The shaders read them through
 /// <c>shaders/fow/fow.gdshaderinc</c>: the terrain, the water and everything standing on the map are darkened by the
 /// original's <c>CalcFOW</c>; map objects and goods piles of blocks not revealed, and characters, animals and ships on
@@ -50,20 +51,21 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     /// <summary>
     /// The globals with their neutral values (no fog), which core.game declares when it loads.
     /// </summary>
-    public static IReadOnlyList<(string Name, GlobalType Type, Variant Value)> Globals { get; } = new (string, GlobalType, Variant)[]
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
     {
-        (OverlayGlobal, GlobalType.Sampler2Darray, default(Variant)),
-        (OverlayTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
-        (NoiseGlobal, GlobalType.Sampler2D, default(Variant)),
-        (BlocksGlobal, GlobalType.Sampler2Darray, default(Variant)),
-        (BlockTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
-        (MappingGlobal, GlobalType.Vec4, new Vector4(0, 0.5f, 0, 0.5f)),
-        (GridGlobal, GlobalType.Vec4, new Vector4(0, 0, 1, 1)),
-        (OnGlobal, GlobalType.Bool, false),
+        new(OverlayGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(OverlayTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(NoiseGlobal, GlobalType.Sampler2D, default(Variant)),
+        new(BlocksGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(BlockTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(MappingGlobal, GlobalType.Vec4, new Vector4(0, 0.5f, 0, 0.5f)),
+        new(GridGlobal, GlobalType.Vec4, new Vector4(0, 0, 1, 1)),
+        new(OnGlobal, GlobalType.Bool, false),
     };
 
     MapRenderer? renderer;
     MapData? map;
+    IExplorationSource? source;
     FogOfWarGrid? grid;
     TiledTexture? overlay, blocks;
     readonly List<string> report = new();
@@ -84,12 +86,7 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
 
     int suspensions;
 
-    /// <summary>
-    /// The fog of war is not drawn until the returned handle is disposed (several may stand): the original's
-    /// <c>CLandscape::SetFogOfWarOverlay(0)</c> S 0068a120, which shows the whole map while a cinematic plays. The exploration
-    /// goes on underneath.
-    /// </summary>
-    [Sadk.Engine.ModApi]
+    /// <inheritdoc/>
     public IDisposable Suspend()
     {
         suspensions++;
@@ -135,12 +132,17 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     int changes, uploads;
     long ticks;
 
-    public void ProvideServices(RenderServices services) => services.Provide<IFogOfWar>(this);
+    public void ProvideServices(RenderServices services)
+    {
+        services.Provide<IFogOfWar>(this);
+        services.Provide<IExplorationSource>(new ViewerExploration(() => map));
+    }
 
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
         this.map = map;
+        source = renderer.Services.Get<IExplorationSource>();
         report.Clear();
         int player = map.ViewingPlayer;
         if (player < 0 || player >= map.Map.Exploration.Length)
@@ -152,7 +154,7 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         int w = map.Map.Width, h = map.Map.Height;
         long start = Stopwatch.GetTimestamp();
         grid = new FogOfWarGrid(w, h);
-        grid.Rebuild(Reader(player));
+        grid.Rebuild(Reader());
         int most = TileLayout.MostLayers();
         overlay = new TiledTexture(grid.Overlay, TileLayout.Fit(grid.TexelWidth, h, Image.Format.R8, 1, OverlayTileWidth, OverlayTileHeight, 1, false, most));
         blocks = new TiledTexture(grid.Blocks, TileLayout.Fit(grid.BlocksX, grid.BlocksY, Image.Format.R8, 1, BlockTile, BlockTile, 0, false, most));
@@ -171,15 +173,8 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         Changed?.Invoke();
     }
 
-    // the viewing player's explored cells as the shown map holds them
-    Func<int, int, bool> Reader(int player)
-    {
-        var m = map!.Map;
-        var explored = m.Exploration[player];
-        int w = m.Width;
-        if (explored.Length != w * m.Height) return (_, _) => false;
-        return (x, y) => explored[y * w + x] != 0;
-    }
+    // the viewing player's explored cells as the exploration source answers them (everything without one)
+    Func<int, int, bool> Reader() => source is { } s ? s.IsExplored : static (_, _) => true;
 
     public void MapChanged(IReadOnlyList<MapChange> list)
     {
@@ -187,12 +182,14 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         int player = map.ViewingPlayer;
         long start = Stopwatch.GetTimestamp();
         bool revealed = false;
+        Func<int, int, bool>? read = null;
         foreach (var c in list)
         {
             if (c.Layer != MapLayer.Exploration && c.Layer != MapLayer.Reinitialised) continue;
             if (c.Player != player && c.Player != -1) continue;
+            var reader = read ??= Reader();
             int before = grid.RevealedBlocks;
-            var (y0, y1) = grid.Update(Reader(player), c.Rect);
+            var (y0, y1) = grid.Update(reader, c.Rect);
             // the changed rows' texels of the rectangle's cells: 2x and 2x + 1 shifted by one on odd rows, and a row's
             // left-over texel past its last cell
             var r = c.Rect.Clamp(grid.Width, grid.Height);
@@ -227,6 +224,7 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         grid = null;
         overlay = blocks = null;
         map = null;
+        source = null;
         changes = uploads = 0;
         ticks = 0;
         wasActive = false;

@@ -43,10 +43,15 @@
     <ProjectReference Include="../TestMods/LookMod/LookMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/AudioBaseMod/AudioBaseMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/HudMod/HudMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/FeedMod/FeedMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/RenderMod/RenderMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/PanelMod/PanelMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/PanelMod/Client/PanelMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/EditorKindsMod/EditorKindsMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/UiKindsMod/UiKindsMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/AssetKindsMod/AssetKindsMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/ComponentMod/ComponentMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/StreamMod/StreamMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitKindMod/TraitKindMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TraitUserMod/TraitUserMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/BeaconMod/BeaconMod.csproj" ReferenceOutputAssembly="false" />
@@ -97,11 +102,9 @@
     <ProjectReference Include="../../src/Sadk.MapEditor/Sadk.MapEditor.csproj" />
     <!-- the accessibility audit over the repository's sources (Repository/AuditTests) -->
     <ProjectReference Include="../../src/Sadk.Audit/Sadk.Audit.csproj" />
-    <!-- sadk-mcp's protocol layer, which needs no Godot at run time -->
-    <ProjectReference Include="../../src/Mods/SadkMcp/SadkMcp.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/AudioMod/AudioMod.csproj;../TestMods/AudioBaseMod/AudioBaseMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/AssetKindsMod/AssetKindsMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/BeaconMod/BeaconMod.csproj;../TestMods/BeaconMod/Client/BeaconMod.Client.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../TestMods/OldNamesMod/OldNamesMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj;../TestMods/EditorKindsMod/EditorKindsMod.csproj;../TestMods/UiKindsMod/UiKindsMod.csproj;../TestMods/LookMod/LookMod.csproj;../TestMods/SessionMod/SessionMod.csproj;../TestMods/SlotColumnMod/SlotColumnMod.csproj;../TestMods/CameraModeMod/CameraModeMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/AudioMod/AudioMod.csproj;../TestMods/AudioBaseMod/AudioBaseMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/FeedMod/FeedMod.csproj;../TestMods/PanelMod/PanelMod.csproj;../TestMods/PanelMod/Client/PanelMod.Client.csproj;../TestMods/AssetKindsMod/AssetKindsMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../TestMods/StreamMod/StreamMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/BeaconMod/BeaconMod.csproj;../TestMods/BeaconMod/Client/BeaconMod.Client.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../TestMods/OldNamesMod/OldNamesMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj;../TestMods/EditorKindsMod/EditorKindsMod.csproj;../TestMods/UiKindsMod/UiKindsMod.csproj;../TestMods/LookMod/LookMod.csproj;../TestMods/SessionMod/SessionMod.csproj;../TestMods/SlotColumnMod/SlotColumnMod.csproj;../TestMods/CameraModeMod/CameraModeMod.csproj;../TestMods/RenderMod/RenderMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
@@ -125,9 +128,13 @@
     <None Include="../TestMods/GroundMod/**" LinkBase="testmods/GroundMod" CopyToOutputDirectory="PreserveNewest" />
     <!-- the HUD mod's layout patch, next to its assembly -->
     <None Include="../TestMods/HudMod/patches/**" LinkBase="testmods/HudMod/patches" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the render mod's look patches, next to its assembly -->
+    <None Include="../TestMods/RenderMod/patches/**" LinkBase="testmods/RenderMod/patches" CopyToOutputDirectory="PreserveNewest" />
     <!-- a code mod's data (its assembly goes to testmods/ComponentMod/bin with the other test mods') -->
     <None Include="../TestMods/ComponentMod/mod.xml" LinkBase="testmods/ComponentMod" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TestMods/PanelMod/mod.xml" LinkBase="testmods/PanelMod" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TestMods/ComponentMod/defs/**" LinkBase="testmods/ComponentMod/defs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../TestMods/StreamMod/mod.xml" LinkBase="testmods/StreamMod" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../TestMods/BeaconMod/mod.xml" LinkBase="testmods/BeaconMod" CopyToOutputDirectory="PreserveNewest" />
     <!-- the layout test mod's data (its assembly goes to testmods/UiKindsMod/bin with the other test mods') -->
     <None Include="../TestMods/UiKindsMod/mod.xml;../TestMods/UiKindsMod/intents.xml" LinkBase="testmods/UiKindsMod" CopyToOutputDirectory="PreserveNewest" />

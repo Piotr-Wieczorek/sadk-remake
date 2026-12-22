@@ -6,6 +6,7 @@ namespace Sadk.Engine.Simulation;
 /// <c>y·W + x</c>, vertices <c>y·(4W+1) + x</c>.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(ReadModel.GridPatch), typeof(MapChanged))]
 public interface IMapView
 {
     /// <summary>
@@ -283,6 +284,8 @@ public interface IEntityProvider
 /// What every entity view offers: its identity, kind, type, owner and place.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(EntityAdded), typeof(EntityRemoved), typeof(MotionSample))]
+[ReadModel.Asked]
 public interface IEntityView
 {
     EntityId Id { get; }

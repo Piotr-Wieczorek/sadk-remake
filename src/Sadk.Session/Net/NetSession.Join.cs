@@ -73,7 +73,9 @@ public sealed partial class NetSession
             d.Setup = setup with { Network = true, NetTickLength = options.NetTickLength, GameSeed = seed };
             d.MatchSettings = matchSettings.ToArray();
             d.Needs = needs;
+            d.MatchId = NewMatchId();
             description = d;
+            BindLink();
             state = NetSessionState.SessionStarted;
             SendEvent(JoinRequest(), NetIds.Host);
             BroadcastGameInfo();

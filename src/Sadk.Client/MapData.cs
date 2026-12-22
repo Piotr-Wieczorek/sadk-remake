@@ -36,7 +36,7 @@ public sealed class MapData : IDisposable
     /// <summary>
     /// The map's environment (<c>world/environment.xml</c>, else <c>local_enviroment.xml</c>); null when neither gives one. The
     /// map editor replaces it while it edits the environment (docs/remake/map-editor.md §3.3) and tells the environment layer
-    /// (<see cref="Core.Game.Rendering.MapEnvironmentLayer.Refresh"/>); the default of <c>local_enviroment.xml</c> is shared, so
+    /// (<see cref="Core.Game.Rendering.IMapEnvironment.Refresh"/>); the default of <c>local_enviroment.xml</c> is shared, so
     /// it is never changed in place.
     /// </summary>
     public required EnvData? Environment { get; set; }
@@ -78,6 +78,12 @@ public sealed class MapData : IDisposable
     /// The players' colours (a match's; null in the map view, where owned things are white).
     /// </summary>
     public PlayerColours? Players { get; init; }
+
+    /// <summary>
+    /// The street kinds of the shown world's mod set (a match's; the base game's four elsewhere): what a street's number is,
+    /// by which its look is found (<see cref="Streets.StreetLookTable"/>).
+    /// </summary>
+    public Core.Game.Net.StreetKindSet StreetKinds { get; set; } = Core.Game.Net.StreetKindSet.Base;
 
     /// <summary>
     /// The player whose exploration the fog of war shows (a match's local player, slot 0..7; renderer.md §4.5); −1 for none

@@ -8,6 +8,7 @@ namespace Sadk.Engine.Simulation;
 /// the mean productivity and the mean hit point ratio, and the building nearest to a cell.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IPlayerBuildingsView
 {
     /// <summary>

@@ -108,7 +108,7 @@ Engine (`Sadk.Presentation.Rendering`):
 | Type | What it is |
 |---|---|
 | `WorldRenderer` | the node that draws a world through its own camera (horizontal field of view 50°, near plane 1): its kind (`WorldKind`), layers (`Layers`, `AddLayer`, `RemoveLayer`, `Layer<T>()` for the code that made it), the layers' services (`Services`, §2.2), `Environment` (the rig), `Mirror` (requests), `SetView(focus, eyeDistance)`, `Report`, the clock it runs on (`Clock`, §17); a world type overrides `GroundHeight`, `Bounds`, `Pick` and its report lines |
-| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `ctx.Register(WorldLayers.Of(kind), name, factory, order)`, or `[WorldLayer(kind, name, Order = …)]` on the layer class; the entry is the mod's and goes with it (mods.md §14.5) |
+| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `ctx.Register(WorldLayers.Of(kind), name, factory, order, after:, before:)`, or `[WorldLayer(kind, name, Order = …, After = …)]` on the layer class; `after:` and `before:` are constraints of the order (a layer without an order of its own stands right beside the one it names; a missing name or a cycle is reported with the owners in `Report`, the layer at its order); the entry is the mod's and goes with it (mods.md §14.5) |
 | `RenderServices`, `WorldServices` | the services the layers offer one another by interface, and the registry per world kind a mod wraps or replaces them through (§2.2) |
 | `EnvironmentRig`, `WorldLight` | the world environment, the sun and its shadowless copy for the mirror, the mirror view, the sky, the fog that follows the zoom with the far plane and shadow range after it; a world's environment layer feeds it each frame (`SetLight`); `WorldLight.Unlit` is the neutral look without an environment |
 | `MirrorRequests` | a layer whose material reads the mirror picture sets the bounds where it does; the mirror view is drawn only in planar mode while one of them is in view (§8.3) |
@@ -116,7 +116,7 @@ Engine (`Sadk.Presentation.Rendering`):
 | `RenderContext` | the mod set as the renderer reads it: file system, asset cache, frozen registry, presentation documents, a per-context cache (`Shared<T>()`); original references (`[data]\map\textures\x.dds` = `game/map/textures/x.dds`, then the path as written, then the bare-name rule of [assets.md](assets.md) §5.4) to textures and cube maps |
 | `OrbitCamera`, `CameraActions` | the free orbit camera on the input actions `engine.camera.*` (§8.1) |
 | `RenderSettings`, `RenderSettingsPanel` | the switches of §19 with their defaults (`NotifyChanged` applies them), and a panel of them with the engine's text keys |
-| `RenderGlobals` | the global shader parameters (§7.3), declared once by the engine at start |
+| `RenderGlobals`, `ShaderGlobal`, `ShaderGlobalServer` | the global shader parameters (§7.3): the registry `engine.shaderGlobals` of their declarations by name (type and default, by owner), what keeps Godot's rendering server to them, and `Set` |
 | `RenderLayers` | the render layers: terrain, objects, water, border, particles, overlays, sun, mirror sun, mirror marker |
 
 core.game (`Core.Game.Rendering`):
@@ -127,7 +127,7 @@ core.game (`Core.Game.Rendering`):
 | `MapData` | one map: the package, the parsed `.s2m`, `world/environment.xml` (else `local_enviroment.xml`; null when neither gives a complete one), the water preset (null when there is none; a preset may be incomplete), `MapGeometry`, the terrain patterns by map pattern id (registry `PatternDef` gfx name → `<Pattern>`), the terrain blocks (`TerrainBlock`: bounds, lowest and highest height, pattern ids); mounts the package's `assets/` as a layer while open |
 | `MapGeometry` | grid to world; `HeightAt` is the plane of the drawn terrain triangle (§10.1), used for placement, picking and the camera |
 | `MapRenderer` | a `WorldRenderer` of kind `core.game.map`: `Show(map)`, `Clear`, `HeightAt`, `CellAt` |
-| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Registry`, the same as `WorldLayers.Of("core.game.map")` (`ctx.Register(MapLayers.Registry, name, factory, order)`, `[MapLayer(name)]`) (core.game: map environment 100, terrain 200, water 300, map objects 400) |
+| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Registry`, the same as `WorldLayers.Of("core.game.map")` (`ctx.Register(MapLayers.Registry, name, factory, after: MapLayers.Terrain)`, `[MapLayer(name)]`); core.game's fifteen by name (`MapLayers.Fog` 50, `.Environment` 100, `.Weather` 110, `.Terrain` 200, `.Occlusion` 210, `.Water` 300, `.Objects` 400, `.PlotCover` 440, `.Streets` 450, `.Borders` 460, `.Particles` 480, `.Buildings` 500, `.Characters` 600, `.Items` 650, `.BuildOverlay` 700; `RendererMod.RegisterLayers`) with the constraints their orders keep: the fog of war before the map objects (the first reader of the exploration it takes from the frame's changes), the weather after the environment that blends it, the ground's occlusion after the terrain that sets its surface and before the map objects and buildings that report occluders, the plots' cover before the streets it cuts off, the particles before the buildings that start fires as they are added, the goods after the characters whose bones they read (`WorldRendererTests` keeps the order) |
 | `MapServices` | `ctx.Register(MapServices.Registry, name, MapServices.Of<T>((renderer, current) => …))`, the same as an entry of `WorldServices.Of("core.game.map")`; core.game's services in §2.2 |
 
 The mode `core.game.mapview {map, back, x, z, yaw, pitch, distance}` shows a map outside a match with a HUD of the
@@ -162,6 +162,7 @@ core.game's map layers offer:
 |---|---|---|
 | `IFogOfWar` (viewer, active, explored cell, shown cell, revealed block) | fog of war | buildings, characters, streets (door paths) |
 | `IGroundOcclusion` (occluders by `OccluderKey`) | ground occlusion | map objects, buildings |
+| `IMapEnvironment` (light and additions at the focus, hour, clock, weather seed; the editor's probe, fog switch, preview, hour) | environment | weather, the match's environment part, the map editor's environment controls (§11.3) |
 | `IParticles` (start, one-shot, follow, stop, movies; handles `IEffectHandle`, `IMovieHandle`) | particles | buildings (fires, dust, clip events), characters (clip events, wakes), the scene's effects |
 | `IBuildingPlaces` (node, world box, pick box, ray test, bone transform, turned box, hit distance, containment) | buildings | the scene's effects; the selection ring, picks, previews and the catapult box |
 | `ICharacterPlaces` (bones, link bone, attachment, drawn, explored, position, top, records) | characters | goods, the scene's effects; the ship and settler picks, the selection ring, the ship box's picture, the soldier overlays |
@@ -299,6 +300,14 @@ steps: whole batches on the CPU, each object in the shaders:
   R8 texture arrays of tiles (§10.6 "Tiles": the overlay with a border of one texel, the block mask without), published
   as the global shader parameters `sadk_fow_*`; the shaders read them through `fow.gdshaderinc`; an exploration change
   sends the tiles its texels and blocks touch. The setting is `<Graphics><FogOfWar enabled>` (§19).
+- **The exploration source** [implemented, 0.4.0, api-35]: what the local player is shown explored is one service of the
+  map, `IExplorationSource` (`IsExplored(x, y)`, `Follows(player)`), which the fog's layer offers as `ViewerExploration`
+  (the viewing player's cells of the shown map) and a mod wraps or replaces (`MapServices`). The fog builds its textures
+  and answers its tests from it, so the shaders and every layer that hides by the fog follow it; the minimap's mask and
+  overlays, the world's hover tip and the harbour's revealed effect read it too. An exploration change of a player the
+  source follows is copied into the shown map and relayed as the viewer's (`MapChangeRelay.Copies`), so the layers that
+  follow the viewer's changes hear of it. Whether the fog is drawn (the setting, a cinematic's `IFogOfWar.Suspend`) stays
+  the fog's; a rule of the original that tests another player's exploration (the building pick's owner) reads the world.
 - **Darkening in Godot's fog**: `sadk_fog_fow` folds the original's factor `f` (`a · lerp(noise, 1, a)`, RE §3.7)
   into Godot's `FOG` output. With `d` the fog amount and `bg` the fog colour Godot would apply and `k = f^2.2`
   (the factor taken into linear colour), the shader writes the fog alpha `t = 1 − k(1 − d)` and the colour
@@ -459,8 +468,12 @@ Optional attributes the remake understands on every descriptor element; without 
 
 `VisualResolver` turns `(entity kind, registry entry)` into a descriptor with the original's rules (the table
 above), implemented in core.game's client assembly per entity kind, replaceable by mods (Harmony, or registering a resolver
-for their own entity kinds). A miss is logged once per name; the faithful mode then draws nothing, as the original
-does, the refined mode a placeholder.
+for their own entity kinds). A miss is logged once per name and drawn with the kind's default look of its presentation
+document, never dropped (mod-api.md M12): a building or remains type without a descriptor as the same tribe's
+descriptor `visuals/buildings.xml <Default building ruin>` names (the base game's `Depot` and `RuinSmall01`; the
+original draws nothing, `BuildingRenderer::AddBuilding` S 006a2bf0, `AddRuin` S 006a19b0), a street kind without a look
+by `visuals/streets.xml <Default>`, a ground pattern without its type by `shaders/terrain/types.xml <Default>`; only a
+document without a default leaves such a thing undrawn.
 
 ## 6. From assets to Godot resources [draft]
 
@@ -549,10 +562,22 @@ checked on Forward+ before it is merged.
 
 ### 7.3 Global parameters [draft]
 
-Declared by the engine once at game start (`RenderGlobals`, `RenderingServer.GlobalShaderParameterAdd`; the rendering
-server lists globals only in the editor, so the class tracks what it declared) and set by the services; the shaders
-read them through `vfs://shaders/sadk/globals.gdshaderinc`, which declares each once. A mod may declare globals of
-its own and removes them in its `OnUnload`. Switches are globals so they apply at once without recompiling (RR §2.1).
+Every global is an entry of the registry `engine.shaderGlobals` (`RenderGlobals.Registry`): its name, its type and the
+value it has before anything sets it (`ShaderGlobal`), with its owner [implemented, 0.4.0, api-35]. The engine's own
+(`RenderGlobals.All`, the groups below but core.game's, and the lobby village's `OriginalLobbyMaterials.Globals`) are
+entries of the process's scope from the game's start; core.game's are entries of the mod set's scope, each layer's list
+(`TerrainLayer.Globals`, `FogOfWarLayer.Globals`, `MapEnvironmentLayer.Globals`, …, registered by
+`RendererMod.RegisterGlobals`), and so are a mod's (`ctx.Register(RenderGlobals.Registry, name, new ShaderGlobal(type,
+value))`); they go with their owner. `ShaderGlobalServer` keeps Godot's rendering server to the declarations of the scopes
+the game hands it (`RenderGlobals.Server`: the process's, then the set's; the rendering server lists globals only in the
+editor, so the server tracks what it added): a name is added with its first declaration, while the set loads and before
+any map shader compiles, and removed when no followed scope declares it; between two sets every global is held, so a set
+that declares one again keeps it with its value. One name has one type: a second declaration of a name with another type
+is refused by the registry (`RegistryKey.Conflict`) or, across the two scopes, by the server; it is left out, the first
+declaration stands, and both owners are named (`Registry.Problems`, the game's log `mods: registry …`). The values are set
+by the services through `RenderGlobals.Set`; the shaders read the engine's through `vfs://shaders/sadk/globals.gdshaderinc`,
+which declares each once, and core.game's through the includes of their layers (`fow/fow.gdshaderinc`, …). Switches are
+globals so they apply at once without recompiling (RR §2.1).
 Implemented so far: the light, sky, time, mirror, map and animation groups, `sadk_fog_start` / `sadk_fog_end` (the
 map's unscaled fog, used outside the map, §11.1) and `sadk_pixel_light`.
 
@@ -571,7 +596,7 @@ nothing of the kind: they are set as they come, every frame where a service does
 | water colour | core.game's own (`MapEnvironmentLayer.Globals`): `sadk_water_tint` (the map's water colour baked over the map, premultiplied, strength in alpha), `sadk_water_tint_map` (its mapping from the original's x, z), `sadk_water_tint_on` (§11.3) |
 | time | `sadk_time` (simulation-scaled presentation time; stops when the game is paused), `sadk_real_time`, `sadk_tick_alpha` |
 | map | `sadk_map_rect`, `sadk_water_level` (from the geometry; the viewer's shaders default to −0.1), `sadk_height_scale` |
-| fog of war | `sadk_fow_overlay`, `sadk_fow_cells`, `sadk_fow_blocks`, `sadk_fow_noise`, `sadk_fow_enabled` |
+| fog of war | core.game's own (`FogOfWarLayer.Globals`): `sadk_fow_tex`, `sadk_fow_tiles`, `sadk_fow_noise`, `sadk_fow_blocks`, `sadk_fow_block_tiles`, `sadk_fow_map`, `sadk_fow_grid`, `sadk_fow_on` (§4.5) |
 | mirror | `sadk_mirror_tex`, `sadk_mirror_vp`, `sadk_mirror_enabled`, `sadk_mirror_min_depth` |
 | players | `sadk_player_colors` (a texture one texel high, one per colour index of the players' palette, below) |
 | animation | `sadk_anim_speed` (`graphics.xml <Animations globalSpeed>`, 1.8) |
@@ -805,6 +830,14 @@ was not traced.
   49.9 above the higher corner is cut by the near plane (`MinimapOverviewCamera`, a UI bug fixed outright). It shows the map's own light, not that of the environment zone the camera is in, as
   does the map editor's preview (the original's picture takes the zone's over the whole map). The map objects out of the
   main view are held in their batches for the frame of the render (`ObjectLayer.HoldAll`).
+- **The minimap's parts** [implemented, 0.4.0, api-35]: the minimap draws the entries of `core.game.minimapContributors`
+  (`MinimapContributors`, `IMinimapContributor`) in their order, each a control over the ones before it that hears the
+  records' events, the captures, the frames and the zoom (`MinimapContext`: the world, the exploration source, the
+  symbols, the round shape's masks, a cell's place). The base game's seven are the original's layers in the original's
+  order: the picture (100), the exploration mask (200), the territory (300), the buildings (400), the ships and fights
+  (500), the view frame (600) and the list symbols (700). The capture waits until every part is ready (the picture drawn).
+  A minimap symbol is a `<symbol>` of `mapSymbols.xml`; a mod's without a `type` is numbered after the document's largest
+  and found by its name (`MinimapSymbols.TypeOf`).
 - Object previews in the UI (a building in its panel) render through one shared preview `SubViewport`.
 
 ### 8.6 Post effects [draft]
@@ -879,8 +912,14 @@ animals, ships and animated building parts use one skinning path of their own in
   `Sample(id, tick, pose)` once per tick in which the character moved (previous ← current ← the new sample); `Remove`;
   `Play(id, ClipRequest(clip, startTick, once, speed))`; `PlayType(id, type, startTick, once?, item?, building?,
   speed)` resolves the clip by the original's lookup order (building, profession, carried good, default, with the
-  tribe-mask test; `AnimationChoice`). `CharacterSpec(Family, Type, Owner, TribeId)`: families `settler`, `ox`, `animal`,
-  `ship` in an open registry (`CharacterFamilies.Register`); `Type` is the settler definition name, the animal's element
+  tribe-mask test; `AnimationChoice`). `CharacterSpec(Family, Type, Owner, TribeId)`: a family is its render class in
+  the open registry `core.game.characterFamilies` (`CharacterFamilies`, `CharacterClass`), the base game's `settler`,
+  `ox`, `animal` and `ship` (`CoreGameSettlerClass` … `CoreGameShipClass`, orders 100 to 400). A class resolves a type's
+  visual and carries the flags the layer and the interface read instead of the family's name: `FollowsGround` (a ship
+  keeps its own height), `ProfessionOf` (a settler's profession after `_`, for the animation tables), `Pick` (the
+  tooltip's sphere for settlers and oxen, the hull for ships, S 00692fc0 and S 00697db0), `RadiusShare` (the ox's 0.66 of
+  its radius in the pick and the evasion, S 007f98e8) and `Prepared` (the types a match makes before it starts); a spec's
+  `Profession` and `FollowGround` override the class's. `Type` is the settler definition name, the animal's element
   name, the ship's tribe. `CharacterPose(Position, Heading)`, the heading being the original's yaw. The clock
   (`CharacterClock(Tick, Alpha, TickInterval)`) shows `Tick − 1 + Alpha`, one tick behind.
 - **Data**: `CharacterSettings` reads `settler_config.xml`, `settler_animations.xml` (events, idle groups), `animals.xml`,
@@ -1439,8 +1478,9 @@ position present, where the patch meshes had one per pattern and pass.
   names, so the looks of two mods or maps never meet however the mods load, and the same table gives the same numbers on
   every machine; the numbers are the drawing's own (the materials, the pattern table's row) and are never stored. A
   pattern's `type` is a number or a look's name (`Pattern.TypeName`), which the terrain layer resolves when it loads
-  (`TerrainTypes.Resolve`; an unknown name is reported and not drawn). Two entries of one number or one name replace each
-  other, the later kept; a named entry that takes a numbered one's name is left out with a problem. A mod adds a look by
+  (`TerrainTypes.Resolve`). A pattern whose type the table lacks (an unknown name or number) is drawn with the type
+  `<Default type>` names (the base game's `plain`) and reported once; without a `<Default>` it is not drawn. Two entries
+  of one number or one name replace each other, the later kept; a named entry that takes a numbered one's name is left out with a problem. A mod adds a look by
   a patch of the table (mods.md §6.6) or by its own `types.xml`, which merges by `name` when it has no `id`: the map
   editor's content mod adds its looks by `patches/looks.xml` (map-editor.md §4.5).
 
@@ -1641,7 +1681,7 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   has no kink at either radius; the original's linear weight stays the default.
 - Zones that name every value and blend linearly give the original's arithmetic float for float (the single pass of
   `MapEnvData::Update` S 006ae700); equal radii are a hard edge (above).
-- **The probe** (`MapEnvironmentLayer.Probe`): a point that replaces the camera's focus as the blend point, which the editor
+- **The probe** (`IMapEnvironment.Probe`): a point that replaces the camera's focus as the blend point, which the editor
   sets to the cursor; `NoFog` draws the blended light without fog (the editor's View, Fog off).
 
 ### 11.3 The environment's additions: water colour, weather, time of day, the sky's values
@@ -1669,8 +1709,11 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   shaders (`water/common.gdshaderinc` through `water/tint.gdshaderinc`) move the look's colour toward it by its strength and
   the ground under the water (`terrain/types/underwater.gdshaderinc`) moves its tint the same way. One texture and one
   sampler more per water and under-water material; no varying.
-- **The service** `IMapEnvironment` (served by `MapEnvironmentLayer`, §2.2): the additions blended at the focus, the clock
-  and the weather seed, which the weather layer and the match part read; a mod's layer that serves it drives both.
+- **The service** `IMapEnvironment` (served by `MapEnvironmentLayer`, the layer `core.game.environment`, §2.2): the light
+  and the additions blended at the focus (`Current`, `Extras`), the hour, the clock and the weather seed, which the weather
+  layer and the match part read, and what the map editor steers (`ShowAll`, `Probe`, `NoFog`, `Preview`, `HourShown`,
+  `Refresh`; the editor reaches the environment only through the service). A mod's layer that serves it, or a wrap of it in
+  `MapServices.Registry`, drives all of them (the render test mod's `FastDay` runs the day twice as fast).
 - **Weather** (`WeatherLayer`, the map layer `core.game.weather`; kinds in `shaders/weather/weather.xml`, `WeatherKinds`): the
   weather blended at the focus (the map's own, or the spell's that stands in for it, `WeatherPlan`; and the zones') gives each
   kind a strength and a wind. Each kind present is one `MultiMeshInstance3D` of quads with identity transforms and a huge
@@ -1840,8 +1883,10 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   2026-10-15): the full part and the `LOD0` part are two mesh instances of the building's node with adjoining ranges,
   without margin in the faithful look (the original switches hard) and with a margin as hysteresis in the refined one
   ([godot-capabilities.md](godot-capabilities.md) §11).
-- **Door and work clips**: `Animation` resources converted from the building's clips, two layers per building (slot 0
-  door, slot 1 work) on disjoint bones (the conversion records each bone's layer per building model), so the two
+- **Door and work clips**: a building type's clips are its descriptor's children with a `file`, by their element's name
+  (`BuildingClip`: the original's `DoorOpen`, `DoorClose`, `Working`, and a mod's own; `slot="door"` or `"work"`, the
+  door's two by default), played by name (`IBuildingPlaces.PlayClip`); `Animation` resources converted from the building's
+  clips, two layers per building (slot 0 door, slot 1 work) on disjoint bones (the conversion records each bone's layer per building model), so the two
   play at once without blending (an `AnimationTree` with both, or one player per layer).
   Triggered by `ActionTimerStarted` of the worker and by settlers passing `enterDistance` (presentation logic over
   motion samples), as RE §3.9 describes. While a building is out of view, its visibility notifier (the layers' shared
@@ -2002,6 +2047,17 @@ The original's route spline (Hermite, tangent factor 1.3), the street strip clip
 crossings as hexagon fans, water-street buoy chains (WO §3.5 to §3.8; the sea-route strip is not ported, see below); built per street on a worker thread from `EntityAdded` / `StreetUpgraded` / removal, rebuilt on height
 changes under it. Street previews of the placement mode come from `IQueries` and draw with the preview tint.
 
+**A street draws by its kind's look** [implemented, 0.4.0, api-35]: `visuals/streets.xml` (`StreetLooks`) gives every
+street kind's look by the kind's name (`net.streetKind.*`, a mod's own), and `<Default>` the look of a kind without one;
+the street layer, the figures walking a street (`CharacterEvasion`) and the boats of its carriers (`CarrierBoats`) find a
+street's look by its number through the match's kinds (`MapData.StreetKinds`, `StreetLookTable`; a number without a kind
+and a kind without a look reported once each), never by the number itself. A look's flags: `drawn` (strip or buoys, flag
+nodes, a spline; the sea street has none), `strip`, `paved` (the second texture set of `graphics.xml <Street>` for the
+strip and its crossings, the original's kind 1), `texture`/`normal` (a strip's own), `buoys`, `atSeaLevel` (the walking
+spline and a crossing's corners at the sea level), `boat` (the carrier rows). The base game's four say the original's
+rule (`StreetLooks.Original`, which a world without the document draws with). An upgraded street becomes its kind's
+upgrade (`StreetKind.UpgradesTo`; the base game's kind 1 for a kind without one).
+
 **Sea routes are not drawn as a ribbon.** The remake does not port the route pass (`RenderRoutes`,
 `StreetRenderer::DrawRoutes` S 006c29a0, with `RouteDecal::BuildFromSpline` S 006e2450 and the route shader): the
 maintainer's decision of 2026-10-25, since the original's ribbon is practically invisible. A route stays visible through
@@ -2023,8 +2079,9 @@ deliberate omission, not a `[TODO]`; a mod that wants the ribbon draws its own.
   for are gathered (each street, crossing and door path once) and laid as one batch on the workers; each lay copies its
   mesh into Godot's packed arrays where it ran (`StreetArrays`) and hands its working lists back at once
   (`StreetMeshData.Rent` / `Return`, sized for the lay before it starts), so the lists in use are as many as lays run at
-  once, not as many as the batch holds; the main thread makes the meshes from the arrays and swaps them in, so a change
-  shows a frame or a few later. `street.gdshader` applies a depth
+  once, not as many as the batch holds; the main thread puts the arrays into the
+  mesh the street, crossing or door path has (a new one at its first lay), so a change shows a frame or a few later. A
+  lay is data in an array kept from batch to batch (its record, trims, cells and its look's material), not a function. `street.gdshader` applies a depth
   offset of 0.1 world units and the normal map; the parameters come from `graphics.xml` `<Street>`.
 - **The near-plane pull** (§8.2) is not reproduced as a depth shift: Godot draws opaque objects before transparent
   ones, so a pull of several units would draw streets over settlers' feet, goods and buildings. What the pull hides in
@@ -2066,8 +2123,9 @@ Per player the border points (land: `limes`, water: `buoy`), instanced; rebuilt 
   shader's colour rule `lerp(colour × 1.8, texture, texture alpha) × light` as the original's; the colour is the
   owner's, white without a player.
 - **Layer**: map layer order 460; one `MultiMesh` per region and set (land, water); the colour goes in
-  `INSTANCE_CUSTOM`, since the buoy's vertex colours are black. The models are named by `<Border land water/>` in
-  `visuals/map-objects.xml`.
+  `INSTANCE_CUSTOM`, since the buoy's vertex colours are black. The two kinds' looks (model, shader, at the sea level) are
+  `visuals/borders.xml` (`BorderLooks`, over the original's code constants `BorderLooks.Original`, S 006b3290), which a
+  mod patches; a kind no rule makes is reported. The kind of a post is the original's rule (the cell's water bit).
 - **Differences from the original** (to review, [sim-boundary.md](sim-boundary.md) §11 item 4): the posts are laid
   again on a height change (the original keeps the old height until the next territory change, so its posts float or
   sink; presentation only). The posts cast shadows only from shadow level 5, as in the original (§10: the border bit
@@ -2185,7 +2243,10 @@ Per player the border points (land: `limes`, water: `buoy`), instanced; rebuilt 
   are shown; ingame-ui §3.6), sorted as `CompareEntries` S 00648d10; the headline is rewritten every frame; the
   product fans follow the worker's work progress; the store's soldier tab, the catapult box and a ship site's
   progress are built; `ResetAndRefresh` S 00617db0 switches a box whose keep rule fails, and a box closed by another
-  kind's fades out behind the next one (`InfoBox::Hide` S 00631bc0, without its mover and zoom).
+  kind's fades out behind the next one (`InfoBox::Hide` S 00631bc0, without its mover and zoom). As the original keeps
+  one box object per kind for the game (`CreateInfoBoxes` S 006167b0, `SetSelectionKind` S 00616f40), the view keeps the
+  box it built per box type and shows it again, refreshed for the next object, instead of building it anew; what it
+  resets, what is built anew and what drops the kept boxes: [mod-api.md](mod-api.md) M12 "Kept info boxes".
 - **Boundary** [implemented, sadk-remake c16efa5]: the panels read views only. `IBuildingView` carries `Requests`
   (the depot's `NeedGoods` +0x44 in filing order: the good and the package on its way), `Workers` (the worker
   slots) and `DepotSettlers`; the productivity comes through `IStatisticsView.TryGetProductivity`;
@@ -2306,7 +2367,10 @@ an `ArrayMesh` per emitter per frame); the game does not use it.
     (`ParticleLayer.Follow`), `impactPFX` plays at the target and the trail is released (S 006a3af0): in the shipped
     data the stone's `BoulderFly` and `BoulderHit`;
   - *clip particles* (`ClipEventRunner`, shared by buildings and characters, the original's one `AnimatedVisual`
-    path: `EventBase::Tick` S 006b00f0, `PlayAnimationWithEffects` S 006d8670): a clip's `<Particle>` events
+    path: `EventBase::Tick` S 006b00f0, `PlayAnimationWithEffects` S 006d8670; every child element of a clip is made into
+    an event by the kind of its element's name in `core.game.clipEventKinds`, the base game's `Sound` and `Particle`, an
+    element without a kind left out and reported once; the original's `Item` (S 006b0800, S 006b0840, S 006b0a50) has no
+    kind, no shipped clip uses it [TODO]): a clip's `<Particle>` events
     (S 006b05e0, S 006b0710) at the slot bone plus the turned offset, the emitter dated to the event's moment, moved
     with the bone while it lives, a zero duration stopping the emission at once, every live emitter stopped at the clip's
     end; events start only while the model is enabled (fog-visible, not hidden) [inferred for characters].
@@ -2362,9 +2426,11 @@ an `ArrayMesh` per emitter per frame); the game does not use it.
 - **A clock per renderer** [implemented]: `WorldRenderer.Clock` is the clock a renderer runs on, the process clock
   (`PresentationClock.Current`) by default. The renderer's frame step, its environment and camera, and its layers'
   clip, door, effect and movie times read it, never the process clock, so a gallery or a test drives a renderer's time
-  with a clock of its own (it advances it itself; the driver node advances only the process clock). The shaders' time
-  globals (`sadk_time`, `sadk_real_time`) are process-wide and stay the process clock's: what a shader times by itself
-  (the characters' skinning, §9) follows the process clock in any renderer.
+  with a clock of its own (it advances it itself; the driver node advances only the process clock). The renderer hands
+  the clock out as `IPresentationClock`, its reading side (marked); advancing a clock and setting the game speed stay
+  on the unmarked class, the driver's. The shaders' time globals (`sadk_time`, `sadk_real_time`) are process-wide and
+  stay the process clock's: what a shader times by itself (the characters' skinning, §9) follows the process clock in
+  any renderer.
 
 ## 18. Picking [draft]
 

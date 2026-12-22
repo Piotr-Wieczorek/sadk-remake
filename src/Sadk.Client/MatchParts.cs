@@ -69,7 +69,8 @@ public static class MatchParts
 /// The services a mod puts over a match's own (<see cref="MatchContext.Services"/>, mods.md §14.5): each entry is asked once
 /// per match, after the parts below <see cref="MatchParts.DefaultOrder"/> (the base game's range) are installed and before the
 /// others (<see cref="MatchParts"/>), for its service and handed the one in place to wrap or replace. Entries are asked in the
-/// order registered.
+/// order registered. Then the building and street layers take the match's sources as the services now stand
+/// (<see cref="Buildings.IBuildingSource"/>, <see cref="Streets.IStreetSource"/>; <see cref="BaseFeeds"/>).
 /// <code><![CDATA[
 /// ctx.Register(MatchServices.Registry, "mymod.clock", ScopeService<MatchContext>.Of<IMyClock>((c, below) => new MyClock(c)));
 /// // a part of any mod, in its match: c.Services.Get<IMyClock>()
@@ -83,5 +84,9 @@ public static class MatchServices
     /// </summary>
     public static readonly RegistryKey<ScopeService<MatchContext>> Registry = new("core.game.matchServices", RegistryTie.Registration);
 
-    internal static void ApplyAll(MatchContext c) => ScopeService<MatchContext>.ApplyAll(c.Registries.Get(Registry), c, c.Services);
+    internal static void ApplyAll(MatchContext c)
+    {
+        ScopeService<MatchContext>.ApplyAll(c.Registries.Get(Registry), c, c.Services);
+        c.Feeds?.TakeSources(c.Services);
+    }
 }

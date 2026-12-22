@@ -26,27 +26,12 @@ namespace Core.Game.Rendering.Borders;
 /// remake does not keep.
 /// </para>
 /// <para>
-/// The models are the original's code constants (<see cref="OriginalLand"/>, <see cref="OriginalWater"/>); a mod replaces
-/// them with <c>&lt;Border land water/&gt;</c> in <c>visuals/map-objects.xml</c>.
+/// The posts' models, shaders and heights are their kind's look (<see cref="BorderLooks"/>, <c>visuals/borders.xml</c> over the
+/// original's code constants), which a mod replaces.
 /// </para>
 /// </summary>
 public sealed class BorderLayer : IMapLayer, IMapChangeListener
 {
-    /// <summary>
-    /// The land posts' model (S 006b3290; a <c>.GR2</c> name is loaded as the <c>.KEX</c> of the same base name).
-    /// </summary>
-    public const string OriginalLand = @"[data]\map\objects\limes.GR2";
-
-    /// <summary>
-    /// The water posts' model (S 006b3290).
-    /// </summary>
-    public const string OriginalWater = @"[data]\map\objects\buoy.GR2";
-
-    /// <summary>
-    /// The shaders of the two sets.
-    /// </summary>
-    public const string LandShader = "shaders/objects/border.gdshader", WaterShader = "shaders/objects/border_water.gdshader";
-
     const int Stride = 12 + 4;
 
     sealed class Set
@@ -63,6 +48,8 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
     }
 
     readonly Set?[] sets = new Set?[2];
+    // the two sets' looks, land and water
+    readonly BorderPostLook?[] setLooks = new BorderPostLook?[2];
     readonly Dictionary<(int X, int Y, int Set), Batch> batches = new();
     readonly HashSet<(int X, int Y)> dirty = new();
     readonly List<string> log = new();
@@ -94,9 +81,12 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         int side = MapGeometry.BlockCells * regionBlocks;
         regionsX = (m.Map.Width + side - 1) / side;
         regionsY = (m.Map.Height + side - 1) / side;
-        var visuals = Objects.MapObjectVisuals.Of(r.Context);
-        sets[0] = Load(visuals.BorderLand ?? OriginalLand, LandShader);
-        sets[1] = Load(visuals.BorderWater ?? OriginalWater, WaterShader);
+        var looks = BorderLooks.Of(r.Context);
+        foreach (var p in looks.Problems) Note(p);
+        setLooks[0] = looks.Of(BorderLooks.Land);
+        setLooks[1] = looks.Of(BorderLooks.Water);
+        sets[0] = Load(setLooks[0]!.Model, setLooks[0]!.Shader);
+        sets[1] = Load(setLooks[1]!.Model, setLooks[1]!.Shader);
         colours = m.Players;
         if (colours is not null) colours.Changed += ColourChanged;
         castShadows = ShadowCasters.Casts(r.Settings.ShadowQuality, ShadowCasters.Borders);
@@ -116,6 +106,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         foreach (var s in sets)
             if (s is not null && s.Mesh.IsValid) RenderingServer.FreeRid(s.Mesh);
         Array.Clear(sets);
+        Array.Clear(setLooks);
         log.Clear();
         rebuilt = 0;
         rebuildMs = 0;
@@ -184,9 +175,10 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         foreach (var p in TerritoryBorders.Points(m.Map, cells))
         {
             var at = g.CellCenter(new MapPos(p.X, p.Y));
+            int s = p.Water ? 1 : 0;
             // the water posts stand at the water level (TerrainGrid::GetSeaLevelHeight S 00687050), bobbing in the shader
-            if (p.Water) at.Y = g.WaterY;
-            posts[p.Water ? 1 : 0].Add((at, colours?.Of(p.Owner) ?? Colors.White));
+            if (setLooks[s]?.AtSeaLevel == true) at.Y = g.WaterY;
+            posts[s].Add((at, colours?.Of(p.Owner) ?? Colors.White));
         }
         for (int s = 0; s < 2; s++)
         {

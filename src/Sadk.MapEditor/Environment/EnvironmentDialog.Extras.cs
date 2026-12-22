@@ -308,8 +308,7 @@ public sealed partial class EnvironmentDialog
     // an hour of its own at the hour shown, with the light the map has then
     void AddHour()
     {
-        var layer = view!.EnvironmentLayer;
-        float hour = (float)Math.Round(layer?.Hour ?? State.Env.Extras.Day?.Start ?? 12, 2);
+        float hour = (float)Math.Round(view!.Environment?.Hour ?? State.Env.Extras.Day?.Start ?? 12, 2);
         var env = State.Env;
         var values = DayTime.At(env, env.Extras.Day, hour).Env;
         var own = new EnvData
@@ -358,7 +357,6 @@ public sealed partial class EnvironmentDialog
         filling = true;
         try { previewMinute!.Value = view.PreviewMinute; }
         finally { filling = false; }
-        var layer = view.EnvironmentLayer;
         var parts = new List<string>();
         if (State.Env.Extras.Day is not null)
         {
@@ -366,7 +364,10 @@ public sealed partial class EnvironmentDialog
                 ? State.Env.Extras.Day.Hours[view.SelectedHour].Hour : DayTime.HourAt(State.Env.Extras.Day, view.PreviewMinute * 60);
             parts.Add(HourText(hour));
         }
-        if (layer?.Plan?.SpellAt(view.PreviewMinute, out float fade) is { } w)
+        // the spell of the shown map's plan at the preview's minute, with the seed the map view's environment draws it from
+        var plan = view.Environment is { } environment && view.Context.Shown.Environment is { } shown
+            ? new WeatherPlan(shown.Extras.Spells, environment.WeatherSeed) : null;
+        if (plan?.SpellAt(view.PreviewMinute, out float fade) is { } w)
             parts.Add(string.Format(CultureInfo.InvariantCulture, Locale.Fetch("!core.mapeditor.environment.preview.spell"), KindName(w.Kind), w.Strength * fade));
         previewSays.Text = string.Join("  ", parts);
     }

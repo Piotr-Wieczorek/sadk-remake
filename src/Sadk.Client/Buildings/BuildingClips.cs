@@ -5,13 +5,14 @@ namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
 /// A drawn building's clips (renderer.md §13): the door and the work slot, each an animation player on the type's skeleton
-/// with the events of the clip it plays (<see cref="ClipEventRunner"/>, made once per play as
-/// <c>AnimatedVisual::PlayAnimationWithEffects</c> S 006d8670 makes them), the door's cycle (<c>Building::TriggerWorkCycle</c>
+/// with the events of the clip it plays (<see cref="ClipEventRunner"/>, new for each play as
+/// <c>AnimatedVisual::PlayAnimationWithEffects</c> S 006d8670 makes them: made, or the slot's last ones re-armed for the same
+/// clip), the door's cycle (<c>Building::TriggerWorkCycle</c>
 /// S 006aa640) and the one-shot of the work slot (<c>Building +0x20</c> start, <c>+0x24</c> seconds left, <c>+0x2c</c>
 /// playing). The players stop while no camera sees the building and are set to the clock's point when it comes back; a
 /// clip's local time is the clock's time since its start times the global speed and its own speed.
 /// </summary>
-internal sealed class BuildingClips
+internal sealed class BuildingClips : IClipPlaces
 {
     readonly BuildingNode node;
     readonly BuildingParts parts;
@@ -21,6 +22,10 @@ internal sealed class BuildingClips
     // the bone nodes the events follow
     Dictionary<string, Node3D>? slots;
     ClipEventRunner? doorEvents, workEvents;
+    BuildingClip? doorEventsClip, workEventsClip;
+    // each slot's last events after their clip ended: the same clip played again on the slot takes them re-armed
+    // (ClipEventRunner.Rearm) instead of new ones (a door opens and closes all the time, a workshop repeats its work clip)
+    (BuildingClip Clip, ClipEventRunner Events)? doorEnded, workEnded;
     double doorStart, workStart;
     float workSpeed = 1, workOffset;
 
@@ -28,7 +33,7 @@ internal sealed class BuildingClips
     /// <param name="parts">its parts (the skeleton the clips play on)</param>
     /// <param name="visual">its type (the clips and their descriptors)</param>
     /// <param name="globalSpeed"><c>g_AnimTimeScale</c> S 00884a6c</param>
-    /// <param name="eventsOf">the events of a clip as it starts, placed by <see cref="PlaceOf"/></param>
+    /// <param name="eventsOf">the events of a clip as it starts, placed by this (<see cref="IClipPlaces"/>)</param>
     public BuildingClips(BuildingNode node, BuildingParts parts, BuildingVisual visual, float globalSpeed,
         Func<BuildingClip, ClipEventRunner?> eventsOf)
     {
@@ -66,7 +71,8 @@ internal sealed class BuildingClips
     public bool HasEvents => doorEvents is not null || workEvents is not null;
 
     /// <summary>
-    /// The door clip <c>DoorOpen</c> or <c>DoorClose</c> from now; without a door player only the slot's events go.
+    /// A door clip by its name (<c>DoorOpen</c>, <c>DoorClose</c>, a mod's door clip) from now; without a door player only the
+    /// slot's events go.
     /// </summary>
     public void PlayDoor(string clip, double now)
     {
@@ -75,12 +81,12 @@ internal sealed class BuildingClips
     }
 
     /// <summary>
-    /// <c>Building::PlayOneShotAnimation</c> S 006aa6f0: unless the one-shot plays already (+0x2c), the <c>Working</c> clip
-    /// starts (a model, not under construction, a clip of the type: gfxDesc +0x88) at the given speed, and the one-shot plays
-    /// (+0x2c = 1) with or without a clip; either way the start (+0x20 = now − offset) and the seconds left (+0x24 =
-    /// duration) are set anew.
+    /// <c>Building::PlayOneShotAnimation</c> S 006aa6f0: unless the one-shot plays already (+0x2c), the clip starts (a model,
+    /// not under construction, a clip of the type: gfxDesc +0x88) at the given speed, and the one-shot plays (+0x2c = 1) with
+    /// or without a clip; either way the start (+0x20 = now − offset) and the seconds left (+0x24 = duration) are set anew.
+    /// The original plays its <c>Working</c> clip; a mod plays a work clip of its own by its name.
     /// </summary>
-    public void StartWork(double now, float duration, float offset, float speed, bool underConstruction)
+    public void StartWork(double now, float duration, float offset, float speed, bool underConstruction, string clip = BuildingClip.Working)
     {
         if (!WorkRunning)
         {
@@ -88,7 +94,7 @@ internal sealed class BuildingClips
             {
                 workSpeed = speed;
                 workOffset = offset;
-                Play(WorkPlayer, "Working", now - offset, offset, speed);
+                Play(WorkPlayer, clip, now - offset, offset, speed);
             }
             WorkRunning = true;
         }
@@ -179,33 +185,30 @@ internal sealed class BuildingClips
     }
 
     /// <summary>
+    /// The key of a slot of this building (the only owner asked for): its place in <see cref="slotNames"/>, −1 for none.
+    /// </summary>
+    public int SlotOf(long owner, string? slot)
+    {
+        if (string.IsNullOrEmpty(slot)) return -1;
+        slotNames ??= new List<string>();
+        int key = slotNames.IndexOf(slot);
+        if (key >= 0) return key;
+        slotNames.Add(slot);
+        return slotNames.Count - 1;
+    }
+
+    // the slots the building's events named, each once
+    List<string>? slotNames;
+
+    /// <summary>
     /// Where an event of a slot is: under its bone's node when the skeleton has the bone (made on first use), else under the
     /// building's node; null once the node is gone.
     /// </summary>
-    public Func<ClipPlace?> PlaceOf(string? slot)
+    public ClipPlace? PlaceOf(long owner, int slot)
     {
-        // one function per slot for the building's life: a clip's events are made at every play, and each asked for its place
-        string key = slot ?? "";
-        places ??= new Dictionary<string, Func<ClipPlace?>>(StringComparer.Ordinal);
-        if (!places.TryGetValue(key, out var place)) places[key] = place = MakePlace(slot);
-        return place;
-    }
-
-    // the building's place functions by slot (null and empty: the building's node; both look up the same way in Slot)
-    Dictionary<string, Func<ClipPlace?>>? places;
-
-    /// <summary>
-    /// <see cref="PlaceOf"/> as a function, made once: what a clip's events are placed by.
-    /// </summary>
-    public Func<string?, Func<ClipPlace?>> Places => placesOf ??= PlaceOf;
-
-    Func<string?, Func<ClipPlace?>>? placesOf;
-
-    Func<ClipPlace?> MakePlace(string? slot) => () =>
-    {
-        var n = Slot(slot);
+        var n = Slot(slot < 0 ? null : slotNames![slot]);
         return GodotObject.IsInstanceValid(n) ? new ClipPlace(n, Transform3D.Identity) : null;
-    };
+    }
 
     // the door clip's local time: the global speed times the time since its start
     float DoorTime(double now) => (float)(globalSpeed * (now - doorStart));
@@ -231,8 +234,15 @@ internal sealed class BuildingClips
         else EndWorkEvents();
         var name = NameOf(clip);
         if (!player.HasAnimation(name)) return;
-        var events = (clip switch { "DoorOpen" => descriptor.DoorOpen, "DoorClose" => descriptor.DoorClose, _ => descriptor.Working }) is { } c
-            ? eventsOf(c) : null;
+        var c = descriptor.Clip(clip);
+        ref var ended = ref door ? ref doorEnded : ref workEnded;
+        ClipEventRunner? events = null;
+        if (c is not null && ended is { } last && last.Clip == c && last.Events.Rearm())
+        {
+            events = last.Events;
+            ended = null;
+        }
+        else if (c is not null) events = eventsOf(c);
         player.Stop(true);
         player.SpeedScale = globalSpeed * speed;
         player.Play(name);
@@ -242,11 +252,13 @@ internal sealed class BuildingClips
             doorStart = start;
             node.DoorClip = clip;
             doorEvents = events;
+            doorEventsClip = c;
         }
         else
         {
             node.WorkClip = clip;
             workEvents = events;
+            workEventsClip = c;
         }
         player.Active = node.InView;
     }
@@ -264,13 +276,21 @@ internal sealed class BuildingClips
 
     void EndDoorEvents()
     {
-        doorEvents?.End();
+        if (doorEvents is { } events)
+        {
+            events.End();
+            if (doorEventsClip is { } clip) doorEnded = (clip, events);
+        }
         doorEvents = null;
     }
 
     void EndWorkEvents()
     {
-        workEvents?.End();
+        if (workEvents is { } events)
+        {
+            events.End();
+            if (workEventsClip is { } clip) workEnded = (clip, events);
+        }
         workEvents = null;
     }
 

@@ -270,7 +270,7 @@ public sealed class RuleLayerTests
         "ai.streetKind=core.game:Core.Game.AI.Streets.CoreGameAiStreetKind",
         "ai.strength=core.game:Core.Game.AI.Military.OriginalAiStrength",
         "chests.opened=core.game:Core.Game.Chests.OriginalChestOpened",
-        "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished>builderprofession:BuilderProfession.BuilderBecomesWorker",
+        "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished",
         "map.cellOwner=core.game:Core.Game.Map.CoreGameCellOwner",
         "map.patternFlush=core.game:Core.Game.Entities.CoreGamePatternFlush",
         "map.resourceConsume=core.game:Core.Game.Entities.CoreGameResourceConsume",

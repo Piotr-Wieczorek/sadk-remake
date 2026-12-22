@@ -36,12 +36,27 @@ public static class PackedAssets
 /// A map package (assets.md §7) opened through the file system: its manifest and its contents with overlays. The
 /// map's <c>assets/</c> folder becomes a layer of the game's file system while the map is loaded (§5.1 layer 5).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class MapPackage : IDisposable
 {
+    /// <summary>
+    /// The package's file in the game's file system.
+    /// </summary>
     public required VfsEntry Entry { get; init; }
+
+    /// <summary>
+    /// The package's contents with its overlays, as a file system of their own (<c>map.xml</c>, <c>world/</c>, <c>assets/</c>).
+    /// </summary>
     public required VirtualFileSystem Files { get; init; }
+
+    /// <summary>
+    /// The package's manifest, its <c>map.xml</c>.
+    /// </summary>
     public required System.Xml.Linq.XDocument Manifest { get; init; }
 
+    /// <summary>
+    /// The map's name: the manifest's <c>name</c>; empty when it has none.
+    /// </summary>
     public string Name => (string?)Manifest.Root?.Attribute("name") ?? "";
 
     /// <summary>
@@ -49,6 +64,10 @@ public sealed class MapPackage : IDisposable
     /// </summary>
     public VfsLayer AssetsLayer() => new FolderLayer($"map:{Name}", Files.EnumerateFiles(), "assets");
 
+    /// <summary>
+    /// Opens the map package a file of the file system holds (a <see cref="AssetKinds.Map"/> entry) and reads its manifest;
+    /// throws when it has no <c>map.xml</c>. The caller disposes the package.
+    /// </summary>
     public static MapPackage Open(VirtualFileSystem vfs, VfsEntry entry)
     {
         var files = PackedAssets.Open(vfs, entry);
@@ -57,5 +76,9 @@ public sealed class MapPackage : IDisposable
         return new MapPackage { Entry = entry, Files = files, Manifest = System.Xml.Linq.XDocument.Load(s) };
     }
 
+    /// <summary>
+    /// Closes the package's file: the duty of whoever opened it (<see cref="Open"/>); a package the asset cache loaded is the
+    /// cache's.
+    /// </summary>
     public void Dispose() => Files.Dispose();
 }

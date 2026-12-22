@@ -19,10 +19,21 @@ namespace Sadk.Engine.Settings;
 /// Whoever changes a value calls <see cref="NotifyChanged"/>: the code that applies the section follows, and the game
 /// writes the file shortly after.
 /// </para>
+/// <para>
+/// The file keeps the settings the player chose and nothing else (docs/remake/mod-api.md M10, the maintainer's decision of
+/// 2026-12-21): a setting is chosen (<see cref="IsChosen"/>) when the file had a valid value for it, when a control set it
+/// (<see cref="SettingInfo.Set"/>, a graphics preset included), when code that sets its property marked it
+/// (<see cref="Choose"/>), or when it differs from its default as the file is written. A chosen setting is written even when it
+/// equals today's default; an untouched one is not, so a default a later version changes reaches it. Putting a setting back
+/// (<see cref="SettingInfo.Reset"/>, <see cref="SettingsSchema.Reset"/>) makes it untouched again.
+/// </para>
 /// </summary>
 [ModApi(Since = "0.4")]
 public abstract class SettingsSection
 {
+    // the properties whose values the player chose (IsChosen)
+    readonly HashSet<string> chosen = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Raised by <see cref="NotifyChanged"/>.
     /// </summary>
@@ -32,6 +43,21 @@ public abstract class SettingsSection
     /// Applies changed values where they are used and has them saved.
     /// </summary>
     public void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>
+    /// Whether the setting of a property (its name, <c>Shadows</c>) is chosen, so the file keeps its value; false for an
+    /// untouched setting, which follows its default.
+    /// </summary>
+    public bool IsChosen(string property) => chosen.Contains(property);
+
+    /// <summary>
+    /// Marks the setting of a property as the player's choice, for code that sets the property itself on a player's choice
+    /// (the window's size from a list): the file keeps its value even when it equals today's default.
+    /// </summary>
+    public void Choose(string property) => chosen.Add(property);
+
+    // a setting made untouched again (SettingInfo.Reset)
+    internal void Unchoose(string property) => chosen.Remove(property);
 
     /// <summary>
     /// Reads what the section keeps in its element beyond its declared settings (lists, such as the key bindings), after
@@ -58,8 +84,10 @@ public abstract class SettingsSection
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class SettingsSectionAttribute : Attribute
 {
-    /// <param name="element">the section's element under the file's root</param>
-    /// <param name="textPrefix">the prefix of its text keys (<c>!engine.graphics</c>)</param>
+    /// <param name="element">the section's element: under the file's root for the engine's, under its owner's
+    /// <c>&lt;Mod id&gt;</c> element for a mod's (<see cref="GameFolderSettings"/>)</param>
+    /// <param name="textPrefix">the prefix of its text keys (<c>!engine.graphics</c>); a mod's section is titled by it in the
+    /// options</param>
     public SettingsSectionAttribute(string element, string textPrefix)
     {
         Element = element;
@@ -68,6 +96,13 @@ public sealed class SettingsSectionAttribute : Attribute
 
     public string Element { get; }
     public string TextPrefix { get; }
+
+    /// <summary>
+    /// The options tab a section of a mod stands on (<c>display</c>, <c>graphics</c>, <c>audio</c>, <c>keys</c>, <c>game</c>,
+    /// or any mod's), as a group of all its settings in their order; null, or a tab no one adds, puts it on its owner's own tab
+    /// (<see cref="OptionsRegistry.AddSections"/>). The engine places its own sections itself.
+    /// </summary>
+    public string? Tab { get; set; }
 }
 
 /// <summary>

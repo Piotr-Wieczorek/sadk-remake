@@ -176,6 +176,7 @@ public static class InfoBoxShips
     /// active, else <c>!TRANSPORT</c>.
     /// </summary>
     [ReadsWorld]
+    [ModApi(Since = "0.4")]
     public static string StateKey(IShipView s) => s.LyingStill
         ? s.State switch { 2 => "!LOADING", 3 => "!UNLOADING", _ => "" }
         : s.ExpeditionActive ? "!EXPEDITION" : "!TRANSPORT";
@@ -357,6 +358,21 @@ public sealed class ShipBoxPart : InfoBoxPart<ShipShown>
     /// <inheritdoc cref="ShipShown.ShownShip"/>
     [ModApi]
     public EntityId ShownShip => Shown.ShownShip;
+
+    // the ship picture's texture as the layout gives it
+    Texture2D? layoutShip;
+
+    internal override bool ShowsAgain => Content is not null;
+
+    internal override void AfterBuild() =>
+        layoutShip = View?.Member("picShip") is UiNode { ShapeNode: { } shape } ? InfoBoxView.ShapeTexture(shape) : null;
+
+    // S 0063c570 when the box opens: the ship picture drawn again, the layout's picture until then
+    internal override void Reopened()
+    {
+        previewShip = EntityId.None;
+        if (View?.Member("picShip") is UiNode { ShapeNode: { } shape }) InfoBoxView.SetShapeTexture(shape, layoutShip);
+    }
 
     // InfoBoxShip::Update S 0063c100 / InfoBoxShipRoute::Update S 0063cb70
     public override void Refresh()

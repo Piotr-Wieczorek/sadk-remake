@@ -203,12 +203,15 @@ public sealed partial class NetSession
             // the gate still asks for the player's package of each net tick from the one before the host's (from the base tick after a
             // reset): one the host lacks below its net tick it puts in with its own checksum, and the player sends from the first one at
             // or after it that the host lacks. What the host holds is read from its packages, not from the player's newest one, so a
-            // gap (a player that ran on from a world of its own before this one came) is filled and never waited for.
+            // gap (a player that ran on from a world of its own before this one came) is filled and never waited for. At the match's
+            // first net tick the host has no checksum of its own (it keeps a net tick's from that net tick's close on): the block goes
+            // in empty, as the player would never send it.
             for (int t = Math.Max(h - 1, baseTick); t < h; t++)
             {
-                if (collected.Find(t)?.HasPlayer(peer.Id) == true || !ownChecksums.TryGetValue(t, out var sum)) continue;
+                if (collected.Find(t)?.HasPlayer(peer.Id) == true) continue;
                 var block = new TickPackage(t);
-                block.AddEvent(codec.Encode(new UserChecksumEvent(t, sum, slot.Owner) { SenderId = peer.Id, SenderSlot = peer.Slot }));
+                if (ownChecksums.TryGetValue(t, out var sum))
+                    block.AddEvent(codec.Encode(new UserChecksumEvent(t, sum, slot.Owner) { SenderId = peer.Id, SenderSlot = peer.Slot }));
                 collected.FindOrCreate(t).AppendBlock(block.ToBytes(), peer.Id);
                 blockSlots[peer.Id] = peer.Slot;
             }
@@ -596,6 +599,36 @@ public sealed partial class NetSession
         }
     }
 
+    // ---- the match's identity ----
+
+    /// <summary>
+    /// The identity of this session's match (<see cref="SessionDescription.MatchId"/>), empty before the host's description came.
+    /// </summary>
+    public NetGuid MatchId { get { lock (sync) return description.MatchId; } }
+
+    /// <summary>
+    /// A new match's identity: valid (each of its four words non-zero, <see cref="NetGuid.IsValid"/>), drawn from the system's
+    /// generator; the session's own, never the simulation's.
+    /// </summary>
+    static NetGuid NewMatchId()
+    {
+        var id = NetGuid.New();
+        while (!id.IsValid) id = NetGuid.New();
+        return id;
+    }
+
+    /// <summary>
+    /// The link's ways back are this match's (docs/remake/multiplayer.md §5): a player's link names the match in its returns and
+    /// takes no host of another, a host's link takes back and answers only the returns and tries that name it
+    /// (<see cref="IRejoinLink.Match"/>, <see cref="IHostLink.Match"/>). Set whenever the description or the link changes.
+    /// </summary>
+    void BindLink()
+    {
+        var id = description.MatchId.Value;
+        if (link is IRejoinLink rejoin && rejoin.Match != id) rejoin.Match = id;
+        if (link is IHostLink host && host.Match != id) host.Match = id;
+    }
+
     // ---- the peer list ----
 
     /// <summary>
@@ -904,6 +937,7 @@ public sealed partial class NetSession
             SessionMessage.PlayerNotice(target.Name, "!core.game.net.newhost"));
         BroadcastEvent(new IntEvent(NetEventIds.HostMoves, slot));
         link = ((IHostLink)link).BecomeClient();
+        BindLink();
         Role = NetRole.Client;
         int own = LocalSlotIndex;
         if (own >= 0) description.Slots[own].PlayerId = NetIds.None;
@@ -961,6 +995,7 @@ public sealed partial class NetSession
         int own = LocalSlotIndex;
         var hostLink = rejoin.BecomeHost();
         link = hostLink;
+        BindLink();
         hostLink.CloseSession();
         Role = NetRole.Host;
         hostSlot = own;

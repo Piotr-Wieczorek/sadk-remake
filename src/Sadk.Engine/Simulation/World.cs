@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Formats.Map;
 
 namespace Sadk.Engine.Simulation;
@@ -9,6 +10,7 @@ namespace Sadk.Engine.Simulation;
 /// systems that hold entities answer the entity lookups.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IWorldView
 {
     /// <summary>
@@ -170,27 +172,79 @@ public sealed partial class World : IWorldView
         matchBound = Rules.MatchBound.Concat(Named.MatchBound).Concat(catalog.Systems.Select(s => s.Switch).OfType<string>())
             .ToHashSet(StringComparer.Ordinal);
         MapBatch = new MapUpdateBatch(this);
+        Streams = new StreamSet(this);
         // the systems this match makes (a match setting's switch leaves one out), in the catalog's order; one whose slot a
         // system took ticks again when that system is left out
         systemTypes = catalog.Systems.Where(s => s.RunsWith(MatchSettings)).ToArray();
-        var made = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        systems = systemTypes.Select(s => s.Create(MatchSettings)).ToArray();
-        ticks = systemTypes.Select(s => s.ReplacedBy is null || !made.Contains(s.ReplacedBy)).ToArray();
-        periods = systemTypes.Select(s => s.Every).ToArray();
-        for (int i = 0; i < systems.Length; i++)
+        var madeIds = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var made = new SimSystem[systemTypes.Length];
+        int count = 0;
+        try
         {
-            systems[i].Attach(this, systemTypes[i].Id);
-            byId[systemTypes[i].Id] = systems[i];
+            for (; count < made.Length; count++)
+            {
+                made[count] = systemTypes[count].Create(MatchSettings);
+                made[count].Attach(this, systemTypes[count].Id);
+            }
+            systems = made;
+            ticks = systemTypes.Select(s => s.ReplacedBy is null || !madeIds.Contains(s.ReplacedBy)).ToArray();
+            periods = systemTypes.Select(s => s.Every).ToArray();
+            for (int i = 0; i < systems.Length; i++) byId[systemTypes[i].Id] = systems[i];
+            providers = CapabilityArray<IEntityProvider>();
+            Components = new ComponentStore(this);
+            GridLayers = new GridLayerStore(this);
+            inputMap = map;
+            loading = inputs?.Save;
+            Build(map, inputs?.Script);
+            Components.AfterBuild(events, warnings);
         }
-        providers = CapabilityArray<IEntityProvider>();
-        Components = new ComponentStore(this);
-        GridLayers = new GridLayerStore(this);
-        inputMap = map;
-        loading = inputs?.Save;
-        Build(map, inputs?.Script);
-        Components.AfterBuild(events, warnings);
+        catch
+        {
+            // a world that is not made is dropped: the systems made so far are told (Drop), and the build's failure is what
+            // the caller sees
+            Dropped = true;
+            DropSystems(made, count, rethrow: false);
+            throw;
+        }
         deliveredEvents = events.Count;   // the build's events go to the presentation only (On)
         BuiltTick = Tick;
+    }
+
+    /// <summary>
+    /// Whether the world was let go (<see cref="Drop"/>): no tick runs on it any more.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Dropped { get; private set; }
+
+    /// <summary>
+    /// The world's owner lets it go (docs/remake/mod-api.md M4): every system's <see cref="SimSystem.OnWorldDropped"/> is called
+    /// once, in the reverse of the tick order (a system before the ones it was placed after), on the calling thread, between two
+    /// ticks; from then on no tick runs on the world (<see cref="BeginTick"/> throws). A second call does nothing. The owner is
+    /// the tick driver that runs the world (<c>SimHost.Dispose</c>, after its simulation thread has stopped), or whoever made a
+    /// world no driver took; a world whose constructor fails drops the systems it made before the failure is thrown. Every
+    /// system gets its call even when one throws; then the failure is thrown (several as an <c>AggregateException</c>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Drop()
+    {
+        CheckThread();
+        if (Dropped) return;
+        Dropped = true;
+        DropSystems(systems, systems.Length, rethrow: true);
+    }
+
+    // OnWorldDropped of the first count systems, the last first; their failures thrown after every call when rethrow is set
+    static void DropSystems(SimSystem[] made, int count, bool rethrow)
+    {
+        List<Exception>? failed = null;
+        for (int i = count - 1; i >= 0; i--)
+        {
+            try { made[i].OnWorldDropped(); }
+            catch (Exception e) { (failed ??= new()).Add(new InvalidOperationException($"{made[i].Id}: OnWorldDropped failed: {e.Message}", e)); }
+        }
+        if (!rethrow || failed is null) return;
+        if (failed.Count == 1) throw failed[0];
+        throw new AggregateException("systems failed when their world was dropped", failed);
     }
 
     public SimulationCatalog Catalog { get; }
@@ -453,7 +507,29 @@ public sealed partial class World : IWorldView
             if (s is IMotionSource m) m.CollectMotion(into);
             if (s is IRenderInputSource r) r.AnnounceMarkedRenderInputs();
         }
+        // the change streams the world drives (Streams), after the systems' own, in their sources' order
+        if (Streams.AnyDriven)
+        {
+            Streams.AnnounceMarked();
+            if (CheckRenderInputMarks) Streams.CheckMarks();
+        }
     }
+
+    /// <summary>
+    /// The match's change streams (docs/remake/mod-api.md §5.3): an announcer per stream, bound to the system that is its
+    /// source when the world is built (<see cref="IStreamSource{T}"/>). The world drives a source that does not announce
+    /// itself after every tick (<see cref="CollectMotion"/>), at the end of its build and after a gap's commands
+    /// (<see cref="AnnounceRenderInputs"/>). Presentation bookkeeping: neither saved nor in the state hash.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreamSet Streams { get; }
+
+    /// <summary>
+    /// The announcer of the stream <typeparamref name="T"/> (<see cref="Streams"/>); a system that announces itself holds it
+    /// from its <see cref="SimSystem.Start"/>, a driven source marks through it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreamAnnouncer<T> Stream<T>() where T : struct, IStreamValues<T> => Streams.Of<T>();
 
     /// <summary>
     /// A check for tests and debugging (sim-boundary.md §4.4, "The world's drawing from the change stream"): after each tick's
@@ -475,6 +551,7 @@ public sealed partial class World : IWorldView
     {
         foreach (var s in systems)
             if (s is IRenderInputSource r) r.AnnounceRenderInputs();
+        Streams.AnnounceAll();
     }
 
     /// <summary>
@@ -613,6 +690,7 @@ public sealed partial class World : IWorldView
         // InitSubsystems, running = 1
         MapBatch.End();
         foreach (var s in systems) s.Start(Setup);
+        Streams.Start(systems);
         Running = true;
         if (map is null)
         {
@@ -676,6 +754,7 @@ public sealed partial class World : IWorldView
     public void BeginTick()
     {
         CheckThread();
+        if (Dropped) throw new InvalidOperationException("the world was dropped by its owner (World.Drop): no tick runs on it any more");
         Tick++;
     }
 

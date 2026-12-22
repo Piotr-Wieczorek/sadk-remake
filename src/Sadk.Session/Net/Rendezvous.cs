@@ -392,6 +392,15 @@ public sealed class LadderLink : IRejoinLink
         return false;
     }
 
+    /// <summary>
+    /// The match of the ladder's link (<see cref="UdpLink.Match"/>): the ways back it carries name it.
+    /// </summary>
+    public Guid Match
+    {
+        get => link.Match;
+        set => link.Match = value;
+    }
+
     public IPEndPoint? HostEndPoint => link.HostEndPoint;
     public LinkPath HostPath => link.HostPath;
     public IPEndPoint? OutsideEndPoint => link.OutsideEndPoint;

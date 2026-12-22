@@ -32,7 +32,7 @@ public static class GodotLoaders
             loaders.Register(new AssetLoader<object>(AssetKinds.Texture, ext, s => Decode(load, s.ReadAllBytes()), FinishTexture));
 
         loaders.Register(new AssetLoader<AudioStream>(AssetKinds.Sound, ".ogg",
-            s => AudioStreamOggVorbis.LoadFromBuffer(s.ReadAllBytes()) ?? throw new InvalidDataException("Ogg Vorbis stream not readable")));
+            s => LoadOgg(s) ?? throw new InvalidDataException("Ogg Vorbis stream not readable")));
         loaders.Register(new AssetLoader<AudioStream>(AssetKinds.Sound, ".wav",
             s => AudioStreamWav.LoadFromBuffer(s.ReadAllBytes(), new Godot.Collections.Dictionary()) ?? throw new InvalidDataException("WAVE file not readable")));
         loaders.Register(new AssetLoader<AudioStream>(AssetKinds.Sound, ".mp3",
@@ -72,6 +72,32 @@ public static class GodotLoaders
     /// A DDS file: Godot's loader for 2D textures; cube maps (the caps2 cube bit) face by face, since Godot's loader reads
     /// only the first face [viewer].
     /// </summary>
+    /// <summary>
+    /// An Ogg Vorbis file without a managed copy of it (a music track is several megabytes, a copy of it an object on the large
+    /// object heap): a file of a folder on disk (<see cref="DirectoryLayer"/>: the converted data, a folder mod) Godot reads by
+    /// its path itself; an import's bytes (a mod's file in an original format) are handed over as they are; any other file (a
+    /// mod's or a package's archive, a folder below another layer, a file in memory) is read into a pooled buffer, handed over
+    /// as a span (a stream that cannot tell its length whole, as before).
+    /// </summary>
+    static AudioStreamOggVorbis? LoadOgg(AssetSource s)
+    {
+        if (s.Imported is { } imported) return AudioStreamOggVorbis.LoadFromBuffer(imported.Main.Bytes.AsSpan());
+        if (s.Entry.Layer is DirectoryLayer disk) return AudioStreamOggVorbis.LoadFromFile(disk.FullPath(s.Entry));
+        using var stream = s.Open();
+        if (!stream.CanSeek) return AudioStreamOggVorbis.LoadFromBuffer(s.ReadAllBytes());
+        int length = checked((int)stream.Length);
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            stream.ReadExactly(buffer, 0, length);
+            return AudioStreamOggVorbis.LoadFromBuffer(buffer.AsSpan(0, length));
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     static object DecodeDds(byte[] b)
     {
         if (DdsFile.PeekIsCubeMap(b)) return DecodeCube(DdsFile.Parse(b));

@@ -23,9 +23,10 @@ public sealed class AiLevelTests
         </Defs>
         """;
 
+    // no level, and no choice of the set-ups' difficulty list either (a profile that is no level is listed after the levels)
     const string WithdrawWeak = """
         <Defs>
-          <Update kind="aiProfile" key="ai_weak" LevelText=""/>
+          <Update kind="aiProfile" key="ai_weak" LevelText="" Offered="false"/>
         </Defs>
         """;
 
@@ -41,7 +42,7 @@ public sealed class AiLevelTests
         if (!MatchKit.Available) return;
         var levels = AiLevels.Of(MatchKit.Registry);
         Assert.Equal(
-            [(0, "!CPU Easy", "ai_weak", 1), (1, "!CPU Medium", "ai_normal", 2), (2, "!CPU Hard", "ai_strong", 3)],
+            [(0, "!core.game.ai.easy", "ai_weak", 1), (1, "!core.game.ai.medium", "ai_normal", 2), (2, "!core.game.ai.hard", "ai_strong", 3)],
             levels.Select(l => (l.Level, l.Text, l.Profile.Key, l.Profile.Id)).ToArray());
         // a level nothing offers plays the lowest, as the original plays profile 1 for any level but 1 and 2
         Assert.Equal((1, 2, 3, 1, 1), (AiLevels.ProfileId(MatchKit.Registry, 0), AiLevels.ProfileId(MatchKit.Registry, 1),
@@ -61,11 +62,14 @@ public sealed class AiLevelTests
             (master.Profile.Key, master.Text, master.Definition.StartFrameProducerCount, master.Definition.MaximumSmithies,
              master.Definition.MilitaryMode, master.Definition.AttackLimiter.Delay, master.Definition.AttackLimiter.AttackCount));
 
-        // the free game offers it after Hard and gives the row its number
+        // the free game's difficulty list offers it after Hard and gives the row its number
         var setup = new FreeGameSetup(registry);
-        Assert.Equal(["!Closed", "!CPU Easy", "!CPU Medium", "!CPU Hard", "!CPU Master"], setup.TypeEntries);
-        setup.SetType(1, 4);
-        Assert.Equal((SlotKind.Computer, 3, 4), (setup.Slot(1).Kind, setup.Slot(1).AiLevel, setup.TypeEntry(1)));
+        Assert.Equal(["!core.game.ai.easy", "!core.game.ai.medium", "!core.game.ai.hard", "!CPU Master"], setup.Difficulties.Select(d => d.Text));
+        var steinfjord = MatchKit.Map("MP_2P_steinfjord");
+        setup.SetMap(steinfjord.Ref.Path, steinfjord.Map);
+        setup.SetType(1, 1);
+        setup.SetDifficulty(1, 3);
+        Assert.Equal((SlotKind.Computer, 3, 1, 3), (setup.Slot(1).Kind, setup.Slot(1).AiLevel, setup.TypeEntry(1), setup.DifficultyEntry(1)));
 
         // a match plays its profile and names the player by the level's text keys
         var map = MatchMaps.Load(MatchKit.Vfs, registry, "MP_2P_steinfjord");
@@ -84,6 +88,8 @@ public sealed class AiLevelTests
         Assert.Equal([1, 2], AiLevels.Of(registry).Select(l => l.Level).ToArray());
         // a slot of the withdrawn level plays the lowest offered one
         Assert.Equal(2, AiLevels.ProfileId(registry, 0));
-        Assert.Equal(["!Closed", "!CPU Medium", "!CPU Hard"], new FreeGameSetup(registry).TypeEntries);
+        Assert.Equal(["!core.game.ai.medium", "!core.game.ai.hard"], new FreeGameSetup(registry).Difficulties.Select(d => d.Text));
+        // a row that becomes a computer on the withdrawn level takes the lowest offered (StartLevel)
+        Assert.Equal(1, AiDifficulties.StartLevel(new FreeGameSetup(registry).Difficulties, 0));
     }
 }

@@ -87,6 +87,96 @@ public sealed class RegistryTests
         set.Register(ByRegistration, "beforeC", "", "mod", 0, before: "c");
         set.Register(ByRegistration, "lost", "", "mod", 250, after: "nobody");
         Assert.Equal(new[] { "a", "afterA", "afterA2", "b", "lost", "beforeC", "c" }, Names(set.Get(ByRegistration)));
+        // the anchor nobody registers is reported with the entry's owner
+        Assert.Equal(new[] { "lost (mod): after nobody, which nobody registers: it stands at its order 250" }, set.Get(ByRegistration).Problems);
+        Assert.Equal(new[] { "test.byRegistration: lost (mod): after nobody, which nobody registers: it stands at its order 250" }, set.Problems());
+    }
+
+    static readonly RegistryKey<string> Constrained = new("test.constrained", RegistryTie.Registration) { Anchors = RegistryAnchors.Constraints };
+
+    /// <summary>
+    /// A registry placing by constraints (the map's layers): an entry named without an order of its own stands right beside the
+    /// one it names; one with an order stays there unless a constraint says otherwise, and then moves just past the entry it
+    /// names, which stays where it is.
+    /// </summary>
+    [Fact]
+    public void AConstrainedEntryMovesOnlyAsFarAsItMust()
+    {
+        using var set = new RegistrySet("test");
+        set.Register(Constrained, "a", "", "base", 100);
+        set.Register(Constrained, "b", "", "base", 200);
+        set.Register(Constrained, "c", "", "base", 300);
+        set.Register(Constrained, "d", "", "base", 400);
+        set.Register(Constrained, "x", "", "mod", after: "a");           // no order: right after a
+        set.Register(Constrained, "y", "", "mod", before: "c");          // no order: right before c
+        set.Register(Constrained, "z", "", "mod", 50, after: "c");       // too early: down to just after c
+        set.Register(Constrained, "w", "", "mod", 900, before: "b");     // too late: up to just before b
+        set.Register(Constrained, "v", "", "mod", 350, after: "a");      // after a already: stays at its order
+        var r = set.Get(Constrained);
+        Assert.Equal(new[] { "a", "x", "w", "b", "y", "c", "z", "v", "d" }, Names(r));
+        // an entry without an order takes the order of the one it names
+        Assert.Equal((100, 300), (r.Find("x")!.Order, r.Find("y")!.Order));
+        Assert.Empty(r.Problems);
+        // the constraints that the orders keep anyway change nothing
+        using var plain = new RegistrySet("test");
+        plain.Register(Constrained, "a", "", "base", 100);
+        plain.Register(Constrained, "b", "", "base", 200, after: "a", before: "c");
+        plain.Register(Constrained, "c", "", "base", 300);
+        Assert.Equal(new[] { "a", "b", "c" }, Names(plain.Get(Constrained)));
+    }
+
+    /// <summary>
+    /// A constraint on a name nobody registers, and the constraints of a cycle, are left out and reported with the owners; the
+    /// entries stand at their orders, and the other constraints still hold.
+    /// </summary>
+    [Fact]
+    public void ACycleOrAMissingNameIsReportedAndTheEntriesStandAtTheirOrders()
+    {
+        using var set = new RegistrySet("test");
+        set.Register(Constrained, "a", "", "base", 100);
+        set.Register(Constrained, "b", "", "base", 200);
+        set.Register(Constrained, "p", "", "modP", 150, after: "q");
+        set.Register(Constrained, "q", "", "modQ", 250, after: "p");
+        set.Register(Constrained, "lost", "", "modL", 50, before: "nobody");
+        set.Register(Constrained, "late", "", "modL", 10, after: "b");
+        var r = set.Get(Constrained);
+        Assert.Equal(new[] { "lost", "a", "p", "b", "late", "q" }, Names(r));
+        Assert.Equal(2, r.Problems.Count);
+        Assert.Contains("lost (modL): before nobody, which nobody registers: it stands at its order 50", r.Problems);
+        Assert.Contains(r.Problems, p => p.StartsWith("a cycle of constraints: ", StringComparison.Ordinal)
+                                         && p.Contains("p (modP) after q") && p.Contains("q (modQ) after p"));
+    }
+
+    static readonly RegistryKey<(string Type, int Value)> Typed = new("test.typed")
+    {
+        Conflict = (below, over) => below.Type == over.Type ? null : $"a {over.Type}, not a {below.Type}",
+    };
+
+    /// <summary>
+    /// A registration the key's conflict refuses is left out and reported with both owners; the entry below stays in effect,
+    /// one that fits covers it, and when the first goes the first still standing decides.
+    /// </summary>
+    [Fact]
+    public void ARegistrationThatConflictsWithTheOneBelowIsLeftOutAndReported()
+    {
+        using var set = new RegistrySet("test");
+        set.Register(Typed, "x", ("int", 1), "modA");
+        set.Register(Typed, "x", ("float", 2), "modB");
+        var r = set.Get(Typed);
+        Assert.Equal(("int", 1), r.Find("x")!.Value);
+        Assert.Equal(new[] { "x: modB's registration is left out, modA's stands (a float, not a int)" }, r.Problems);
+        set.Register(Typed, "x", ("int", 3), "modC");
+        Assert.Equal((("int", 3), "modC"), (r.Find("x")!.Value, r.Find("x")!.Owner));
+        // modA goes: modB's float is the first standing, and modC's int is the one left out now
+        set.RemoveOwner("modA");
+        Assert.Equal((("float", 2), "modB"), (r.Find("x")!.Value, r.Find("x")!.Owner));
+        Assert.Equal(new[] { "x: modC's registration is left out, modB's stands (a int, not a float)" }, r.Problems);
+        // a nested scope keeps the conflicts of the scope around and checks its own against what that one has
+        var match = set.OpenScope("match");
+        match.Register(Typed, "x", ("int", 4), "modD");
+        Assert.Equal(("float", 2), match.Get(Typed).Find("x")!.Value);
+        Assert.Equal(2, match.Get(Typed).Problems.Count);
+        match.Dispose();
     }
 
     [Fact]

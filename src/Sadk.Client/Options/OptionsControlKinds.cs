@@ -47,7 +47,7 @@ public sealed class OptionsItem
     /// </summary>
     public static OptionsItem OfEngine(SettingsSectionEntry section, SettingInfo s, Func<string, bool> hasText) => new()
     {
-        Descriptor = s.Descriptor,
+        Descriptor = section.Descriptor(s),
         ControlName = section.ControlPrefix + s.Name,
         Label = s.TextKey,
         Choices = s.Type.IsEnum ? Enum.GetValues(s.Type).Cast<object>().Select(v => (v, s.ValueKey(v))).ToList()

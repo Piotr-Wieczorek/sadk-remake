@@ -80,7 +80,8 @@ public sealed class ShipFeedTests
         Assert.Equal(CharacterFamily.Ship, spec.Family);
         Assert.Equal((owner.Tribe!.Definition as TribeDef)!.Name, spec.Type);
         Assert.Equal(owner.Colour, spec.Owner);
-        Assert.False(spec.FollowGround);
+        // its height is its family's to decide (CoreGameShipClass: the samples' own)
+        Assert.Null(spec.FollowGround);
         Assert.Equal("idle", target.Clips.First(c => c.Id == id).Clip.Clip);
         // the feed's first ship has the swell phase 0, its advance starting at the tick it came (offset 0 within the period)
         Assert.Equal(0f, feed.PhaseOf(id));

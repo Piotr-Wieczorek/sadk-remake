@@ -121,9 +121,15 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
     // ── SoundEvent (S 006b0550, S 006b01f0, S 006b0180) through EventBase::Tick (S 006b00f0) ──
 
     // the sound events of a clip's <Sound> list, every one at the model's place
-    static ClipEventRunner? SoundEvents(WorldSounds sounds, (float Start, float Duration, string Name, string? Slot)[] list, Func<Vector3> at) =>
-        ClipEventRunner.Of(list.Select(e => new AnimationEvent("Sound", e.Start, e.Duration, e.Name, e.Slot, null)), sounds, null,
+    static ClipEventRunner? SoundEvents(WorldSounds sounds, (float Start, float Duration, string Name, string? Slot)[] list, Func<Vector3> at)
+    {
+        // the base game's clip event kinds, as core.game's client registers them
+        using var scope = new Sadk.Engine.Mods.RegistrySet("test");
+        ClipEventKinds.Register(scope.For("core.game"));
+        return ClipEventRunner.Of(list.Select(e => new AnimationEvent("Sound", e.Start, e.Duration, e.Name, e.Slot, null)).ToArray(),
+            new ClipEventContext(sounds, null, kinds: scope.Get(ClipEventKinds.Registry)),
             _ => () => new ClipPlace(null, new Transform3D(Basis.Identity, at())));
+    }
 
     [Fact]
     public void AClipEventPlaysAtItsStartFollowingItsModelAndStopsAtItsEnd()
@@ -156,6 +162,30 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         // the clip goes: RemoveSource leaves the one-shot playing, detached
         set.End();
         Assert.Null(system.Effects.Entries.Single().Source);
+    }
+
+    [Fact]
+    public void AClipsSoundEventsReArmedForItsNextPlayPlayAsNewOnes()
+    {
+        // the same clip again on the same model takes its last play's events (ClipEventRunner.Rearm) in the place of new ones
+        var (system, output, started) = System(Rec(1, "smith hammering"), Rec(2, "mining wheel loop", looping: true));
+        var sounds = new WorldSounds(null, () => system);
+        var set = SoundEvents(sounds, new[] { (1.0f, 0f, "smith hammering", (string?)null), (0.3f, 6.0f, "mining wheel loop", (string?)null) },
+            () => Vector3.Zero)!;
+        var rearm = typeof(ClipEventRunner).GetMethod("Rearm", global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.NonPublic)!;
+        for (int play = 1; play <= 3; play++)
+        {
+            set.Tick(0, 0.4f, 1, true);
+            set.Tick(0, 1.1f, 1, true);
+            Assert.Equal(2 * play, started.Count);
+            Assert.True(set.Events[1].Active);
+            Assert.Contains(system.Effects.Entries, e => ReferenceEquals(e.Source, set.Events[1]));
+            set.End();                                             // the loop stops with its clip, the hammer plays on
+            Assert.True((bool)rearm.Invoke(set, null)!);
+            Assert.All(set.Events, e => Assert.False(e.Started));
+            Assert.All(set.Events, e => Assert.True(e.Active));
+        }
+        Assert.Equal(new[] { 2, 1, 2, 1, 2, 1 }, started.Select(s => s.Id));
     }
 
     [Fact]

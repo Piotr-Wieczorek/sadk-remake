@@ -1,40 +1,34 @@
 namespace Sadk.Engine.Simulation.ReadModel;
 
 /// <summary>
-/// The world as the presentation reads it (docs/remake/sim-boundary.md §4.4): what <c>ISimHost.World</c>, the match context's
-/// <c>World</c> and the feeds' target return.
+/// The world as the presentation reads it (docs/remake/sim-boundary.md §4.4): what <c>IMatchHost.World</c>, the match context's
+/// <c>World</c> and the feeds' target return. Its wiring (sealing it, the tick, frame and grids it shows) is its maker's
+/// alone, the tick driver's, through the <see cref="ShownWorldControl"/> made with it: a reader cannot unseal it.
 /// <para>
 /// While a match's simulation runs on its own thread the main thread reads nothing of the live world
 /// (<see cref="Sealed"/>): this facade then answers the match's fixed values (setup, rules, match settings, registry), the
-/// grids from the grid mirror (<see cref="Map"/>, <see cref="ShowGrids"/>: the copy the records' grid patches keep), the
-/// shown tick and session values (<see cref="Tick"/>, <see cref="Session"/>), the views and entity kinds that are published
-/// and switched over (<see cref="SwitchOver(Type)"/>, <see cref="SwitchOver(EntityKind)"/>) from the shown frame
-/// (<see cref="Frame"/>), and the standing queries' answers (<see cref="TryAnswer{TResult}"/>). Every other read
-/// (<see cref="View{TView}"/>, <see cref="TryGet{TView}"/>, <see cref="Query"/>) throws and names what to do: ask a query
-/// (<c>ISimHost.Ask</c>, <c>ISimHost.Watch</c>), which the simulation's thread answers between two ticks.
+/// grids from the grid mirror (<see cref="Map"/>, <see cref="Grids"/>: the copy the records' grid patches keep), the
+/// shown tick and session values (<see cref="Tick"/>, <see cref="Session"/>), and the standing queries' answers of the shown
+/// frame (<see cref="Frame"/>, <see cref="TryAnswer{TResult}"/>). Every other read (<see cref="View{TView}"/>,
+/// <see cref="TryGet{TView}"/>, <see cref="Query"/>) throws and names what to do: ask a query (<c>MatchContext.Ask</c>,
+/// <c>MatchContext.Watch</c>), which the simulation's thread answers between two ticks.
 /// </para>
 /// <para>
 /// Where no simulation thread runs (headless runs, tests, <c>thread=false</c>, the map editor's still world, a match's set-up
-/// and teardown) the facade is not sealed and every read that no frame answers is live.
+/// and teardown) the facade is not sealed and every read is live.
 /// </para>
 /// </summary>
 [ModApi]
 public sealed class ShownWorld : IWorldView
 {
     readonly IWorldView live;
-    readonly HashSet<Type> views = new();
-    readonly HashSet<EntityKind> kinds = new();
-    // the views and kinds switched over, for the thread that publishes (it reads no set)
-    volatile int routes;
     WorldFrame? frame;
     GridMirror? grids;
-    Type[] routedViews = Array.Empty<Type>();
-    EntityKind[] routedKinds = Array.Empty<EntityKind>();
     readonly ShownSession session = new();
     int shownTick;
     volatile bool isSealed;
 
-    public ShownWorld(IWorldView live) => this.live = live;
+    internal ShownWorld(IWorldView live) => this.live = live;
 
     /// <summary>
     /// Whether the live world is closed to this facade's readers: a simulation thread runs the world, so the main thread
@@ -42,32 +36,22 @@ public sealed class ShownWorld : IWorldView
     /// </summary>
     public bool Sealed => isSealed;
 
-    /// <summary>
-    /// The tick driver closes the live world to the facade's readers (its simulation thread starts) or opens it again (the
-    /// thread has stopped); <paramref name="tick"/> and <paramref name="session"/> are what <see cref="Tick"/> and
-    /// <see cref="Session"/> answer while it is closed, until the driver shows newer ones (<see cref="ShowTick(int, ISessionView)"/>).
-    /// </summary>
-    public void Seal(bool closed, int tick, ISessionView session)
+    // ShownWorldControl.Seal
+    internal void Seal(bool closed, int tick, ISessionView session)
     {
         ShowTick(tick, session);
         isSealed = closed;
     }
 
-    /// <summary>
-    /// The tick and the session values the main thread shows now (the newest tick record it took), which a sealed facade
-    /// answers. Set by the tick driver on the main thread.
-    /// </summary>
-    public void ShowTick(int tick, ISessionView values)
+    // ShownWorldControl.ShowTick
+    internal void ShowTick(int tick, ISessionView values)
     {
         shownTick = tick;
         session.GameSpeed = values.GameSpeed;
         session.NetTickLength = values.NetTickLength;
     }
 
-    /// <summary>
-    /// <see cref="ShowTick(int, ISessionView)"/> with the session values given one by one.
-    /// </summary>
-    public void ShowTick(int tick, int gameSpeed, int netTickLength)
+    internal void ShowTick(int tick, int gameSpeed, int netTickLength)
     {
         shownTick = tick;
         session.GameSpeed = gameSpeed;
@@ -83,85 +67,48 @@ public sealed class ShownWorld : IWorldView
 
     InvalidOperationException LiveRead(string what) => new(
         $"the main thread read the live world ({what}) while the match's simulation runs on its own thread. Ask a query instead: " +
-        "ISimHost.Ask or MatchContext.Ask for a read made once, ISimHost.Watch for one shown every frame; the grids are in Map, " +
+        "MatchContext.Ask for a read made once, MatchContext.Watch for one shown every frame; the grids are in Map, " +
         "the match's fixed values in Setup, Rules, MatchSettings and Registry, what happened in the match's events " +
         "(docs/remake/sim-boundary.md §4.4, src/Sdk/api/breaking.md 0.4.0)");
 
     /// <summary>
-    /// The published frame the reads may go to; null: every read is live. Set by the tick driver when the main thread takes a
-    /// frame (<see cref="Show"/>).
+    /// The published frame whose standing answers the facade gives (<see cref="TryAnswer{TResult}"/>); null before the first.
+    /// Set by the tick driver when the main thread takes a frame (<see cref="ShownWorldControl.Show"/>).
     /// </summary>
     public IWorldFrame? Frame => frame;
 
-    /// <summary>
-    /// The tick driver shows a frame (the main thread's front frame), or none.
-    /// </summary>
-    public void Show(WorldFrame? shown) => frame = shown;
+    internal void Show(WorldFrame? shown) => frame = shown;
 
     /// <summary>
     /// The grid mirror <see cref="Map"/> reads, null: the live map. Set by the tick driver when it mirrors the grids.
     /// </summary>
     public GridMirror? Grids => grids;
 
-    /// <summary>
-    /// From now on <see cref="Map"/> reads <paramref name="mirror"/> (kept current by the records' grid patches), or the live map
-    /// again (null).
-    /// </summary>
-    public void ShowGrids(GridMirror? mirror) => grids = mirror;
+    internal void ShowGrids(GridMirror? mirror) => grids = mirror;
 
     /// <summary>
-    /// From now on reads of <paramref name="view"/> go to the frame whenever one is shown and publishes it.
+    /// Empty: no view is routed to a frame (the view publication, retired in 0.4.0).
     /// </summary>
-    public void SwitchOver(Type view)
-    {
-        if (!views.Add(view)) return;
-        routedViews = views.ToArray();
-        routes++;
-    }
+    [Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+    public IReadOnlyList<Type> RoutedViews => Array.Empty<Type>();
 
     /// <summary>
-    /// From now on <see cref="Query"/> of <paramref name="kind"/> goes to the frame whenever one is shown and publishes the kind.
+    /// Empty: no entity kind is routed to a frame (the view publication, retired in 0.4.0).
     /// </summary>
-    public void SwitchOver(EntityKind kind)
-    {
-        if (!kinds.Add(kind)) return;
-        routedKinds = kinds.ToArray();
-        routes++;
-    }
+    [Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+    public IReadOnlyList<EntityKind> RoutedKinds => Array.Empty<EntityKind>();
 
     /// <summary>
-    /// Reads of <paramref name="view"/> are live again.
+    /// False: no view is routed to a frame (the view publication, retired in 0.4.0).
     /// </summary>
-    public void SwitchBack(Type view)
-    {
-        if (!views.Remove(view)) return;
-        routedViews = views.ToArray();
-        routes--;
-    }
+    [Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+    public bool RoutesAny => false;
 
     /// <summary>
-    /// The views switched over, as the thread that publishes reads them (a list replaced whole on every change): a publication
-    /// fills only these and the kinds of <see cref="RoutedKinds"/>, so what nothing reads costs nothing.
+    /// False: no view is routed to a frame (the view publication, retired in 0.4.0).
     /// </summary>
-    public IReadOnlyList<Type> RoutedViews => Volatile.Read(ref routedViews);
-
-    /// <summary>
-    /// The entity kinds switched over (<see cref="RoutedViews"/>).
-    /// </summary>
-    public IReadOnlyList<EntityKind> RoutedKinds => Volatile.Read(ref routedKinds);
-
-    /// <summary>
-    /// Whether any view or entity kind is switched over: until one is, nothing reads a frame, so the game publishes none (a
-    /// publication walks every published view of the live world).
-    /// </summary>
-    public bool RoutesAny => routes > 0;
-
-    /// <summary>
-    /// Whether a read of <paramref name="view"/> goes to the frame now.
-    /// </summary>
-    public bool Routes(Type view) => frame is { } f && views.Contains(view) && f.Publishes(view);
-
-    bool RoutesKind(EntityKind kind) => frame is { } f && kinds.Contains(kind) && f.PublishesKind(kind);
+    [Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+    public bool Routes(Type view) => false;
 
     public int Tick => isSealed ? shownTick : live.Tick;
 
@@ -188,15 +135,14 @@ public sealed class ShownWorld : IWorldView
     public T? Config<T>(string key) where T : Registry.Def => live.Config<T>(key);
 
     public TView? View<TView>() where TView : class =>
-        Routes(typeof(TView)) ? frame!.View<TView>() : isSealed ? throw LiveRead($"View<{typeof(TView).Name}>") : live.View<TView>();
+        isSealed ? throw LiveRead($"View<{typeof(TView).Name}>") : live.View<TView>();
 
     public bool TryGet<TView>(EntityId id, out TView view) where TView : class =>
-        Routes(typeof(TView)) ? frame!.TryGet(id, out view) : isSealed ? throw LiveRead($"TryGet<{typeof(TView).Name}>") : live.TryGet(id, out view);
+        isSealed ? throw LiveRead($"TryGet<{typeof(TView).Name}>") : live.TryGet(id, out view);
 
     public void Query(EntityKind kind, GridRect cells, List<EntityId> into)
     {
-        if (RoutesKind(kind)) frame!.Query(kind, cells, into);
-        else if (isSealed) throw LiveRead($"Query of {kind}");
+        if (isSealed) throw LiveRead($"Query of {kind}");
         else live.Query(kind, cells, into);
     }
 
@@ -221,4 +167,51 @@ public sealed class ShownWorld : IWorldView
     /// <see cref="TryAnswer{TResult}"/>, with the default of <typeparamref name="TResult"/> for a query not answered yet.
     /// </summary>
     public TResult Answer<TResult>(StandingQuery<TResult> query) => TryAnswer(query, out var answer) ? answer : default!;
+}
+
+/// <summary>
+/// The wiring of a <see cref="ShownWorld"/> (docs/remake/mod-api.md §5.2): made with the facade by the tick driver, which alone
+/// holds it, so the readers given the facade cannot unseal it or change what it shows. Not on the supported surface.
+/// </summary>
+public sealed class ShownWorldControl
+{
+    /// <summary>
+    /// The facade over <paramref name="live"/> and its wiring.
+    /// </summary>
+    public ShownWorldControl(IWorldView live) => Shown = new ShownWorld(live);
+
+    /// <summary>
+    /// The facade this object wires.
+    /// </summary>
+    public ShownWorld Shown { get; }
+
+    /// <summary>
+    /// The tick driver closes the live world to the facade's readers (its simulation thread starts) or opens it again (the
+    /// thread has stopped); <paramref name="tick"/> and <paramref name="session"/> are what <see cref="ShownWorld.Tick"/> and
+    /// <see cref="ShownWorld.Session"/> answer while it is closed, until the driver shows newer ones
+    /// (<see cref="ShowTick(int, ISessionView)"/>).
+    /// </summary>
+    public void Seal(bool closed, int tick, ISessionView session) => Shown.Seal(closed, tick, session);
+
+    /// <summary>
+    /// The tick and the session values the main thread shows now (the newest tick record it took), which a sealed facade
+    /// answers. Set by the tick driver on the main thread.
+    /// </summary>
+    public void ShowTick(int tick, ISessionView values) => Shown.ShowTick(tick, values);
+
+    /// <summary>
+    /// <see cref="ShowTick(int, ISessionView)"/> with the session values given one by one.
+    /// </summary>
+    public void ShowTick(int tick, int gameSpeed, int netTickLength) => Shown.ShowTick(tick, gameSpeed, netTickLength);
+
+    /// <summary>
+    /// The tick driver shows a frame (the main thread's front frame), or none.
+    /// </summary>
+    public void Show(WorldFrame? shown) => Shown.Show(shown);
+
+    /// <summary>
+    /// From now on <see cref="ShownWorld.Map"/> reads <paramref name="mirror"/> (kept current by the records' grid patches), or
+    /// the live map again (null).
+    /// </summary>
+    public void ShowGrids(GridMirror? mirror) => Shown.ShowGrids(mirror);
 }

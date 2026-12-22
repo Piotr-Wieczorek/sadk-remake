@@ -108,6 +108,8 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
 /// carrier's cell while carried.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(EntityAdded), typeof(EntityRemoved), typeof(PackageHolderChanged))]
+[ReadModel.Asked]
 public interface IPackageView : IEntityView
 {
     /// <summary>
@@ -144,6 +146,8 @@ public interface IPackageView : IEntityView
 /// no ship.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(PackageHolderChanged))]
+[ReadModel.Asked]
 public interface IPackageCargoView
 {
     EntityId CargoShip { get; }

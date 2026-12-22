@@ -38,8 +38,9 @@ const SOURCE_MODS: Array[String] = [
 
 ## Mods an older export shipped that are gone or part of the engine now: the base game was a pair of mods before it moved into
 ## the engine (2026-10-22), refined a shipped mod until its fixes became core.game's (0.3), the map viewer a tool until the map
-## editor took its layers over (0.3); an old tools.mapviewer kept running from an export updated in place (2026-12-11).
-const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer"]
+## editor took its layers over (0.3), sadk-mcp a shipped mod until 0.4; an old tools.mapviewer kept running from an export
+## updated in place (2026-12-11).
+const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer", "sadk-mcp"]
 
 var _path := ""
 var _macos := false

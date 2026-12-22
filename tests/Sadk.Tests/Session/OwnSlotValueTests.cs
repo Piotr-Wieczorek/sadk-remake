@@ -146,8 +146,8 @@ public sealed class OwnSlotValueTests
         // a computer's again: the default, and a profile may be chosen
         Assert.True(host.SetSlotSetup(1, SlotKindNet.Ai, 0, 1, 1, 1));
         Assert.Empty(host.Description.Slots[1].Values);
-        Assert.True(host.SetSlotValues(1, new[] { (Profile, "ai_c5_pirates") }));
-        Assert.Equal(new[] { (Profile, "ai_c5_pirates") }, host.Description.Slots[1].Values);
+        Assert.True(host.SetSlotValues(1, new[] { (Profile, "ai_weak") }));
+        Assert.Equal(new[] { (Profile, "ai_weak") }, host.Description.Slots[1].Values);
     }
 
     static readonly CommandRegistry NoCommands = new();

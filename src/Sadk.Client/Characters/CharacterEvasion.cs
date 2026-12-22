@@ -131,6 +131,12 @@ public sealed class CharacterEvasion
     public MapGeometry? Geometry { get; set; }
 
     /// <summary>
+    /// The streets' looks by number: a street not drawn has no spline, one at the sea level a spline at the water's height
+    /// (the base game's four looks unless the feeds set the match's).
+    /// </summary>
+    public Streets.StreetLookTable StreetLooks { get; set; } = Streets.StreetLookTable.BaseGame;
+
+    /// <summary>
     /// The street in object layer 2 of a cell (<c>NNet::System::GetStreetAtPos</c> S 00665100: the cell in the map, the
     /// layer's reference valid), −1 for none; the match mode reads the world's map view. Null: the street of the motion
     /// sample's walk is taken.
@@ -245,9 +251,10 @@ public sealed class CharacterEvasion
     /// </summary>
     public void StreetAdded(StreetAdded street)
     {
-        if (Geometry is not { } g || street.Path.Count < 2 || street.StreetType == StreetType.Sea) return;
+        var look = StreetLooks.Of(street.StreetType);
+        if (Geometry is not { } g || street.Path.Count < 2 || !look.Drawn) return;
         var cells = street.Path.ToArray();
-        bool water = street.StreetType == StreetType.Water;
+        bool water = look.AtSeaLevel;
         var points = cells.Select(c => water ? g.CellCenter(c) with { Y = g.WaterY } : g.CellCenter(c)).ToArray();
         drawnStreets[street.Id.Value] = (cells, new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray()));
     }
@@ -990,13 +997,18 @@ public sealed class CharacterEvasion
     /// The radius of a figure (<c>CCharacter::Init</c> S 00690760: the bounding sphere of its first mesh; a carrier drawn as
     /// the pack animal, <c>CharacterCarrier::IsDonkey</c> S 006c8d60, times the double 0.66 at S 007f98e8).
     /// </summary>
-    public static float RadiusOf(float meshRadius, bool donkey) => donkey ? (float)(meshRadius * 0.66) : meshRadius;
+    public static float RadiusOf(float meshRadius, bool donkey) => RadiusOf(meshRadius, donkey ? CoreGameOxClass.Share : 1.0);
+
+    /// <summary>
+    /// The radius of a figure whose class counts a share of its mesh's radius (<see cref="CharacterClass.RadiusShare"/>).
+    /// </summary>
+    public static float RadiusOf(float meshRadius, double share) => share == 1.0 ? meshRadius : (float)(meshRadius * share);
 
     float RadiusOf(CharacterRecord? record)
     {
         if (record?.Visual?.Look is not { } look || look.Levels.Length == 0) return 0f;
         if (!radii.TryGetValue(look, out float r)) radii[look] = r = BoundingRadius(look.Levels[0].Positions, look.Scale);
-        return RadiusOf(r, record.Spec.Family == CharacterFamily.Ox);
+        return RadiusOf(r, record.Visual?.Class?.RadiusShare ?? 1.0);
     }
 
     // settler_config.xml <Characters evadeRadiusScale evadeStart> (S 008816e4, S 008816e8, read at S 00695130); without the

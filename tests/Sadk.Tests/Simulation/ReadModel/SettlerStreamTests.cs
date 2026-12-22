@@ -9,6 +9,7 @@ using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Session;
 using Xunit.Abstractions;
 
@@ -297,6 +298,11 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
             world.Query(EntityKind.Settler, new GridRect(-16, -16, map.Width + 16, map.Height + 16), ids);
             var where = $"after tick {world.Tick}";
             Assert.True(ids.Count == Mirror.Count, $"{where}: {ids.Count} settlers live, {Mirror.Count} from the records");
+            // the stream's store (StreamStore, as a mod keeps one): what the events said, settler by settler (a settler at the
+            // start's values, None, it answers as the start), and the settlers' values
+            Assert.True(Mirror.Stream.Count <= Mirror.Count, $"{where}: {Mirror.Stream.Count} settlers in the stream's store, {Mirror.Count} from the records");
+            var differences = StreamDifferential.Differences(Mirror.Stream, World.System<SettlerSystem>());
+            Assert.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             var work = world.View<ISettlerWorkView>()!;
             var traits = world.View<IWorkBehaviourView>();
             foreach (var id in ids)
@@ -328,6 +334,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
                 }
                 var live = LiveInputs(world, work, traits, id, v);
                 Assert.True(live == f.Inputs, $"{who}: render inputs\n  live    {live}\n  records {f.Inputs}");
+                Assert.True(Mirror.Stream.Get(id) == f.Inputs, $"{who}: render inputs\n  stream  {Mirror.Stream.Get(id)}\n  records {f.Inputs}");
                 Coverage.Note(f.Inputs);
                 compared++;
             }
@@ -405,12 +412,18 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
 
         readonly Dictionary<long, Figure> figures = new();
 
+        /// <summary>
+        /// The render-input stream's store (docs/remake/mod-api.md §5.3), fed from the same records.
+        /// </summary>
+        public StreamStore<SettlerRenderInputs> Stream { get; } = new();
+
         public int Count => figures.Count;
 
         public bool TryGet(long id, out Figure f) => figures.TryGetValue(id, out f!);
 
         public void Apply(TickRecord record, Coverage coverage)
         {
+            Stream.Apply(record.Events.Span);
             foreach (var e in record.Events.Span)
                 switch (e)
                 {

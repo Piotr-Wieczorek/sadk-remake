@@ -17,7 +17,7 @@ namespace Sadk.Tests.Session;
 /// others come back to it (network-session.md §3.9). Each driver here does what the game's and the headless runner's do: the host
 /// hands its world as a save when asked, a player loads one when it comes.
 /// </summary>
-public sealed class RejoinTests
+public sealed class RejoinTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     sealed class Peer(string name, NetSession session) : IDisposable
     {
@@ -48,17 +48,20 @@ public sealed class RejoinTests
     };
 
     // adjust: a peer's own options, by its index (the host is 0)
-    static Peer[] Start(int humans, SimulationCatalog catalog, LoadedMap map, bool fences = true, Func<int, NetSessionOptions, NetSessionOptions>? adjust = null)
+    // network: the sockets' settings (the tests' fast ones without)
+    static Peer[] Start(int humans, SimulationCatalog catalog, LoadedMap map, bool fences = true, Func<int, NetSessionOptions, NetSessionOptions>? adjust = null,
+        UdpNodeOptions? network = null)
     {
         var setup = MatchKit.Setup(map, (i, s) => i > 0 && i < humans ? s with { Kind = SlotKind.RemoteHuman } : s);
         var options = Options(catalog);
         adjust ??= (_, o) => o;
-        var hostLink = UdpLink.Listen(IPAddress.Loopback, 0, NetFaults.Node(Network));
+        network ??= Network;
+        var hostLink = UdpLink.Listen(IPAddress.Loopback, 0, NetFaults.Node(network));
         var peers = new List<Peer> { new("host", NetSession.Host(hostLink, catalog.Commands, adjust(0, options with { Name = "host" }), setup, Array.Empty<(string, string)>())) };
         for (int i = 1; i < humans; i++)
         {
             // one after the other, so the first joiner has the first free slot
-            var link = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port), options: NetFaults.Node(Network));
+            var link = UdpLink.Connect(new IPEndPoint(IPAddress.Loopback, hostLink.Port), options: NetFaults.Node(network));
             var peer = new Peer($"p{i}", NetSession.Join(link, catalog.Commands, adjust(i, options with { Name = $"p{i}", Guid = NetGuid.New() })));
             peers.Add(peer);
             PumpUntil(peers, () => peer.Session.LocalSlot >= 0);
@@ -799,5 +802,309 @@ public sealed class RejoinTests
             Assert.True(beta.Session.Resyncs >= 1, Changes(alpha, beta));
         }
         finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    /// <summary>
+    /// The game's own times of the way back (<c>network.ini [Reconnector]</c>, its tries and its sockets) for a partition's measurement
+    /// (<c>SADK_NET_GAME_TIMES=1</c>); the tests' own are a tenth of them.
+    /// </summary>
+    static readonly bool GameTimes = Environment.GetEnvironmentVariable("SADK_NET_GAME_TIMES") == "1";
+
+    /// <summary>
+    /// A partition that heals within the way back's 60 s (docs/remake/multiplayer.md §5 "A partition"), both sides: one machine of
+    /// three cannot reach the others for a while and every machine runs on. Cut off the old host (<paramref name="cut"/> 0): the
+    /// players walk to the first of them, which hosts its group of two while the old host waits for them; cut off the last player
+    /// (2): it hosts alone and waits for the player before it, the old host's group waits for it. The cut holds a while after the
+    /// second host appeared (1.5 s at the tests' times, 10 s at the game's, but no later than 50 s after the cut, inside the way
+    /// back's 60 s); when it heals, the later host reaches the old one at its
+    /// next try and gives way, its group takes the old host's world, and what it played on its own is replaced. Measured: how long two
+    /// hosts stood, the time from the heal to one host and to every machine back in step, and what each machine's world lost: its
+    /// ticks (the test's driver runs them unpaced) and the seconds its side ran on its own (at speed 1, ten ticks a second). The rule's
+    /// bound is one try's interval (<c>timeClientWaitsFailed</c>) and a connection after the heal.
+    /// </summary>
+    [Heavy]
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void APartitionThatHealsWithinTheWayBackEndsWithOneHostAndTheOldHostsWorld(int cut)
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        // the game's times: the sockets' and the reconnector's defaults, the game's tries
+        var network = GameTimes ? new UdpNodeOptions() : Network;
+        var reconnector = GameTimes ? new ReconnectorTimes() : Options(catalog).Reconnector;
+        double connect = GameTimes ? new NetSessionOptions().ConnectSeconds : Options(catalog).ConnectSeconds;
+        var peers = Start(3, catalog, MatchKit.Map("MP_4P_icicles"), network: network,
+            adjust: GameTimes ? (_, o) => o with { Reconnector = reconnector, ConnectSeconds = connect } : null);
+        try
+        {
+            Run(peers, catalog, 200);
+            Until(() =>
+            {
+                foreach (var p in peers) Step(p, catalog);
+                return peers.All(Quiet);
+            });
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double twoHosts = -1, sideRuns = -1, dropAt = -1;
+            int Hosts() => peers.Count(p => p.Session.IsHost);
+            static bool Ended(Peer p) => p.Session.State == NetSessionState.None || p.Session.LeaveCompleted;
+            var later = peers[cut == 0 ? 1 : 2];
+            // one round of every machine: a world a resync brings is loaded before the tick, and what it replaced is counted
+            var lost = peers.ToDictionary(p => p, _ => 0);
+            var replaced = peers.ToDictionary(p => p, _ => -1.0);
+            void Round()
+            {
+                foreach (var p in peers)
+                {
+                    var before = p.World!;
+                    int tick = before.Tick;
+                    Serve(p, catalog);
+                    if (p.World != before)
+                    {
+                        lost[p] += Math.Max(0, tick - p.World!.Tick);
+                        if (replaced[p] < 0) replaced[p] = clock.Elapsed.TotalSeconds;
+                    }
+                    p.Host!.Step(1);
+                }
+                double now = clock.Elapsed.TotalSeconds;
+                if (twoHosts < 0 && Hosts() > 1) twoHosts = now;
+                // the old host notices the drop: its 60 s for the dropped player begin
+                if (dropAt < 0 && peers[0].Session.Description.Slots.Any(s => s.State == SlotState.Dropped)) dropAt = now;
+                // the later host's side runs its match: the host's wait for its players is over
+                if (sideRuns < 0 && later.Session.IsHost && later.Session.Reconnecting == ReconnectState.None) sideRuns = now;
+                Thread.Sleep(1);
+            }
+            var ticksAtCut = peers.Select(p => p.World!.Tick).ToArray();
+            NodeOf(peers[cut].Session).Layer.Deaf = true;
+            Until(() =>
+            {
+                Round();
+                return Hosts() == 2;
+            }, GameTimes ? 120_000 : 30_000);
+            // the hold ends inside the way back: the old host counts its 60 s from the drop it notices after the cut
+            double healAt = Math.Min(twoHosts + (GameTimes ? 10 : 1.5), GameTimes ? 50 : 30);
+            while (clock.Elapsed.TotalSeconds < healAt) Round();
+            var ticksAtHeal = peers.Select(p => p.World!.Tick).ToArray();
+            var statesAtHeal = peers.Select(p => p.Session.Reconnecting).ToArray();
+            NodeOf(peers[cut].Session).Layer.Deaf = false;
+            double heal = clock.Elapsed.TotalSeconds, oneHost = -1;
+            var settle = DateTime.UtcNow.AddSeconds(GameTimes ? 120 : 30);
+            while (true)
+            {
+                Round();
+                if (oneHost < 0 && Hosts() == 1) oneHost = clock.Elapsed.TotalSeconds;
+                if (Hosts() == 1 && peers.All(p => Quiet(p) || Ended(p))) break;
+                Assert.True(DateTime.UtcNow < settle, $"no single host in step after the heal: {string.Join(", ", peers.Select(p => $"{p.Name} " +
+                    $"{(p.Session.IsHost ? "hosts" : "plays")} {p.Session.Reconnecting} {p.Session.Waiting} {p.Session.Failure}"))}; {Changes(peers)}");
+            }
+            double inStep = clock.Elapsed.TotalSeconds;
+            var ended = peers.Where(Ended).ToList();
+            string Played(Peer p) => replaced[p] < 0 || sideRuns < 0 ? "0 s" : $"{Math.Max(0, replaced[p] - sideRuns):0.00} s";
+            output.WriteLine($"cut {peers[cut].Name} ({(GameTimes ? "the game's times" : "the tests' times")}): ticks at the cut {string.Join(", ", ticksAtCut)}, " +
+                             $"at the heal {string.Join(", ", ticksAtHeal)} ({string.Join(", ", statesAtHeal)})");
+            output.WriteLine($"  the old host noticed the drop at {dropAt:0.00} s; two hosts from {twoHosts:0.00} s to {oneHost:0.00} s after the cut " +
+                             $"({oneHost - twoHosts:0.00} s); the later host's side ran from {(sideRuns < 0 ? "never" : $"{sideRuns:0.00} s")}; the heal at {heal:0.00} s");
+            output.WriteLine($"  one host {oneHost - heal:0.00} s after the heal, every machine back in step {inStep - heal:0.00} s after it");
+            output.WriteLine($"  lost: {string.Join(", ", peers.Select(p => $"{p.Name} {lost[p]} ticks, its side's own play {Played(p)}"))}");
+            if (ended.Count > 0)
+                output.WriteLine($"  {later.Name} gave way {oneHost - dropAt:0.00} s after the old host's drop, past its 60 s: refused, its session ended");
+            // a later host that gave way only after the old host's 60 s for it is refused there and its session ends: it does not go
+            // on hosting a match of its own (§5)
+            Assert.True(ended.Count == 0 || ended.SequenceEqual([later])
+                && peers[0].Session.Notices.Any(n => n.Text.Contains("did not come back within", StringComparison.Ordinal)), Changes(peers));
+            var playing = peers.Except(ended).ToArray();
+            Run(playing, catalog, Math.Max(600, playing.Max(p => p.World!.Tick) + 100), timeoutMs: GameTimes ? 180_000 : 60_000);
+            // the old host stays the host: it never gave way, the later host did
+            Assert.True(peers[0].Session.IsHost, Changes(peers));
+            if (GameTimes) output.WriteLine($"  notices: {Changes(peers)}; expected checks {string.Join(", ", playing.Select(p => $"{p.Name} {p.Session.ExpectedChecksums}"))}");
+            AssertEqual(playing);
+            if (NetFaults.On) return;
+            // one host within one try's interval and a connection's tries after the heal
+            Assert.InRange(oneHost - heal, 0, reconnector.ClientWaitsFailed + connect + 1);
+            // the old host's machine lost nothing
+            Assert.Equal(0, lost[peers[0]]);
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    /// <summary>
+    /// A player that does not come back within its time (<see cref="NetSessionOptions.ReconnectSeconds"/>, 3 s here) is removed by
+    /// the host, and every machine stops counting it: the others expect the checks of those that play and stay in sync. Before, a
+    /// client looked the leaver up among the connected slots only, missed the dropped one, kept expecting its checks and compared
+    /// its last one, of the net tick it dropped at, with the match's next (<c>ErrorChecksumTimeDiffers</c>, the worlds equal). Under
+    /// the network soak a stop (up to 3 s, the connection's timeout on top) can keep the other player out past its 3 s as well: the
+    /// host removes it by the same rule, it is refused when it comes back and its match ends, and the host goes on alone.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void APlayerNotBackInItsTimeLeavesEveryMachinesCount()
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        var peers = Start(3, catalog, MatchKit.Map("MP_4P_icicles"), adjust: (_, o) => o with { ReconnectSeconds = 3 });
+        try
+        {
+            // under the soak a player whose match ended leaves the run (before the cut too)
+            var players = peers.Skip(1).ToArray();
+            void Out(Peer p, int _)
+            {
+                if (NetFaults.On && players.Contains(p) && (p.Session.State == NetSessionState.None || p.Session.LeaveCompleted)) p.Gone = true;
+            }
+            Run(peers, catalog, 200, Out);
+            NodeOf(peers[2].Session).Layer.Deaf = true;
+            var playing = peers.Take(2).ToArray();
+            Run(playing, catalog, 700, Out);
+            Assert.Contains(peers[0].Session.Notices, n => n.Text.Contains($"{peers[2].Name} did not come back within", StringComparison.Ordinal));
+            // a player whose match ended under the soak ended only by the same rule
+            foreach (var gone in players.Where(p => p.Gone))
+                Assert.Contains(peers[0].Session.Notices, n => n.Text.Contains($"{gone.Name} did not come back within", StringComparison.Ordinal));
+            AssertEqual(playing);
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    /// <summary>
+    /// Players who come back before the host closed the match's first net tick (the host heard nothing from the start, so it holds no
+    /// block of theirs for net tick 0, and they ran out of packages and timed out) are not waited for there: the host's resync puts
+    /// their block of the net tick before its own in, and at the match's first net tick it has no checksum of its own to put in it
+    /// (it keeps a net tick's checksum from that net tick's close on). Before, it left such a block out while the players sent from
+    /// its net tick on, so the host waited for their net tick 0 and they for its packages, for good (the network soak, seed 22).
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void PlayersBackBeforeTheFirstNetTickClosedAreNotWaitedForThere()
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        var peers = Start(3, catalog, MatchKit.Map("MP_4P_icicles"));
+        try
+        {
+            NodeOf(peers[0].Session).Layer.Deaf = true;
+            Until(() =>
+            {
+                foreach (var p in peers) Step(p, catalog);
+                return peers.Skip(1).All(p => p.Session.Reconnecting != ReconnectState.None);
+            }, 30_000);
+            Assert.True(peers[0].World!.Tick < 8, $"the host closed its first net ticks: tick {peers[0].World!.Tick}");
+            NodeOf(peers[0].Session).Layer.Deaf = false;
+            Run(peers, catalog, 200, timeoutMs: 30_000);
+            AssertEqual(peers);
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    // a room of another match on the port the old host had, as the old host's machine opens it when its player leaves the match and
+    // hosts again (the LAN's host port, a lobby game's mapped port)
+    static NetSession OtherMatchOn(int port, SimulationCatalog catalog, LoadedMap map) =>
+        NetSession.HostRoom(UdpLink.Listen(IPAddress.Loopback, port, Network), catalog.Commands, Options(catalog) with { Name = "other" },
+            map.Ref.Path, NetGuid.New(), maxPlayers: 3);
+
+    /// <summary>
+    /// The way back of a new host meets another match (docs/remake/multiplayer.md §5 rule 3): the old host's player left the match
+    /// and hosts a room of another match on the same port within the new host's 60 s of tries back to it. That host must not answer
+    /// the tries, so the new host keeps its match and its players stay with it, and the other room takes nobody. Before the tries
+    /// named their match, any host of the protocol answered: the new host gave way to it, its players followed, and each was refused
+    /// there with <c>!COULD NOT RECONNECT</c> and left its match.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AnotherMatchOnTheOldHostsPortDoesNotAnswerTheNewHostsTries()
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        var map = MatchKit.Map("MP_4P_icicles");
+        var peers = Start(3, catalog, map);
+        NetSession? other = null;
+        try
+        {
+            var (old, alpha, beta) = (peers[0], peers[1], peers[2]);
+            Run(peers, catalog, 200);
+            Until(() =>
+            {
+                foreach (var p in peers) Step(p, catalog);
+                return peers.All(Quiet);
+            });
+            int port = ((UdpLink)old.Session.Link).Port;
+            // what alpha met before the cut (under the network soak a stop of the old host's machine can make alpha host and give
+            // way back before it) is not this test's
+            int before = alpha.Session.Notices.Count;
+            // the old host's machine stops; alpha hosts by the walk, beta comes back to it, and alpha tries the old host for 60 s
+            NodeOf(old.Session).Layer.Deaf = true;
+            old.Gone = true;
+            Until(() =>
+            {
+                Step(alpha, catalog);
+                Step(beta, catalog);
+                return alpha.Session.IsHost && alpha.Session.Reconnecting == ReconnectState.None && beta.Session.Reconnecting == ReconnectState.None;
+            }, 30_000);
+            // the old host's player leaves the match and hosts another one on the same port
+            old.Session.Shutdown();
+            other = OtherMatchOn(port, catalog, map);
+            var until = DateTime.UtcNow.AddSeconds(3);
+            while (DateTime.UtcNow < until)
+            {
+                Step(alpha, catalog);
+                Step(beta, catalog);
+                other.Pump();
+                Thread.Sleep(1);
+            }
+            Assert.True(alpha.Session.IsHost, Changes(alpha, beta));
+            Assert.DoesNotContain(alpha.Session.Notices.Skip(before), n => n.Kind == SessionNoticeKind.HostChanged && n.Text.Contains("gives way"));
+            Assert.All(new[] { alpha, beta }, p => Assert.Null(p.Session.Failure));
+            Assert.Equal(1, other.Description.Slots.Count(s => s.Kind == SlotKindNet.Human && s.IsFilled));
+            Run(peers, catalog, 600, timeoutMs: 60_000);
+            Assert.True(alpha.Session.IsHost, Changes(alpha, beta));
+            AssertEqual(new[] { alpha, beta });
+        }
+        finally
+        {
+            other?.Shutdown();
+            foreach (var p in peers) p.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The players' tries back to the old host meet another match (docs/remake/multiplayer.md §5): the old host's player left the
+    /// match the moment it was cut off and hosts a room of another match on the same port before its players tried it. That host
+    /// must not take them back, so they pass it over as a host that is gone, walk the order and go on as one match: the first
+    /// player hosts and the other comes to it. Before the returns named their match, that host took the connection and refused the
+    /// player with <c>!COULD NOT RECONNECT</c>, and the player left its match.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AnotherMatchOnTheOldHostsPortDoesNotTakeItsPlayersBack()
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        var map = MatchKit.Map("MP_4P_icicles");
+        var peers = Start(3, catalog, map);
+        NetSession? other = null;
+        try
+        {
+            var (old, alpha, beta) = (peers[0], peers[1], peers[2]);
+            Run(peers, catalog, 200);
+            Until(() =>
+            {
+                foreach (var p in peers) Step(p, catalog);
+                return peers.All(Quiet);
+            });
+            int port = ((UdpLink)old.Session.Link).Port;
+            NodeOf(old.Session).Layer.Deaf = true;
+            old.Gone = true;
+            old.Session.Shutdown();
+            other = OtherMatchOn(port, catalog, map);
+            var room = other;
+            Run(peers, catalog, 600, (_, _) => room.Pump(), timeoutMs: 60_000);
+            Assert.True(alpha.Session.IsHost, Changes(alpha, beta));
+            Assert.False(beta.Session.IsHost, Changes(alpha, beta));
+            Assert.All(new[] { alpha, beta }, p => Assert.Null(p.Session.Failure));
+            Assert.Equal(1, other.Description.Slots.Count(s => s.Kind == SlotKindNet.Human && s.IsFilled));
+            AssertEqual(new[] { alpha, beta });
+        }
+        finally
+        {
+            other?.Shutdown();
+            foreach (var p in peers) p.Dispose();
+        }
     }
 }

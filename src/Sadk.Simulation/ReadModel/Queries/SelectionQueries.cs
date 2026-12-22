@@ -112,8 +112,12 @@ public sealed record SacrificeActions(EntityId Building) : IWorldQuery<Sacrifice
     public SacrificeActionCodes Answer(IWorldView live)
     {
         if (live.View<ISacrificesView>() is not { } view || !live.TryGet<IBuildingView>(Building, out var b)) return default;
-        return new SacrificeActionCodes(true, view.ResearchOf(b.Owner) is not null, view.CheckCanStart(Building),
-            view.AbortOrCancelBlockReason(Building), view.BuildingState(Building)?.Definition);
+        int start = view.CheckCanStart(Building), abort = view.AbortOrCancelBlockReason(Building);
+        return new SacrificeActionCodes(true, view.ResearchOf(b.Owner) is not null, start, abort, view.BuildingState(Building)?.Definition)
+        {
+            StartText = view.RefusalText(SacrificeCheck.Start, start),
+            AbortText = view.RefusalText(SacrificeCheck.Abort, abort),
+        };
     }
 }
 
@@ -121,7 +125,20 @@ public sealed record SacrificeActions(EntityId Building) : IWorldQuery<Sacrifice
 /// The answer of <see cref="SacrificeActions"/>.
 /// </summary>
 [ModApi]
-public readonly record struct SacrificeActionCodes(bool Known, bool ResearchRuns, int CanStart, int AbortOrCancel, RegistryEntry? Definition);
+public readonly record struct SacrificeActionCodes(bool Known, bool ResearchRuns, int CanStart, int AbortOrCancel, RegistryEntry? Definition)
+{
+    /// <summary>
+    /// The text key of <see cref="CanStart"/> when it is a mod's own code with a text (<see cref="ISacrificesView.RefusalText"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? StartText { get; init; }
+
+    /// <summary>
+    /// The text key of <see cref="AbortOrCancel"/> when it is a mod's own code with a text.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? AbortText { get; init; }
+}
 
 /// <summary>
 /// A sacrifice button of a site (<c>SacrificeButton::OnClicked</c> S 0062f390): <c>CheckCanOrder</c> and <c>GetResearchState</c>

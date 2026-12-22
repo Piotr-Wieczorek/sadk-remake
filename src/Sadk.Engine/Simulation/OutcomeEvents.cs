@@ -44,6 +44,7 @@ public sealed record VictoryProgress(int Player, int Current, int Goal) : SimEve
 /// (the quest-0 finished flag of the local player). The victory conditions are not saved and not in the checksum.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IVictoryView
 {
     /// <summary>

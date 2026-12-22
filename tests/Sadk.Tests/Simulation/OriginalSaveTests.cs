@@ -17,10 +17,12 @@ public class OriginalSaveTests
         Environment.GetEnvironmentVariable("SADK_ORIGINAL_SAVES") is { Length: > 0 } named ? named
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_saves_original") is var home && Directory.Exists(home) ? home : null;
 
+    // without the folder one row that names none: the theories run and return, as without the game's data (xunit 2 fails a
+    // theory without rows)
     public static IEnumerable<object[]> Saves() =>
         Folder is { } folder && Directory.Exists(folder)
             ? Directory.GetFiles(folder, "*.aav").OrderBy(f => f, StringComparer.Ordinal).Select(f => new object[] { Path.GetFileName(f) })
-            : Array.Empty<object[]>();
+            : new[] { new object[] { "(no saves folder)" } };
 
     [Heavy]
     [Theory]

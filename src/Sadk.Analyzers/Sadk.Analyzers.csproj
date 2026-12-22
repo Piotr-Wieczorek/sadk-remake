@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The repository's analyzers (docs/development.md "Code"): the open-by-default rule over core.game's simulation
-       (OpenByDefaultAnalyzer, docs/remake/mods.md §15). Build time only: a project that sets SadkOpenByDefault to true gets it
-       through Directory.Build.props, with OpenByDefault.suppressions.txt as an additional file; the game, the SDK and the
-       mods never load it. A Roslyn component, so netstandard2.0 against the Roslyn the source generators use, older than the
-       .NET SDK's compiler that loads it. -->
+       (OpenByDefaultAnalyzer, docs/remake/mods.md §15; a project that sets SadkOpenByDefault to true gets it through
+       Directory.Build.props, with OpenByDefault.suppressions.txt as an additional file), the setting rule over simulation code
+       (SettingReadAnalyzer) and the hot-path rules (HotPathAnalyzer, "Hot paths") over the presentation's projects, the game
+       and the mods (the SDK's Mod.props, which ships the assembly in sdk/analyzers/). Build time only: the game loads it only to
+       run it over source mods. A Roslyn component, so netstandard2.0 against the Roslyn the source generators use, older than
+       the .NET SDK's compiler that loads it. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>

@@ -9,6 +9,7 @@ namespace Sadk.Formats.Effects;
 /// §3.1) under its name, nothing applied, so the two forms convert into each other without loss. Floats are written
 /// in their shortest round-trip form.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public static class PfxJson
 {
     static readonly string[] Channels = { "velocity", "size", "color", "opacity" };

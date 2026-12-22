@@ -62,6 +62,26 @@ public sealed class FrameGarbageTests
     }
 
     [Fact]
+    public void AnElementReadAgainFromAnUnchangedLayoutMakesNoGarbage()
+    {
+        // a box built again (an info box at every selection) reads its layout as the box before it did
+        var ui = new UiBuilder(XDocument.Parse(Templates), _ => null);
+        var xml = XDocument.Parse(Layout).Root!.Element("panel")!;
+        var panel = ui.Templates.Element(xml);
+        _ = panel.Created().Count();
+        _ = panel.Child("title").Then(panel.Child("ok"));
+        int layers = 0;
+        Assert.Equal(0, BytesOf(() =>
+        {
+            var again = ui.Templates.Element(xml);
+            layers += again.Child("ok").Layers.Count;
+            layers += again.Child("title").Then(again.Child("ok")).Layers.Count;
+            layers += again.Created() is UiElement[] { Length: var n } ? n : -1;
+        }));
+        Assert.Same(panel, ui.Templates.Element(xml));
+    }
+
+    [Fact]
     public void StatisticsCurvesReuseThePointBufferWithoutAllocating()
     {
         int[] players = [0, 2, 4, 6, 8];

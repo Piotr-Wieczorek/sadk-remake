@@ -128,7 +128,7 @@ public sealed class HoldTheHill : VictoryCondition
 
 /// <summary>
 /// A statistics series: the ticks each player has held the hill, sampled with the productivity (series 8, saved in the
-/// statistics records' tail).
+/// statistics records' tail), on the statistics screen under the text <c>!hill.held</c> of the mod's text tables.
 /// </summary>
 [SlotImplementation("hill.held")]
 public sealed class HeldTicksStatistic : StatisticSeriesKind

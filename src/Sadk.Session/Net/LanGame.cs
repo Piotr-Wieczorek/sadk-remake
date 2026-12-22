@@ -140,7 +140,9 @@ public sealed record LanRoomInfo
 /// (<see cref="LanRoomInfo"/>) sent from the game's own socket to the LAN list's port, to the limited broadcast and to the
 /// directed broadcast of each network the machine is in, once a second and at once when the room changes
 /// (<see cref="NetSession.DescriptionChanged"/>), until the match starts loading. A list takes the address the record came
-/// from as the host's. Threads: the caller's (the one that pumps the session).
+/// from as the host's, and the record names the game's port. A room on a link other than the engine's UDP link (a mod's in its
+/// place, docs/remake/multiplayer.md §2 "Links") is announced from a UDP socket of the announcement's own, with the port that link
+/// listens on (<see cref="IListeningLink"/>). Threads: the caller's (the one that pumps the session).
 /// </summary>
 public sealed class LanAnnouncement : IDisposable
 {
@@ -151,6 +153,8 @@ public sealed class LanAnnouncement : IDisposable
 
     readonly NetSession session;
     readonly UdpNode node;
+    // the socket of the announcement's own (a room on another link than the UDP link's), closed with it
+    readonly UdpNode? own;
     readonly int gamePort, listPort;
     readonly IReadOnlyList<IPAddress> targets;
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
@@ -158,17 +162,29 @@ public sealed class LanAnnouncement : IDisposable
     bool active = true, changed = true;
 
     /// <summary>
-    /// Starts the announcement of <paramref name="session"/>'s room, whose link is a <see cref="UdpLink"/>: its socket sends
-    /// the record to the LAN list's port (null: <c>broadcastPort</c> of <paramref name="ini"/>) at the broadcast addresses
-    /// (<paramref name="targets"/> instead, for tests: 127.0.0.1).
+    /// Starts the announcement of <paramref name="session"/>'s room: the socket of its <see cref="UdpLink"/>, or of the
+    /// announcement's own for a room on another link that names its port (<see cref="IListeningLink"/>), sends the record to the
+    /// LAN list's port (null: <c>broadcastPort</c> of <paramref name="ini"/>) at the broadcast addresses (<paramref name="targets"/>
+    /// instead, for tests: 127.0.0.1).
     /// </summary>
+    /// <exception cref="ArgumentException">the session does not host, or its link names no port a player could connect to</exception>
     public LanAnnouncement(NetSession session, NetworkIni ini, int? listPort = null, IReadOnlyList<IPAddress>? targets = null)
     {
         if (!session.IsHost) throw new ArgumentException("only a host announces its room", nameof(session));
-        if (session.Link is not UdpLink link) throw new ArgumentException("a LAN room runs over the UDP link", nameof(session));
         this.session = session;
-        node = link.Node;
-        gamePort = link.Port;
+        switch (session.Link)
+        {
+            case UdpLink link:
+                node = link.Node;
+                gamePort = link.Port;
+                break;
+            case IListeningLink listening:
+                node = own = UdpNode.Open(IPAddress.Any, 0);
+                gamePort = listening.Port;
+                break;
+            default:
+                throw new ArgumentException($"a LAN room's link ({session.Link.GetType().Name}) names no port to announce: it is no {nameof(IListeningLink)}", nameof(session));
+        }
         this.listPort = listPort ?? ini.BroadcastPort;
         this.targets = targets ?? LanBrowser.DirectedBroadcasts();
         broadcast = targets is null;
@@ -227,6 +243,7 @@ public sealed class LanAnnouncement : IDisposable
     {
         active = false;
         session.DescriptionChanged -= OnDescriptionChanged;
+        own?.Dispose();
     }
 
     public void Dispose() => Stop();

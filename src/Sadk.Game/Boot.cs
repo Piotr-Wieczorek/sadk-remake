@@ -75,6 +75,8 @@ public partial class Boot : Node
     // the modes' layer's root, which carries the UI theme to the screens (Sadk.Presentation.Ui.UiTheme)
     Control screens = null!;
     GameFolderSettings settings = null!;
+    // the problems of settings.xml printed so far (a mod's section read later adds its own)
+    int reported;
     // when the changed settings are written, in real seconds (PresentationClock.Real; NaN: nothing to write)
     double saveAt = double.NaN;
     MapEntry? mapEntry;
@@ -114,7 +116,11 @@ public partial class Boot : Node
         settings.Bind(AudioSettings.Current);
         settings.Bind(NetworkSettings.Current);
         settings.Bind(UpdateSettings.Current);
-        foreach (var p in settings.Problems) GD.PrintErr(p);
+        // the sections the mods register: kept under their mod's <Mod id>, read when a mod registers one, written when it changes
+        // and when its mod unloads (its values stay in the file for the next load)
+        settings.Follow(EngineOptions.Sections, SettingsChanged);
+        EngineOptions.Sections.Registered += _ => ReportSettingsProblems();
+        ReportSettingsProblems();
         WindowSettings.Current.Apply();
         // the interface's size before the first screen is laid out (Interface size, Auto: the screen's scale)
         UiScale.Attach(GetTree().Root);
@@ -312,6 +318,13 @@ public partial class Boot : Node
     /// the game speed and also while paused.
     /// </summary>
     void SettingsChanged() => saveAt = PresentationClock.Current.Real + 0.5;
+
+    // what settings.xml has wrong, each problem once (a mod's section read when it registers adds its own)
+    void ReportSettingsProblems()
+    {
+        foreach (var p in settings.Problems.Skip(reported)) GD.PrintErr(p);
+        reported = settings.Problems.Count;
+    }
 
     /// <summary>
     /// Shows a screen of the start or a mode's view in place of the previous one.

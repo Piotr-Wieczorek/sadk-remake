@@ -28,7 +28,7 @@ public static class GameInstall
     /// The mods an older build shipped that are gone or part of the engine now: the export plugin's <c>RETIRED_MODS</c>
     /// (<c>src/Sadk.Game/addons/sadk_export/game_folders.gd</c>; <c>Updates/UpdateTests</c> keeps the two equal).
     /// </summary>
-    public static IReadOnlyList<string> RetiredMods { get; } = new[] { "core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer" };
+    public static IReadOnlyList<string> RetiredMods { get; } = new[] { "core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer", "sadk-mcp" };
 
     // the player's top-level entries, which no build owns (mods/ is merged mod by mod)
     static readonly string[] PlayerEntries = { "settings.xml", "profiles", "mods", StagingFolder };

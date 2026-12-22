@@ -37,6 +37,32 @@ on the contract, `[SlotImplementation]` on the class. The old names still work i
 
 (breaking.md, "Slots in one spelling".)
 
+**Warning `SADK0006` on `IBuilderFinishedRule`, `BuilderFinishedQuery` or `BuilderFinishedLayer`.** What becomes of a finished
+builder is the piece `construction.builder`: derive from `CoreGameConstructionBuilder` and override `Finished(in
+ConstructionBuilderContext c)` (the same `Village`, `Site` and `Builder`; `base.Finished(c)` sends him home). Your layer of the
+old rule keeps working in 0.4: the base piece asks it in its place.
+
+```csharp
+[SlotImplementation(ConstructionNames.Builder)]                              // was [SlotImplementation] over BuilderFinishedLayer
+public sealed class Stays(IConstructionBuilder below) : CoreGameConstructionBuilder(below)
+{
+    public override void Finished(in ConstructionBuilderContext c) { /* … */ base.Finished(c); }
+}
+```
+
+**Warning `SADK0007` on `AiAttackQuery.Target` or its four-argument constructor.** The query names the enemy building by its
+id and its view: `q.TargetId`, `q.TargetView` (`IBuildingView`: its cell, owner, type, military values) in place of
+`q.Target`; a query made by hand takes `(player, building.Id, building, profile, ratio)`.
+
+(breaking.md, "The builder's finish is a piece; the attack query by id and view".)
+
+**Warning `SADK0008` on `[Published]`, `[PublishedOver]`, `FrameSnapshot`, `ViewPublisher` or `ShownWorld.RoutedViews`.** No view
+is published to the main thread's frames any more, and these do nothing. Take the attributes off your view interfaces and
+delete a hand-written publisher or a snapshot's partial class; what your drawing shows comes with the records (your events, or
+a `[Stream]` value struct), what your interface shows is asked (`IWorldQuery<T>`, `MatchContext.Ask` or `Watch`).
+
+(breaking.md, "The view publication is retired".)
+
 ## The build fails
 
 **`'WorldLayers' does not contain a definition for 'Register'`** (and `MapLayers.Register`, `HudWidgets.Register`,
@@ -63,6 +89,21 @@ deprecated in 0.3".)
 **`FirstModState` not found** (`MilitaryMission`, `ShipExpedition`, `ShipFerry`, `NamedSettler`, `StreetCarrier`). A mod's
 own state is named: `public static readonly ModState Docked = new("mymod.docked");`. It converts to its number, so
 `Enter(Docked)` and a comparison compile; a `case Docked:` becomes an `if` or a `when`. (breaking.md, "Mod states by name".)
+
+**`'IMatchHost' does not contain a definition for 'RequestSave'`** (and `SetLocalTimeScale`, `FinishLog`, `SaveDue`,
+`Owed`, `Options`, or `World` used as the concrete `World`). `MatchContext.Host` is the match's host as a part sees it
+(`IMatchHost`: the clock, the shown world, the commands, the questions); the context has `c.Clock`, `c.Submit(command)` and
+`c.Watch(query)` beside `c.Ask`. A save, the local time scale and the command log are the match's service
+`c.Services.Get<IMatchDriver>()` (`Save`, `SaveExtension`, `SetLocalTimeScale`, `WriteLog`). A mod that found the driver's
+node and took `SimDriver.Host` builds still, but that host is the driver's: take the context in a match part of your own
+(`ctx.Register(MatchParts.Registry, "mymod.part", c => …)`). (breaking.md, "The match's host a part sees, the match's driver
+service".)
+
+**`'ShownWorld.Seal(…)' is inaccessible due to its protection level`** (and `Show`, `ShowGrids`, `ShowTick`,
+`new ShownWorld(…)`, `new GridMirror(…)`, `GridMirror.Apply`), **`'ShownWorld' does not contain a definition for 'SwitchOver'`**
+(and `SwitchBack`, `PublisherSet`); `FramePublication` and `GridPatcher` are gone from the guide's list. The read model's
+wiring is the tick driver's, and no view is switched over to a frame: ask a question (`c.Ask`, `c.Watch`) and read the grids
+from `c.Grids`. (breaking.md, "The read model's wiring leaves the marked surface", "The view publication is retired".)
 
 **`'ChecksumOrder': no suitable method found to override`**; **`World.ComputeChecksum` not found**. The lockstep checks
 every system's state hash in turn: drop the override; a tool reads `World.ComputeStateHash()` or
@@ -102,6 +143,35 @@ The following changed in 0.3.3 already; a mod built for 0.3.0 to 0.3.2 meets the
 - **`IMilitaryFlagProvider.FlagOf(world, building)`** is `FlagOf(BuildingDef type, BuildingRenderInputs inputs)`. ("The
   military flag from the tick records".)
 
+**`'BuildingLayer' does not contain a definition for 'Source'`** (and `StreetLayer.Source`). A layer takes a list of
+sources: `var added = layer.AddSource(mySource)`, and `added.Dispose()` takes yours away. In a match the base game's own
+source is the match's `IBuildingSource` (`IStreetSource`): to change what the layer draws of the base game's buildings, wrap
+that service (`ScopeService<MatchContext>.Of<IBuildingSource>((c, below) => …)` in `MatchServices.Registry`) instead of
+replacing the layer's one source. (breaking.md, "The renderer's feeds as record consumers of their own".)
+
+**`cannot convert lambda expression to type 'CharacterClass'`** at `ctx.Register(CharacterFamilies.Registry, …)`. A family's
+entry is its render class: derive from `CharacterClass` (or a base game's class, `CoreGameAnimalClass`, …) and override
+`Resolve(library, type)` with the lambda's body; the flags the renderer read from the family's name are the class's
+(`FollowsGround`, `Pick`, …). (breaking.md, "Render classes and clip event kinds by registration".)
+
+**`'MapObjectVisuals' does not contain a definition for 'BorderLand'`** (or `BorderLayer.OriginalLand`): the border
+posts' looks are `visuals/borders.xml` (`BorderLooks.Of(rc).Of(BorderLooks.Land).Model`); a mod that patched
+`<Border land water>` in `visuals/map-objects.xml` sets the `model` of `<Post kind="land">` in `visuals/borders.xml`
+instead. (breaking.md, "Looks as documents keyed by kind".)
+
+**`'MilitaryFlagState' does not contain a definition for 'Bow'`** (or the constructor's `Bow:` argument): the flag names
+the soldier kind, `SoldierKind: 1` for `Bow: true` and `0` for `false`; the flag's meshes come from the kind through
+`visuals/buildings.xml` (`<MilitaryFlags><Kind number>`). (breaking.md, "The minimap's parts, the exploration source and
+the flag by soldier kind".)
+
+**`'RenderGlobals' does not contain a definition for 'Declare'`**: a shader global is a registry entry. Write
+`ctx.Register(RenderGlobals.Registry, "mymod_tint", new ShaderGlobal(GlobalShaderParameterType.Color, Colors.White))` where
+you wrote `ctx.Own(RenderGlobals.Declare("mymod_tint", GlobalShaderParameterType.Color, Colors.White))`; it goes with the
+mod as before, and `RenderGlobals.Set` is unchanged. **`'IMapEnvironment.ShowAll' … no setter`** in a class of yours that
+serves the map's environment: add the setter (the map editor sets it). **`'EnvironmentView' does not contain a definition
+for 'EnvironmentLayer'`**: it is `Environment`, the map's `IMapEnvironment`. (breaking.md, "Shader globals, the map layers'
+order and the map's environment through the registries".)
+
 ## It builds, but behaves differently
 
 **`InvalidOperationException` from `MatchContext.World.View<T>()` (or `TryGet`, `Query`) in a match part, a HUD widget or
@@ -128,6 +198,49 @@ per-entity and per-player state; a ship or settler in a mod's state of 0.3 (Flee
 state nothing drives. Command logs and replays of 0.3 replay without their checks. ("Components on everything", "Mod states
 by name", "The lockstep checks one part of the world a net tick".)
 
+**A save, a command log and the join check record only the rules and pieces that go beyond the base game.**
+`RuleSet.Record`, `NamedImplementations.Record` and the identity's `Rules` and `Named` leave out a rule or a named piece whose
+layers are all the engine's and the built-in mods' (`SimulationCatalog.BaseOwners`) with none decided by a match setting; your
+layer is recorded with the base game's layer it wraps, a rule or a piece of your own with its layers, a layer switched or
+parametrised by a match setting with its values. A save or a log of 0.3, or of an earlier 0.4 build, which listed the base
+game's rules and pieces too, loads with the warnings it had and no new one (a load reads those entries as the base game's,
+`MatchIdentity.Compare` with the catalog's base owners), plays on, and saves again in the new form: the base game's save is
+3580 bytes smaller, a modded one by the base game's rules and pieces. The checksum is as it was (`RuleSet.Fingerprint` still
+lists every rule while a mod layers one), so a command log of before replays with its checks. Code that read
+`RuleSet.Fingerprint` as the recorded rules reads `RuleSet.FingerprintOf(rules.Record)`. ("The base game records nothing",
+docs/remake/mod-api.md U4.)
+
+**`settings.xml` and the profile keep only the settings the player chose.** An untouched setting has no value in the file, so
+your next version's other default reaches it; a choice equal to today's default stays. A file of 0.3 wrote every value: all of
+them count as chosen. Code of yours that sets a setting's property on a player's choice and wants the default kept as a choice
+calls `section.Choose(property)`; `SettingsSchema.Write` writes the chosen settings and takes the others' attributes out
+(breaking.md, "Settings: the chosen ones stored, a mod's own sections"). A section of your own goes through
+`ctx.AddSettingsSection` now, which keeps it in `settings.xml` and places it in the options; its items are
+`<mod id>/<element>.<property>`, not `<type>.<property>`.
+
+**A map layer of yours with an order and `after:` (or `before:`) stays at its order** when that keeps the constraint; it
+was moved right beside the layer it names. Leave the order out to stand right beside it, which is what a layer placed by a
+name usually wants: `ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), after: MapLayers.Terrain)`. A
+name nobody registers is reported in the log instead of passed over. ("Shader globals, the map layers' order and the map's
+environment through the registries".)
+
 **A match part with an order below 1000 runs among the base game's parts**, which are named entries of `MatchParts.Registry`
 with the orders 100 to 800; without an order it still comes after them. ("The match's parts and record consumers through
 the open registries".)
+
+**A building type of yours without a `<Building>` in `buildings.xml` shows as a depot**, a texture whose look is
+missing as the plain ground; before, both were left out. Give your type its descriptor (`<tribe>_<gfx name>`) or your
+texture its look; the debug panel's report names each stand-in. ("Looks as documents keyed by kind".)
+
+**A clip's child elements of other names are events now, if a kind is registered for them.** An `<Animation>`'s or a
+building clip's children are made into events by the clip event kind of their element's name (`ClipEventKinds`); an
+element without a kind is left out and reported once (the base game knows `Sound` and `Particle`). A building's children
+with a `file` are its clips by name, not only `DoorOpen`, `DoorClose` and `Working`. ("Render classes and clip event kinds
+by registration".)
+
+**A component's section shows on a flag, a street or a ship too, and a player's or the world's in a panel of its own.** An
+info box shows the sections of the selected entity whatever its kind (it showed a building's alone); a player's components
+show in the panel of the top bar's button, the world's beside the quest log. A component that should not show there
+describes no section (its state is no `IInspectable` and no `ComponentSection` is written for it). A button's
+`ComponentAction` now names the holder's kind; its three-field form still means an entity's component. ("Components on
+screen: a component's command names its holder".)

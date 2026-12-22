@@ -31,6 +31,7 @@ public readonly record struct BuildingBuffState(uint Applies, uint Holds)
 /// S 006abcf0).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(BuildingRenderInputsChanged))]
 public interface IBuildingBuffsView
 {
     /// <summary>

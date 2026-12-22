@@ -73,10 +73,18 @@ public sealed class OriginalReferenceTests : IDisposable
         }
         var s = GameSettings.Load(_ => null, dir);
         string At(string f) => Path.Combine(dir, f.Replace('/', Path.DirectorySeparatorChar));
-        Assert.Equal(At("map/x.dds"), s.Resolve(@"[data]\map\x.dds"));
-        Assert.Equal(At("map/x.dds"), s.Resolve("[data]/map/x.dds"));
-        Assert.Equal(At("Buildings/Colors.TGA"), s.Resolve(GameSettings.DefaultBuildingColorMap));
-        Assert.Equal(At("character/colormaps/skin_egypt_table.tga"), s.Resolve(@"data\character\colormaps\skin_egypt_table.tga"));
+        // a found file's path opens it: on a file system that matches names without regard to case (Windows) it may keep the
+        // asked case, elsewhere it has the file's own
+        void Found(string file, string asked)
+        {
+            var path = s.Resolve(asked);
+            Assert.Equal(At(file), path, ignoreCase: true);
+            Assert.Equal(file, File.ReadAllText(path));
+        }
+        Found("map/x.dds", @"[data]\map\x.dds");
+        Found("map/x.dds", "[data]/map/x.dds");
+        Found("Buildings/Colors.TGA", GameSettings.DefaultBuildingColorMap);
+        Found("character/colormaps/skin_egypt_table.tga", @"data\character\colormaps\skin_egypt_table.tga");
         Assert.Equal(At("items/missing.KEX"), s.Resolve("[data]/items/missing.KEX"));
         Assert.Equal(At("character/missing.tga"), s.Resolve(@"data\character\missing.tga"));
     }

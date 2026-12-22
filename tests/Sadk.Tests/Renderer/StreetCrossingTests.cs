@@ -21,13 +21,20 @@ public sealed class StreetCrossingTests : IDisposable
 
     static bool Paved(FlagNodes nodes, MapPos cell) => nodes.TryGet(cell, out var n) ? n.Kind1 : throw new Xunit.Sdk.XunitException($"no node on {cell}");
 
+    // the base game's street looks: the upgraded street's is paved
+    static readonly StreetLookTable Looks = StreetLookTable.Base(StreetLooks.Parse(XDocument.Load(Path.Combine(Repo(), "src", "Base",
+        "core.game", "assets", StreetLooks.Path))));
+
+    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
     [Theory]
     [InlineData(StreetCrossingMode.Paved, true)]
     [InlineData(StreetCrossingMode.Original, false)]
     public void AnUpgradedStreetAddedMakesBothNodesPavedOnlyWithThePavedLook(StreetCrossingMode look, bool paved)
     {
         var nodes = new FlagNodes(look);
-        nodes.Add(1, A, B, StreetType.Upgraded);
+        nodes.Add(1, A, B, paved: true);
         Assert.Equal(paved, Paved(nodes, A));
         Assert.Equal(paved, Paved(nodes, B));
         Assert.False(nodes.TryGet(A, out var a) && a.Promoted);
@@ -39,8 +46,8 @@ public sealed class StreetCrossingTests : IDisposable
     public void APlainStreetUpgradedPromotesBothNodesWithEitherLook(StreetCrossingMode look)
     {
         var nodes = new FlagNodes(look);
-        nodes.Add(1, A, B, StreetType.Land);
-        nodes.Add(2, B, C, StreetType.Land);
+        nodes.Add(1, A, B, paved: false);
+        nodes.Add(2, B, C, paved: false);
         Assert.False(Paved(nodes, A) || Paved(nodes, B) || Paved(nodes, C));
         var changed = new List<MapPos>();
         Assert.True(nodes.Upgrade(1, changed));
@@ -62,8 +69,8 @@ public sealed class StreetCrossingTests : IDisposable
     {
         // RegisterCrossing S 006c3160 runs before the street is attached: the original leaves an existing node as it is
         var nodes = new FlagNodes(look);
-        nodes.Add(1, A, B, StreetType.Land);
-        nodes.Add(2, B, C, StreetType.Upgraded);
+        nodes.Add(1, A, B, paved: false);
+        nodes.Add(2, B, C, paved: true);
         Assert.Equal(paved, Paved(nodes, B));
         Assert.Equal(paved, Paved(nodes, C));
         Assert.False(Paved(nodes, A));
@@ -76,8 +83,8 @@ public sealed class StreetCrossingTests : IDisposable
     public void RemovingTheUpgradedStreetKeepsAStayingNodesKindAndTakesALoneNodeAway(StreetCrossingMode look)
     {
         var nodes = new FlagNodes(look);
-        nodes.Add(1, A, B, StreetType.Land);
-        nodes.Add(2, B, C, StreetType.Land);
+        nodes.Add(1, A, B, paved: false);
+        nodes.Add(2, B, C, paved: false);
         nodes.Upgrade(2, null);
         Assert.True(nodes.Remove(2));
         // the node that stays keeps its kind (DetachFlagNodes S 0069e880 leaves it); the one of the removed street alone goes
@@ -93,9 +100,9 @@ public sealed class StreetCrossingTests : IDisposable
     public void ALookChangeGivesEachNodeTheKindALoadGives()
     {
         var nodes = new FlagNodes(StreetCrossingMode.Paved);
-        nodes.Add(1, A, B, StreetType.Upgraded);   // A, B paved by the look only
-        nodes.Add(2, B, C, StreetType.Land);
-        nodes.Add(3, C, D, StreetType.Land);
+        nodes.Add(1, A, B, paved: true);   // A, B paved by the look only
+        nodes.Add(2, B, C, paved: false);
+        nodes.Add(3, C, D, paved: false);
         nodes.Upgrade(3, null);                    // C, D promoted
         Assert.True(Paved(nodes, A) && Paved(nodes, B) && Paved(nodes, C) && Paved(nodes, D));
 
@@ -156,7 +163,7 @@ public sealed class StreetCrossingTests : IDisposable
     sealed class Sink(FlagNodes nodes) : IStreetSink
     {
         public int Upgrades;
-        public void Add(StreetSpawn street) => nodes.Add(street.Id, street.Path[0], street.Path[^1], street.Type);
+        public void Add(StreetSpawn street) => nodes.Add(street.Id, street.Path[0], street.Path[^1], Looks.Of(street.Type).Paved);
         public void Remove(long id) => nodes.Remove(id);
         public void Upgrade(long id) { Upgrades++; nodes.Upgrade(id, null); }
         public void HeightsChanged(GridRect vertices) { }
@@ -174,7 +181,7 @@ public sealed class StreetCrossingTests : IDisposable
     [InlineData("<Settings />")]
     [InlineData("<Settings><Graphics><Sky style=\"Clouds\" /></Graphics></Settings>")]
     [InlineData("<Settings><Graphics><Streets crossings=\"Paved\" /></Graphics></Settings>")]
-    public void ASettingsFileWithoutTheSettingOrWithPavedReadsAndWritesPaved(string xml)
+    public void ASettingsFileWithoutTheSettingOrWithPavedReadsPavedAndKeepsOnlyAChoice(string xml)
     {
         File.WriteAllText(Path.Combine(dir, GameFolderSettings.FileName), xml);
         var file = GameFolderSettings.Load(dir);
@@ -183,15 +190,18 @@ public sealed class StreetCrossingTests : IDisposable
         Assert.Empty(file.Problems);
         Assert.Equal(StreetCrossingMode.Paved, graphics.StreetCrossings);
         Assert.True(file.TrySave());
+        // the file's Paved is the player's and stays; without it the setting is untouched and the file keeps none, so a later
+        // default reaches it (docs/remake/mods.md §6.2 "What is stored")
         var written = XDocument.Load(Path.Combine(dir, GameFolderSettings.FileName));
-        Assert.Equal("Paved", written.Root!.Element("Graphics")!.Element("Streets")!.Attribute("crossings")!.Value);
+        var crossings = (string?)written.Root!.Element("Graphics")!.Element("Streets")?.Attribute("crossings");
+        Assert.Equal(xml.Contains("crossings", StringComparison.Ordinal) ? "Paved" : null, crossings);
     }
 
     [Fact]
     public void ASettingsFileWithOriginalKeepsOriginal()
     {
         // the value the player chose stays (a file saved between 2026-11-07 and 2026-11-30, when Original was the default, holds
-        // it too: every save writes every setting)
+        // it too: the saves of then wrote every setting, and a value the file has is kept as chosen)
         File.WriteAllText(Path.Combine(dir, GameFolderSettings.FileName), "<Settings><Graphics><Streets crossings=\"Original\" /></Graphics></Settings>");
         var graphics = new RenderSettings();
         GameFolderSettings.Load(dir).Bind(graphics);

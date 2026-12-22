@@ -78,8 +78,10 @@ public sealed class SavePanelTests
         try
         {
             foreach (var n in new[] { "b.aav", "A.aav", "a.aav", "c.aavx", "notes.txt" }) File.WriteAllText(Path.Combine(folder, n), "");
-            // the remake's extended saves (.aavx) beside the original's
-            Assert.Equal(new[] { "A", "a", "b", "c" }, LoadSavePanel.List(folder));
+            // the remake's extended saves (.aavx) beside the original's; A and a are two saves where the file system tells them
+            // apart (Linux), one where it does not (Windows, macOS: the second write went into A.aav)
+            bool twoFiles = Directory.GetFiles(folder).Length == 5;
+            Assert.Equal(twoFiles ? new[] { "A", "a", "b", "c" } : new[] { "A", "b", "c" }, LoadSavePanel.List(folder));
             Assert.Empty(LoadSavePanel.List(Path.Combine(folder, "missing")));
         }
         finally { Directory.Delete(folder, true); }

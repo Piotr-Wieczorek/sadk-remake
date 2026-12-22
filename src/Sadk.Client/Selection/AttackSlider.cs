@@ -25,12 +25,12 @@ namespace Core.Game.Rendering.Selection;
 public sealed class AttackSlider
 {
     readonly Func<IWorldView> world;
-    readonly Func<ISimHost?> host;
+    readonly Func<IMatchHost?> host;
     readonly int local;
     // the slider's numbers, a standing question of the target and the value (sim-boundary.md §4.4)
     readonly WatchedAnswer<AttackerCounts, AttackerCountsAnswer> counts = new();
 
-    internal AttackSlider(Func<IWorldView> world, int local, Func<ISimHost?>? host = null)
+    internal AttackSlider(Func<IWorldView> world, int local, Func<IMatchHost?>? host = null)
     {
         this.world = world;
         this.local = local;

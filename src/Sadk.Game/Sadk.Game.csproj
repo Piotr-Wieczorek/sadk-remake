@@ -52,7 +52,6 @@
     <ProjectReference Include="../Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../Mods/SadkMcp/SadkMcp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- never part of the game's own code: the finished builds (tools/export-game.sh), which carry the SDK's example sources,
        and the game folder's mods/, where built mods land and where a source mod's .cs files, or a mod project someone
@@ -92,8 +91,9 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <!-- the game's analyzers (SADK1003 over a mod's simulation code; the open-by-default rule checks only a project that sets
-         SadkOpenByDefault, and this project's Godot reference keeps SADK1003 off here) -->
+    <!-- the game's analyzers (SADK1003 over a mod's simulation code, the hot-path rules SADK1004 to SADK1012; the
+         open-by-default rule checks only a project that sets SadkOpenByDefault, and this project's Godot reference keeps
+         SADK1003 off here) -->
     <ProjectReference Include="../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

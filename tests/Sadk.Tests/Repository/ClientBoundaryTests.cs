@@ -34,8 +34,9 @@ public class ClientBoundaryTests
 
     /// <summary>
     /// Where the concrete world is allowed, by containing type and member (lambdas and local functions inside included): the
-    /// members that build it (from a map or a save), summarise the build and hand it to its host before the driver runs, and
-    /// the save, which runs between two ticks through the host's own save API.
+    /// members that build it (from a map or a save), summarise the build and hand it to its host before the driver runs, the
+    /// close that drops a world built after the load was left, and the match's driver service, which names its saves' file
+    /// extension by the world's catalog once, as it is made.
     /// </summary>
     static readonly (string Type, string Member)[] Allowed =
     [
@@ -45,10 +46,12 @@ public class ClientBoundaryTests
         ("MatchView", "LoadSave"),
         // the build phase of the match: the world is taken from its build and handed to its host
         ("MatchView", "Load"),
+        // a world whose build ended after the load was left: nobody took it, and the close drops it
+        ("MatchView", "Close"),
         // the debug match builds its world and hands it to its host
         ("SimDebugOverlay", "Open"),
-        // the save runs between two ticks through the host's own save API and names the file by the world's catalog
-        ("CurrentMatch", "SaveNow"),
+        // the save's file extension, by the world's catalog and patches, read once as the service is made (before the thread)
+        ("SessionDriver", ".ctor"),
     ];
 
     static bool IsWorld(ITypeSymbol? type) =>
@@ -75,9 +78,117 @@ public class ClientBoundaryTests
     [Fact]
     public void ThePresentationReadsTheSimulationOnlyThroughViews()
     {
+        var found = Findings(Presentation.Concat(["Sadk.Presentation"]), simulationTypes: false,
+            (node, model) => node switch
+            {
+                ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsWorld(t.Type) || IsWorld(t.ConvertedType)),
+                SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsWorld(l.Type),
+                _ => false,
+            } && !InAllowedMember(node, model));
+        Assert.True(found.Count == 0, "the presentation reaches into the simulation:\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
+    /// The shipped mods' and the test mods' interface code (their projects on Godot's side) holds no concrete world outside the
+    /// types of the simulation's side (<see cref="IsSimulationType"/>: a system's <c>World</c> is its own), as the presentation
+    /// holds none (<see cref="ThePresentationReadsTheSimulationOnlyThroughViews"/>): a mod's match part reads the shown world.
+    /// The map editor's still world (<c>MapEditing.World</c>, which no tick driver runs: docs/remake/map-editor.md §1) is the
+    /// editor's parts' to change, as <c>Sadk.MapEditor</c> is left out of the presentation's rule.
+    /// </summary>
+    [Fact]
+    public void TheModsInterfaceCodeHoldsNoConcreteWorld()
+    {
+        var interfaceCode = ModProjects().Where(p => p.Compilation.ReferencedAssemblyNames.Any(a => a.Name == "GodotSharp")).ToList();
+        Assert.Contains(interfaceCode, p => p.RelativeDirectory.TrimEnd('/') == "src/Mods/FirstPerson/Client");
+        var found = Findings(interfaceCode.Select(p => p.Name), simulationTypes: true,
+            (node, model) => node switch
+            {
+                ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsWorld(t.Type) || IsWorld(t.ConvertedType)),
+                SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsWorld(l.Type),
+                _ => false,
+            } && !OfTheEditorsWorld(node, model));
+        Assert.True(found.Count == 0, "a mod's interface code holds the concrete world (read the context's World):\n" + string.Join("\n", found));
+    }
+
+    // the map editor's still world: MapEditing's World, the access or its name
+    static bool OfTheEditorsWorld(SyntaxNode node, SemanticModel model)
+    {
+        var access = node as MemberAccessExpressionSyntax ?? (node.Parent is MemberAccessExpressionSyntax parent && parent.Name == node ? parent : null);
+        return access is not null && model.GetTypeInfo(access.Expression).Type is { Name: "MapEditing" } editing
+               && editing.ContainingNamespace.ToDisplayString() == "Core.Game.Editing";
+    }
+
+    /// <summary>
+    /// The driver's own code (docs/remake/mod-api.md §5.2): the types that make, own and advance the match's tick driver (the
+    /// match's view, its session and the session's driver service, the debug world's overlay, the driver's node), and the
+    /// members that hand it to the session part.
+    /// </summary>
+    static readonly string[] DriverTypes = ["MatchView", "MatchSession", "SessionDriver", "SimDebugOverlay", "SimDriver"];
+
+    static readonly (string Type, string Member)[] DriverMembers =
+    [
+        // the session part makes the match's session over the driver
+        ("BaseMatchParts", "InstallSession"),
+        // the context carries the driver to that part, internal to core.game's client
+        ("MatchContext", "Driver"),
+    ];
+
+    static bool IsDriver(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "SimHost" or "ISimHost" } named && named.ContainingNamespace.ToDisplayString() == "Sadk.Session";
+
+    static bool InDriverCode(SyntaxNode node, SemanticModel model)
+    {
+        foreach (var ancestor in node.Ancestors())
+        {
+            switch (ancestor)
+            {
+                case BaseTypeDeclarationSyntax type when model.GetDeclaredSymbol(type) is INamedTypeSymbol declared && DriverTypes.Contains(declared.Name):
+                    return true;
+                case BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax when model.GetDeclaredSymbol(ancestor) is { } member
+                                                                                        && DriverMembers.Any(d => d.Type == member.ContainingType?.Name && d.Member == member.Name):
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// No presentation or mod code names the tick driver (docs/remake/mod-api.md §5.2): outside the driver's own code
+    /// (<see cref="DriverTypes"/>, <see cref="DriverMembers"/>) no expression, type or local is a <c>SimHost</c> or an
+    /// <c>ISimHost</c>, and nothing reads <c>SimDriver.Host</c>. A match part has the context's <c>IMatchHost</c> and the match's
+    /// <c>IMatchDriver</c>; advancing, pausing and holding the ticks stay the driver's.
+    /// </summary>
+    [Fact]
+    public void NoPresentationOrModCodeNamesTheDriver()
+    {
+        var found = Findings(Interface.Concat(ModProjects().Select(p => p.Name)), simulationTypes: false,
+            (node, model) => node switch
+            {
+                ExpressionSyntax e when model.GetSymbolInfo(e).Symbol is IPropertySymbol { Name: "Host", ContainingType.Name: "SimDriver" } => true,
+                ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsDriver(t.Type) || IsDriver(t.ConvertedType)),
+                SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsDriver(l.Type),
+                _ => false,
+            } && !InDriverCode(node, model));
+        Assert.True(found.Count == 0, "presentation or mod code names the tick driver (take the context's Host, IMatchHost, or the match's IMatchDriver):\n" + string.Join("\n", found));
+    }
+
+    // the shipped mods' and the test mods' projects of the workspace (the folders the mods' tests must find among them)
+    static List<AuditProject> ModProjects()
+    {
+        var mods = Workspace.Value.Projects.Where(p => p.RelativeDirectory.StartsWith("src/Mods/", StringComparison.Ordinal)
+                                                       || p.RelativeDirectory.StartsWith("tests/TestMods/", StringComparison.Ordinal)).ToList();
+        foreach (var folder in new[] { "src/Mods/Fleet/Client", "src/Mods/FirstPerson/Client", "tests/TestMods/SelectionMod" })
+            Assert.Contains(mods, p => p.RelativeDirectory.TrimEnd('/') == folder);
+        return mods;
+    }
+
+    // every node of the projects' own code that hit takes, as "file:line: the line"; with simulationTypes the code of a type of
+    // the simulation's side is left out (IsSimulationType)
+    static SortedSet<string> Findings(IEnumerable<string> projects, bool simulationTypes, Func<SyntaxNode, SemanticModel, bool> hit)
+    {
         var ws = Workspace.Value;
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var name in Presentation)
+        foreach (var name in projects)
         {
             var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
             foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
@@ -87,19 +198,14 @@ public class ClientBoundaryTests
                 var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
                 foreach (var node in tree.GetRoot().DescendantNodes())
                 {
-                    bool hit = node switch
-                    {
-                        ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsWorld(t.Type) || IsWorld(t.ConvertedType)),
-                        SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsWorld(l.Type),
-                        _ => false,
-                    };
-                    if (!hit || InAllowedMember(node, model)) continue;
+                    if (!hit(node, model)) continue;
+                    if (simulationTypes && InSimulationType(node, model)) continue;
                     var line = lines.GetLineFromPosition(node.SpanStart);
                     found.Add($"{rel}:{line.LineNumber + 1}: {line.ToString().Trim()}");
                 }
             }
         }
-        Assert.True(found.Count == 0, "the presentation reaches into the simulation:\n" + string.Join("\n", found));
+        return found;
     }
 
     /// <summary>
@@ -227,6 +333,7 @@ public class ClientBoundaryTests
         "src/Sadk.Client/Objects/",
         "src/Sadk.Client/Particles/",
         "src/Sadk.Client/WorldFeeds.cs",
+        "src/Sadk.Client/BaseFeeds.cs",
     ];
 
     static bool InStreamedDrawing(string rel) =>
@@ -480,13 +587,65 @@ public class ClientBoundaryTests
     [Fact]
     public void TheModsInterfaceCodeReadsNoLiveWorld()
     {
-        var ws = Workspace.Value;
-        var mods = ws.Projects.Where(p => p.RelativeDirectory.StartsWith("src/Mods/", StringComparison.Ordinal)
-                                          || p.RelativeDirectory.StartsWith("tests/TestMods/", StringComparison.Ordinal)).ToList();
-        foreach (var folder in new[] { "src/Mods/SadkMcp", "src/Mods/Fleet/Client", "src/Mods/FirstPerson/Client", "tests/TestMods/SelectionMod" })
-            Assert.Contains(mods, p => p.RelativeDirectory.TrimEnd('/') == folder);
-        var found = LiveReads(mods.Select(p => p.Name), simulationTypes: true);
+        var found = LiveReads(ModProjects().Select(p => p.Name), simulationTypes: true);
         Assert.True(found.Count == 0, "a mod's interface code reads the live world (ask a query, sim-boundary.md §4.4):\n" + string.Join("\n", found));
+    }
+
+    static bool IsSimulationOnly(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Interface } named
+        && named.OriginalDefinition.GetAttributes().Any(a => a.AttributeClass is { Name: "SimulationOnlyAttribute" } mark
+                                                             && mark.ContainingNamespace.ToDisplayString() == "Sadk.Engine.Simulation.ReadModel");
+
+    /// <summary>
+    /// The nodes of <paramref name="tree"/> that read a view marked simulation-only (<c>[SimulationOnly]</c>,
+    /// docs/remake/mod-api.md §5.3): an expression or a local of the view's type, or a member of it, as "line: what". The
+    /// interface's code may not name such a view anywhere, a question's answer and <c>[ReadsWorld]</c> code included: a view the
+    /// interface reads is asked or streamed.
+    /// </summary>
+    internal static IEnumerable<(SyntaxNode Node, string Text)> SimulationOnlyReads(SemanticModel model, SyntaxTree tree)
+    {
+        var lines = tree.GetText().Lines;
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            string? view = node switch
+            {
+                ExpressionSyntax e when model.GetTypeInfo(e) is var t && (IsSimulationOnly(t.Type) || IsSimulationOnly(t.ConvertedType)) =>
+                    (IsSimulationOnly(t.Type) ? t.Type : t.ConvertedType)!.Name,
+                ExpressionSyntax e when model.GetSymbolInfo(e).Symbol is { ContainingType: { } owner } && IsSimulationOnly(owner) => owner.Name,
+                SingleVariableDesignationSyntax d when model.GetDeclaredSymbol(d) is ILocalSymbol l && IsSimulationOnly(l.Type) => l.Type.Name,
+                _ => null,
+            };
+            if (view is null) continue;
+            var line = lines.GetLineFromPosition(node.SpanStart);
+            yield return (node, $"{line.LineNumber + 1}: [{view}] {line.ToString().Trim()}");
+        }
+    }
+
+    /// <summary>
+    /// No view marked simulation-only has a reader on the main thread (docs/remake/mod-api.md §5.3): the interface's projects, the
+    /// questions core.game answers for it (<c>src/Sadk.Simulation/ReadModel/</c>) and the mods' interface code (outside their
+    /// types of the simulation's side) name none. A view marked so to get around a reader comes back here.
+    /// </summary>
+    [Fact]
+    public void NoInterfaceCodeReadsASimulationOnlyView()
+    {
+        var ws = Workspace.Value;
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var interfaceCode = ModProjects().Where(p => p.Compilation.ReferencedAssemblyNames.Any(a => a.Name == "GodotSharp")).Select(p => p.Name);
+        foreach (var name in Interface.Concat(interfaceCode).Append("Sadk.Simulation"))
+        {
+            var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
+            foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
+            {
+                var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
+                if (name == "Sadk.Simulation" && !rel.StartsWith("src/Sadk.Simulation/ReadModel/", StringComparison.Ordinal)) continue;
+                var model = project.Compilation.GetSemanticModel(tree);
+                bool mod = !Interface.Contains(name) && name != "Sadk.Simulation";
+                foreach (var (node, text) in SimulationOnlyReads(model, tree))
+                    if (!mod || !InSimulationType(node, model)) found.Add($"{rel}:{text}");
+            }
+        }
+        Assert.True(found.Count == 0, "the main thread reads a view marked simulation-only (mark it [Asked] or [Streamed]):\n" + string.Join("\n", found));
     }
 
     // every read of the world (IsWorldRead, but its Map) in the client's files that inFiles takes, in the types they declare,

@@ -13,6 +13,9 @@ internal sealed class BuildingConstruction
     // and when each was written
     float buildPrev, buildCur, upPrev, upCur;
     double buildWritten = double.NegativeInfinity, upWritten = double.NegativeInfinity;
+    // the material last set on each frame, with the frame it was set on: asking the frame's surface for it each frame made a
+    // wrapper of Godot's answer (its class name a new StringName) per frame and site
+    (MeshInstance3D? Frame, Material? Material) frameShown, targetShown;
 
     /// <summary>
     /// The building's construction frame, or null for a type without one.
@@ -87,7 +90,7 @@ internal sealed class BuildingConstruction
             // S 006aabe0), both sides (D3DCULL_NONE); without it nothing of the house is drawn
             n.FrameDone = s.Frame;
             n.Built = s.Build;
-            SetStage(Frame, visual, s.Frame, n);
+            SetStage(Frame, visual, s.Frame, n, ref frameShown);
             float h = BuildingRules.CutHeight(visual.ModelHeight, BuildingRules.Interpolate(buildPrev, buildCur, now - buildWritten, tick));
             parts.Visible = clipped;
             parts.SetCut(clipped ? h : null, 1);
@@ -104,7 +107,7 @@ internal sealed class BuildingConstruction
             // and the target not at all
             n.FrameDone = up.Frame;
             n.Built = up.Build;
-            SetStage(TargetFrame, target, up.Frame, n);
+            SetStage(TargetFrame, target, up.Frame, n, ref targetShown);
             float h = BuildingRules.CutHeight(target.ModelHeight, BuildingRules.Interpolate(upPrev, upCur, now - upWritten, tick));
             parts.Visible = true;
             parts.SetCut(clipped ? h : null, -1);
@@ -172,12 +175,15 @@ internal sealed class BuildingConstruction
     }
 
     // the frame shows its first stages: the frame material's copy for that stage (BuildingVisual.FrameAt)
-    static void SetStage(MeshInstance3D? frame, BuildingVisual visual, float done, BuildingNode n)
+    static void SetStage(MeshInstance3D? frame, BuildingVisual visual, float done, BuildingNode n,
+        ref (MeshInstance3D? Frame, Material? Material) shown)
     {
         int stage = BuildingRules.Stage(visual.StageCount, done);
         n.Stage = stage;
         if (frame is null) return;
         frame.Visible = stage > 0;
-        if (visual.FrameAt(stage) is { } m && frame.GetSurfaceOverrideMaterial(0) != m) frame.SetSurfaceOverrideMaterial(0, m);
+        if (visual.FrameAt(stage) is not { } m || ReferenceEquals(shown.Frame, frame) && ReferenceEquals(shown.Material, m)) return;
+        frame.SetSurfaceOverrideMaterial(0, m);
+        shown = (frame, m);
     }
 }

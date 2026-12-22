@@ -15,11 +15,11 @@ namespace Core.Game.Rendering.FreeGame;
 /// <c>back</c> as the match's way back, or <c>start</c> with the same parameters when one is named (the map editor's test play with
 /// setup: <c>core.mapeditor.testplay.start</c> puts the edited map aside before it starts the match); Leave closes the panel.
 /// <para>
-/// Unattended, the handlers <c>core.game.freegame.map {map}</c>, <c>.row {row, type, tribe, team, colour, hq}</c>,
+/// Unattended, the handlers <c>core.game.freegame.map {map}</c>, <c>.row {row, type, level, tribe, team, colour, hq}</c>,
 /// <c>.options {resources, win, fog, god}</c>, <c>.choosemap {row, ok}</c> and <c>.start</c> work the panel's controls:
 /// </para>
 /// <code><![CDATA[
-/// --emit=core.game.freegame;core.game.freegame.choosemap?row=7;core.game.freegame.row?row=1&type=3&tribe=2&team=1
+/// --emit=core.game.freegame;core.game.freegame.choosemap?row=7;core.game.freegame.row?row=1&type=1&level=2&tribe=2&team=1
 /// --emit=core.game.freegame?map=MP_4P_icicles;core.game.freegame.options?win=1;core.game.freegame.start
 /// ]]></code>
 /// </summary>
@@ -41,11 +41,12 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         var rc = new RenderContext(ctx);
         var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = Intents };
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
+        var emblems = TeamEmblems.Of(rc);
         var setup = new FreeGameSetup(rc.Registry) { Colours = PlayerPalette.Of(rc).Count, SlotSetting = ctx.Settings is { } declared ? declared.Find : null };
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
             MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc),
             ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path),
-            SlotColumnOf(ctx.Settings, rc.Registry));
+            SlotColumnOf(ctx.Settings, rc.Registry), emblems);
         panel.StartRequested += () =>
         {
             // the original's bug fixed (StartFreeGame S 005e7350 writes closed rows too): only the rows that play are laid out
@@ -144,19 +145,19 @@ public sealed class FreeGameHandlers
     void Map(FreeGameMapParams p) => screen.Panel?.SetMap(p.Map);
 
     /// <summary>
-    /// A row's type and tribe entries (−1 leaves them) and clicks on its team, colour and start buttons.
+    /// A row's type, difficulty and tribe entries (−1 leaves them) and clicks on its team, colour and start buttons.
     /// </summary>
     [Handler("core.game.freegame.row")]
     void Row(FreeGameRowParams p)
     {
         if (screen.Panel is not { } panel) return;
-        panel.ChangeRow(p.Row, p.Type, p.Tribe, p.Team, p.Colour, p.Hq);
+        panel.ChangeRow(p.Row, p.Type, p.Tribe, p.Team, p.Colour, p.Hq, p.Level);
         if (p.Setting >= 0) panel.ChangeSlotSetting(p.Row, p.Setting, p.Entry, p.Text);
         if (p.More) panel.ToggleSlotRest(p.Row);
         var s = panel.Setup.Slot(p.Row);
         var tribe = $"{(uint)panel.Setup.TribeOfRow(p.Row):x8}{(panel.Setup.FixedTribe(p.Row) is not null ? " (fixed by the map)" : "")}";
         var values = string.Concat(s.Values.Select(v => $", {v.Key}={v.Value}"));
-        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {tribe}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}{values}");
+        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {tribe}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, difficulty {panel.Setup.DifficultyEntry(p.Row)}, start {panel.Setup.StartOf(p.Row)}{values}");
     }
 
     /// <summary>
@@ -196,15 +197,12 @@ public sealed class FreeGameHandlers
 public sealed record FreeGameMapParams(string Map);
 
 /// <summary>
-/// A row's changes: the type and tribe entries (−1 leaves them), clicks on the team, colour and start buttons.
-/// </summary>
-/// <summary>
 /// A free-game row's unattended step: the kind's and tribe's entries, the presses of team, colour and start position, the slot
-/// column's control <c>setting</c> (its index) with a combo's <c>entry</c> or an edit field's <c>text</c>, and <c>more</c> the
-/// press of the column's opener of the rest.
+/// column's control <c>setting</c> (its index) with a combo's <c>entry</c> or an edit field's <c>text</c>, <c>more</c> the
+/// press of the column's opener of the rest, and <c>level</c> a computer row's difficulty entry (<c>FreeGameSetup.Difficulties</c>).
 /// </summary>
 public sealed record FreeGameRowParams(int Row, int Type = -1, int Tribe = -1, int Team = 0, int Colour = 0, int Hq = 0, int Setting = -1,
-    int Entry = -1, string? Text = null, bool More = false);
+    int Entry = -1, string? Text = null, bool More = false, int Level = -1);
 
 /// <summary>
 /// The options' entries (−1 leaves one): start resources, win condition, fog of war, and the remake's god mode (0 off, 1 on).

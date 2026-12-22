@@ -48,6 +48,10 @@ public sealed class SettlerClassTests
         Assert.NotNull(worker);
         Assert.Equal(SettlerStates.Work, worker!.State);                 // the base game's job runs: the woodcutter fells
         Assert.True(worker.Updates > 0);
+        // the worker's work views are the derived class's too: the tree it fells, through the view and in its render inputs
+        var work = ((IWorldView)world).View<ISettlerWorkView>()!;
+        Assert.NotNull(work.WorkTarget(worker.Id));
+        Assert.Equal(work.WorkTarget(worker.Id), world.System<SettlerSystem>().RenderInputsOf(worker).Work);
         host.Step(7);
         var loaded = World.Load(world.Catalog, world.Registry!, SaveGame.Parse(host.Save(), world.Registry!));
         var again = Assert.IsType<CountingWorker>(loaded.System<SettlerSystem>().ById(worker.Id));

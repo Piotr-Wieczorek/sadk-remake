@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -163,7 +164,7 @@ public sealed partial class Requester : Control
     {
         if (!Visible || Type == 0) return;
         // the hotkeys BuildWidgets S 005ffef0 gives click their buttons (HandleHotkey S 0049ffc0): uiClick0 first
-        if (e.IsActionPressed("ui_cancel"))
+        if (e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             Sadk.Presentation.Audio.UiSounds.HotkeyClick(no);

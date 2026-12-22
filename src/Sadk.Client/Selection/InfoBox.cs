@@ -37,7 +37,7 @@ public interface IInfoBox
 
     /// <summary>
     /// The four action buttons' actions by name for the selection (<c>SetSelectionKind</c> S 00616f40), null for a hidden button;
-    /// the actions mods add to the box by name (<see cref="SelectionActions.AddToBox"/>) take the hidden buttons after these.
+    /// the actions mods add to the box by name (<see cref="SelectionActions.Add"/>) take the hidden buttons after these.
     /// It runs on the thread that holds the world, with a copy of the selection whose <see cref="MenuSelection.World"/> is the
     /// live world (docs/remake/sim-boundary.md §4.4): it reads the selection and the world and returns names, nothing else.
     /// </summary>
@@ -64,7 +64,8 @@ public interface IInfoBox
 
     /// <summary>
     /// A new shown instance of the box: how it builds and writes its members from its content (<see cref="BoxContent"/>); null
-    /// when the info box view does not show it (the build menu shows the create-building box).
+    /// when the info box view does not show it (the build menu shows the create-building box). The view asks for one when it
+    /// keeps no built box of this type to show again (<see cref="InfoBoxPart"/>, docs/remake/mod-api.md M12 "Kept info boxes").
     /// </summary>
     InfoBoxPart? Open();
 }
@@ -191,11 +192,18 @@ public class BoxContent
     public BuildingDef? Building { get; protected set; }
 
     /// <summary>
-    /// The panel sections of the selected building's components (mods.md §14.2, <see cref="IComponentView.SectionsOf(EntityId)"/>); empty
-    /// for a building without inspectable components (every building of the original's data) and for any other selection. A box
-    /// whose element has the slot <c>&lt;ComponentSections/&gt;</c> shows them below its own members.
+    /// The panel sections of the selected entity's components, whatever its kind (mods.md §14.2, docs/remake/mod-api.md §5.6,
+    /// <see cref="IComponentView.SectionsOf(ComponentHolder)"/>); empty for an entity without inspectable components (every one
+    /// of the original's data) and for a selection of no entity. A box whose element has the slot
+    /// <c>&lt;ComponentSections/&gt;</c> shows them below its own members.
     /// </summary>
     public IReadOnlyList<ComponentSection> Sections { get; private set; } = Array.Empty<ComponentSection>();
+
+    /// <summary>
+    /// The holder <see cref="Sections"/> belong to (the selected entity of its kind), whose components a section's button acts on.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ComponentHolder Holder { get; private set; }
 
     /// <summary>
     /// The selected object the content was read for.
@@ -230,9 +238,15 @@ public class BoxContent
         Help = null;
         Building = null;
         Sections = Array.Empty<ComponentSection>();
+        Holder = default;
+        // the selected entity's components, whatever its kind: a building's, a flag's, a street's, a ship's, a settler's
+        if (target.Id.IsValid && world.TryGet<IEntityView>(target.Id, out var entity))
+        {
+            Holder = ComponentHolder.Entity(entity.Kind, target.Id);
+            Sections = world.View<IComponentView>()?.SectionsOf(Holder) ?? Array.Empty<ComponentSection>();
+        }
         if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
         Building = b.Type?.Definition as BuildingDef;
-        Sections = world.View<IComponentView>()?.SectionsOf(target.Id) ?? Array.Empty<ComponentSection>();
         if (Building is not null && (HeadlineFromBuilding || Headline.Length == 0)) Headline = Building.Name;
     }
 
@@ -291,10 +305,17 @@ public sealed record BoxContentQuery(string Box, SelectionTarget Target, int Loc
 }
 
 /// <summary>
-/// A shown info box (one per opening, <see cref="IInfoBox.Open"/>) on the main thread: the members it builds
-/// (<see cref="Build"/>) and writes every frame (<see cref="Refresh"/>) from its content (<see cref="Shown"/>), which the
-/// thread that holds the world read (<see cref="BoxContent"/>). A box with content of its own derives from
-/// <see cref="InfoBoxPart{TContent}"/>. Without a view (<see cref="InfoBoxes.Read"/>) only the content is read.
+/// A shown info box (<see cref="IInfoBox.Open"/>) on the main thread: the members it builds (<see cref="Build"/>) and writes
+/// every frame (<see cref="Refresh"/>) from its content (<see cref="Shown"/>), which the thread that holds the world read
+/// (<see cref="BoxContent"/>). A box with content of its own derives from <see cref="InfoBoxPart{TContent}"/>. Without a view
+/// (<see cref="InfoBoxes.Read"/>) only the content is read.
+/// <para>
+/// A mod's instance, and an instance a mod extends (<see cref="InfoBoxes.Extensions"/>), is one per opening: made, built and
+/// written for the opening, and dropped when the box closes. The view keeps core.game's own instances with their members
+/// (<see cref="InfoBoxView"/>, docs/remake/mod-api.md M12 "Kept info boxes") and shows such an instance again for the next
+/// object of its box: the same instance is written by <see cref="Refresh"/> for the new object, as when the selection moves to
+/// another object of the box while it shows.
+/// </para>
 /// </summary>
 [ModApi]
 public abstract class InfoBoxPart
@@ -344,9 +365,15 @@ public abstract class InfoBoxPart
     public BuildingDef? Building => Shown.Building;
 
     /// <summary>
-    /// The panel sections of the selected building's components (<see cref="BoxContent.Sections"/>).
+    /// The panel sections of the selected entity's components (<see cref="BoxContent.Sections"/>).
     /// </summary>
     public IReadOnlyList<ComponentSection> Sections => Shown.Sections;
+
+    /// <summary>
+    /// The holder of <see cref="Sections"/> (<see cref="BoxContent.Holder"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ComponentHolder Holder => Shown.Holder;
 
     /// <summary>
     /// Whether the headline is the selected building's type name (<see cref="BoxContent.HeadlineFromBuilding"/>).
@@ -376,6 +403,37 @@ public abstract class InfoBoxPart
 
     MenuSelection? readSelection;
     List<(RegistryEntry<BoxExtension> From, InfoBoxExtension Extension)> extensions = new();
+
+    /// <summary>
+    /// Whether a view built members for the instance (<see cref="InfoBoxView"/>): a further build, or the kept instance shown
+    /// again, first resets what the instance remembers of them (<see cref="Reopened"/>).
+    /// </summary>
+    internal bool BuiltOnce { get; set; }
+
+    /// <summary>
+    /// Whether mods extend the instance (<see cref="InfoBoxes.Extensions"/>, extensions made when it opened).
+    /// </summary>
+    internal bool Extended => extensions.Count > 0;
+
+    /// <summary>
+    /// After the instance and its extensions built their members, before the first <see cref="Refresh"/>: the base game's boxes
+    /// note here how their build left the members that their refresh writes only for some objects.
+    /// </summary>
+    internal virtual void AfterBuild() { }
+
+    /// <summary>
+    /// The view shows this kept instance again for another object (or builds it new members): what the instance remembers of
+    /// its members, and the members its refresh writes only for some objects, go back to how their build left them, so the next
+    /// <see cref="Refresh"/> writes them as for a box built anew (docs/remake/mod-api.md M12 "Kept info boxes").
+    /// </summary>
+    internal virtual void Reopened() { }
+
+    /// <summary>
+    /// Whether the kept instance can show the content read now in the members built before: false when its refresh leaves a
+    /// member as the last object wrote it for this content (a box without its object, a member the content has no value for);
+    /// the view then builds the box anew.
+    /// </summary>
+    internal virtual bool ShowsAgain => true;
 
     internal void Init(IInfoBox box, string layoutHeadline, InfoBoxView? view, MenuSelection? selection = null)
     {

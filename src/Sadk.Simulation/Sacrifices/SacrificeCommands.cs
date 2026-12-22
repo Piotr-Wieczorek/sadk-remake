@@ -16,7 +16,8 @@ namespace Core.Game.Sacrifices;
 /// is used, not the sender, so a peer could order, start or abort with another player's building); the executors fail silently. Here a command the original would ignore is refused with the
 /// reason, so the sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8), asked through the rules
 /// <c>sacrifice.order</c>, <c>sacrifice.start</c> and <c>sacrifice.abort</c>; a code of a mod's layer is refused as
-/// <c>sacrifice-refused</c>.
+/// <c>sacrifice-refused</c> with the text key the layer names for it (<see cref="CommandResult.Text"/>,
+/// <see cref="SacrificeSystem.RefusalText"/>), the one the interface shows for the same code.
 /// </para>
 /// </remarks>
 [GameCommand("core.game.ordersacrifice", Original = 0x20024)]
@@ -26,7 +27,8 @@ public sealed record OrderSacrifice(long Building, int Sacrifice) : IGameCommand
     {
         if (SacrificeCommandChecks.Building(ctx, Building, out var b, out var sacrifices) is { Accepted: false } refused) return refused;
         if (sacrifices.Definition(Sacrifice) is null) return CommandResult.Refused("unknown-sacrifice");
-        return sacrifices.CheckCanOrder(b, Sacrifice) switch
+        int code = sacrifices.CheckCanOrder(b, Sacrifice);
+        return code switch
         {
             0 => CommandResult.Ok,
             1 => CommandResult.Refused("sacrifice-not-ready"),
@@ -37,7 +39,7 @@ public sealed record OrderSacrifice(long Building, int Sacrifice) : IGameCommand
             2 => CommandResult.Refused("no-enemy"),
             6 => CommandResult.Refused("sacrifice-locked"),
             -1 => CommandResult.Refused("no-such-player"),
-            _ => CommandResult.Refused("sacrifice-refused"),
+            _ => CommandResult.Refused("sacrifice-refused", sacrifices.RefusalText(SacrificeCheck.Order, code)),
         };
     }
 
@@ -58,13 +60,14 @@ public sealed record AbortSacrifice(long Building) : IGameCommand
     public CommandResult Validate(CommandContext ctx)
     {
         if (SacrificeCommandChecks.Building(ctx, Building, out var b, out var sacrifices) is { Accepted: false } refused) return refused;
-        return sacrifices.AbortOrCancelBlockReason(b) switch
+        int code = sacrifices.AbortOrCancelBlockReason(b);
+        return code switch
         {
             0 => CommandResult.Ok,
             1 => CommandResult.Refused("nothing-ordered"),
             2 => CommandResult.Refused("sacrifice-spent"),
             3 => CommandResult.Refused("not-abortable"),
-            _ => CommandResult.Refused("sacrifice-refused"),
+            _ => CommandResult.Refused("sacrifice-refused", sacrifices.RefusalText(SacrificeCheck.Abort, code)),
         };
     }
 
@@ -86,7 +89,8 @@ public sealed record StartOrderedSacrifice(long Building, int Target) : IGameCom
     public CommandResult Validate(CommandContext ctx)
     {
         if (SacrificeCommandChecks.Building(ctx, Building, out var b, out var sacrifices) is { Accepted: false } refused) return refused;
-        var result = sacrifices.CheckCanStart(b) switch
+        int code = sacrifices.CheckCanStart(b);
+        var result = code switch
         {
             0 => CommandResult.Ok,
             1 => CommandResult.Refused("nothing-ordered"),
@@ -98,7 +102,7 @@ public sealed record StartOrderedSacrifice(long Building, int Target) : IGameCom
             7 => CommandResult.Refused("no-enemy"),
             8 => CommandResult.Refused("sacrifice-locked"),
             -1 => CommandResult.Refused("no-such-player"),
-            _ => CommandResult.Refused("sacrifice-refused"),
+            _ => CommandResult.Refused("sacrifice-refused", sacrifices.RefusalText(SacrificeCheck.Start, code)),
         };
         if (!result.Accepted) return result;
         if (sacrifices.Definition(b.Sacrifice.SacrificeDefId) is { Definition: Sadk.Engine.Content.SacrificeDef { Target: Sadk.Engine.Content.SacrificeTarget.Enemies } } entry)

@@ -164,5 +164,5 @@ public partial class Soldier : ISoldierView
     bool ISoldierView.Fighting => FightState.IsInFight;
     bool ISoldierView.NotArrived => HasNotArrived;
     EntityId ISoldierView.PairedSoldier => PairedSoldier;
-    bool ISoldierView.PresentInBuilding => Military?.Garrisons.IsPresentInBuilding(this, true) ?? false;
+    bool ISoldierView.PresentInBuilding => PresentInBuilding;
 }

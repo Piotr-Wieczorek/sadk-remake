@@ -7,7 +7,8 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering.Characters;
 
 /// <summary>
-/// The <c>&lt;Sound&gt;</c> and <c>&lt;Particle&gt;</c> events of the clips the characters play (sadk-resurrected
+/// The events of the clips the characters play, made by their kinds (<see cref="ClipEventKinds"/>: the base game's
+/// <c>&lt;Sound&gt;</c> and <c>&lt;Particle&gt;</c>) (sadk-resurrected
 /// docs/sim/animation-models.md §3.12, audio.md §3.9, particles.md §3.13; in the shipped data the forester's
 /// <c>WorkLoop0Forester</c> with <c>StoneDust</c>), one <see cref="ClipEventRunner"/> per character: made when a clip starts on
 /// it, ticked every frame by the clip's time (<c>(now − clip start) · g_AnimTimeScale · the clip's speed</c>), started only
@@ -17,7 +18,13 @@ namespace Core.Game.Rendering.Characters;
 /// </summary>
 internal sealed class CharacterClipEvents
 {
-    readonly Dictionary<long, ClipEventRunner> clips = new();
+    // a clip's events with what they were made for: the clip, the character's visual (its bones) and the context
+    readonly record struct Played(CharacterAnimation Clip, CharacterVisual? Visual, ClipEventContext Context, ClipEventRunner Events);
+
+    readonly Dictionary<long, Played> clips = new();
+    // the events of each character's last clip with events after it ended: the same clip played again (a work step, which the
+    // character repeats with clips without events between) takes them re-armed instead of new ones
+    readonly Dictionary<long, Played> ended = new();
     // the characters' places for the events, one object for all of them (Places)
     Places? places;
 
@@ -27,28 +34,40 @@ internal sealed class CharacterClipEvents
     public int Count => clips.Count;
 
     /// <summary>
-    /// A clip starts on a character: its old events go (their destructors), the clip's events are made.
+    /// A clip starts on a character: its old events go (their destructors), the clip's events are made, or the ones of its last
+    /// play re-armed (<see cref="ClipEventRunner.Rearm"/>) when it is the same clip on the same visual.
     /// </summary>
-    public void Begin(CharacterLayer layer, WorldSounds? sounds, IParticles? particles, CharacterRecord r, CharacterAnimation? clip)
+    public void Begin(CharacterLayer layer, ClipEventContext? context, CharacterRecord r, CharacterAnimation? clip)
     {
-        End(r.Id);
-        if (clip is null || clip.Events.Count == 0) return;
+        if (clips.Remove(r.Id, out var playing))
+        {
+            playing.Events.End();
+            ended[r.Id] = playing;
+        }
+        if (context is null || clip is null || clip.Events.Count == 0) return;
+        if (ended.Remove(r.Id, out var last) && last.Clip == clip && last.Visual == r.Visual && last.Context == context && last.Events.Rearm())
+        {
+            clips[r.Id] = last;
+            return;
+        }
         if (places?.Layer != layer) places = new Places(layer);
-        if (ClipEventRunner.Of(clip.Events, sounds, particles, places, r.Id) is { } events) clips[r.Id] = events;
+        if (ClipEventRunner.Of(clip.Events, context, places, r.Id) is { } events) clips[r.Id] = new Played(clip, r.Visual, context, events);
     }
 
     /// <summary>
-    /// The character goes, or its clip changes: its events go.
+    /// The character goes: its events go.
     /// </summary>
     public void End(long id)
     {
-        if (clips.Remove(id, out var events)) events.End();
+        if (clips.Remove(id, out var playing)) playing.Events.End();
+        ended.Remove(id);
     }
 
     public void Clear()
     {
-        foreach (var events in clips.Values) events.End();
+        foreach (var playing in clips.Values) playing.Events.End();
         clips.Clear();
+        ended.Clear();
     }
 
     /// <summary>
@@ -56,11 +75,11 @@ internal sealed class CharacterClipEvents
     /// </summary>
     public void Tick(CharacterLayer layer, double now, float globalSpeed)
     {
-        foreach (var (id, events) in clips)
+        foreach (var (id, playing) in clips)
         {
             if (layer.Get(id) is not { } r) continue;
             float rate = globalSpeed * r.Speed;
-            events.Tick(now, (float)((now - r.ClipStart) * rate), rate, r.Drawn);
+            playing.Events.Tick(now, (float)((now - r.ClipStart) * rate), rate, r.Drawn);
         }
     }
 

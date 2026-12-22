@@ -67,6 +67,7 @@ public sealed record StreetPlannerChanged(int Player, int State, IReadOnlyList<M
 /// What the presentation and the panels read of one street (sim-boundary.md §6.1).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(StreetAdded), typeof(StreetUpgraded), typeof(EntityRemoved))]
 public interface IStreetView : IEntityView
 {
     /// <summary>
@@ -125,6 +126,7 @@ public readonly record struct FlagStackView(RegistryEntry? Good, int Count, int 
 /// per player in creation order, streets under construction included. Valid between two advances of the tick driver.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IStreetNetView
 {
     /// <summary>
@@ -158,6 +160,7 @@ public interface IStreetNetView
 /// their own cell search, no random draw, never the street net's checksummed path-cost cache or the flags' search marks.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IStreetNetQueries
 {
     /// <summary>

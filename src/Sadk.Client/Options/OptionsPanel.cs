@@ -600,7 +600,7 @@ public sealed partial class OptionsPanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (Visible && e.IsActionPressed("ui_cancel"))
+        if (Visible && e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             Close();

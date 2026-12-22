@@ -236,6 +236,13 @@ public static class OriginalOptions
 
     // ── ApplyOptionValue and LoadOptionValue ──
 
+    // the player chose the settings an original control writes (the file keeps them even at their defaults), then the change
+    static void Chosen(SettingsSection section, params string[] properties)
+    {
+        foreach (var p in properties) section.Choose(p);
+        section.NotifyChanged();
+    }
+
     /// <summary>
     /// <c>ApplyOptionValue</c> S 005e5bd0: option <paramref name="option"/>'s control changed to entry <paramref name="index"/> of
     /// <paramref name="count"/> (a combo box) or to <paramref name="value"/> (a slider); its setting is written and announced.
@@ -254,7 +261,7 @@ public static class OriginalOptions
                 if (modes is not null && index >= 0 && index < modes.Count)
                 {
                     (t.Window.Width, t.Window.Height) = modes[index];
-                    t.Window.NotifyChanged();
+                    Chosen(t.Window, nameof(WindowSettings.Width), nameof(WindowSettings.Height));
                 }
                 break;
             case DisplayMode:
@@ -263,7 +270,7 @@ public static class OriginalOptions
                 if (windowed != (t.Window.Mode == WindowMode.Windowed))
                 {
                     t.Window.Mode = windowed ? WindowMode.Windowed : WindowMode.Fullscreen;
-                    t.Window.NotifyChanged();
+                    Chosen(t.Window, nameof(WindowSettings.Mode));
                 }
                 break;
             case GroundDetail:
@@ -327,23 +334,23 @@ public static class OriginalOptions
             case LobbyInvertMouse: SetUser(t, CoreGameSettings.LobbyInvertMouse, index == 1); break;
             case MasterVolume:
                 t.Audio.Master = value;
-                t.Audio.NotifyChanged();
+                Chosen(t.Audio, nameof(AudioSettings.Master));
                 break;
             case MusicVolume:
                 t.Audio.Music = value;
-                t.Audio.NotifyChanged();
+                Chosen(t.Audio, nameof(AudioSettings.Music));
                 break;
             case EffectVolume:
                 // categories 0 and 3 (the remake's ambience and effects) both
                 t.Audio.Effects = value;
                 t.Audio.Ambience = value;
-                t.Audio.NotifyChanged();
+                Chosen(t.Audio, nameof(AudioSettings.Effects), nameof(AudioSettings.Ambience));
                 break;
             case InterfaceVolume:
                 // category 2 (the remake's interface and voice)
                 t.Audio.Interface = value;
                 t.Audio.Voice = value;
-                t.Audio.NotifyChanged();
+                Chosen(t.Audio, nameof(AudioSettings.Interface), nameof(AudioSettings.Voice));
                 break;
             case ScrollSpeed: SetUser(t, CoreGameSettings.ScrollSpeedName, value); break;
             case BorderScrolling: SetUser(t, CoreGameSettings.BorderScrollingName, index == 1); break;

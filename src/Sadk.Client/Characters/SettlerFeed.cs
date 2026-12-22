@@ -55,7 +55,7 @@ namespace Core.Game.Rendering.Characters;
 /// <c>Repository/ClientBoundaryTests</c> keeps the drawing off the world).
 /// </para>
 /// </summary>
-public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
+public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry) : ISettlerInputs
 {
     sealed class Figure
     {
@@ -167,6 +167,21 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// The settlers the feed knows.
     /// </summary>
     public int Count => figures.Count;
+
+    /// <summary>
+    /// A known settler's render inputs as the records last said them (<see cref="SettlerRenderInputs.None"/> before its first
+    /// change; the match's <see cref="ISettlerInputs"/>); false for a settler the feed does not draw.
+    /// </summary>
+    public bool TryGet(EntityId entity, out SettlerRenderInputs values)
+    {
+        if (figures.TryGetValue(entity.Value, out var f))
+        {
+            values = f.Inputs;
+            return true;
+        }
+        values = SettlerRenderInputs.None;
+        return false;
+    }
 
     /// <summary>
     /// The plain path: every figure, every character record and the tick's length looked up where they are used, the frame's
@@ -496,7 +511,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// render logic); every other settler is the settler definition named <c>&lt;tribe name&gt;_&lt;good name&gt;</c>
     /// (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's <c>gp_setName</c>). With a <paramref name="look"/>
     /// (<c>Settler.Look</c>, a remake addition) the model is the look's and the profession the animation tables are keyed by
-    /// stays the settler's own (<see cref="CharacterSpec.Profession"/>).
+    /// stays the settler's own (<see cref="CharacterSpec.Profession"/>, set when the look differs).
     /// </summary>
     public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour, GoodDef? look = null)
     {
@@ -659,7 +674,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             }
             // HasSlotOverrideForCurrent S 006c61a0: the requested type with the keys B and C the clip was chosen with
             if (layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
-                && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, f.KeyC, r.Spec.Profession, r.Spec.TribeId))
+                && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, f.KeyC, r.Profession, r.Spec.TribeId))
                 anims.Door(building);
         }
         FaceTowards(id, f.Inputs.Work);

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The components' panels of the HUD (docs/remake/mod-api.md §5.6), the remake's own elements (the original has no components):
+     btComponents in the top bar, left of cbMessages in the look of the bar's combo box buttons, shown while the local player has
+     a component that shows a section; playerComponents, the panel it opens under the top bar at the right, in the info boxes'
+     frame; worldComponents, a panel at the quest log's right edge, shown with the log while the world has a component that
+     shows a section. Each panel grows by its sections below its own height (its deployment's), drawn from the slot
+     <ComponentSections/> with the section template of component-sections.xml. Their widgets: src/Sadk.Client/Hud/Widgets/
+     ComponentWidgets.cs, each an entry of core.game.hudWidgets a mod replaces by name. -->
+<Patches>
+  <Patch file="game/ui/layout/menuingame.xml">
+    <Add xpath="/*">
+      <btComponents controltype="button" visible="false" mapping="8 0 124 32" mapping_cursorover="264 0 124 32" mapping_marked="264 0 124 32">
+        <deployment alignx="right" aligny="top" pos="0 0" size="124 32" offset="-692 0"/>
+        <shape texture="ui_ingame"/>
+        <text content="!core.game.components" font="Subline_Garamond" offset="0 -2"/>
+        <tip description="!core.game.components.tip"/>
+      </btComponents>
+      <playerComponents visible="false">
+        <deployment alignx="right" aligny="top" pos="0 0" size="300 52" offset="-6 40"/>
+        <shape texture="ui_ingame" mapping="8 505 512 198" border="16"/>
+        <lbHeadline controltype="label">
+          <text align="left" content="!core.game.components.player" font="Chapter_Garamond" uppercase="true"/>
+          <deployment alignx="none" pos="15 22"/>
+        </lbHeadline>
+        <closeButton controltype="button" template="t_infoboxclosebutton"/>
+        <ComponentSections template="componentSection"/>
+      </playerComponents>
+    </Add>
+    <Add xpath="/*/questlog">
+      <worldComponents controltype="picture" visible="false">
+        <deployment alignx="none" aligny="none" pos="366 40" size="280 52"/>
+        <shape texture="ui_ingame" mapping="8 505 512 198" border="16"/>
+        <lbHeadline controltype="label">
+          <text align="left" content="!core.game.components.world" font="Chapter_Garamond" uppercase="true"/>
+          <deployment alignx="none" pos="15 22"/>
+        </lbHeadline>
+        <ComponentSections template="componentSection"/>
+      </worldComponents>
+    </Add>
+  </Patch>
+</Patches>

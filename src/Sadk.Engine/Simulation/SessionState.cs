@@ -3,8 +3,8 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// What the presentation may read of the session values of a world.
 /// </summary>
-[ReadModel.Published(Publisher = false)]
 [ModApi(Since = "0.3")]
+[ReadModel.Streamed(typeof(SpeedChanged), typeof(NetTickLengthChanged))]
 public interface ISessionView
 {
     /// <summary>

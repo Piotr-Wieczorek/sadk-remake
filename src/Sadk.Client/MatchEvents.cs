@@ -246,8 +246,8 @@ public sealed class MatchEvents
 /// the minimap's changes, the sacrifice effect, the tutorial's pages)</description></item>
 /// <item><term>500 <see cref="ScriptUi"/></term><description>the map script's requests (cinematics, letters, the book, minimap
 /// symbols)</description></item>
-/// <item><term>600 <see cref="Feeds"/></term><description>the renderer's feeds (the map objects, buildings, settlers, ships,
-/// goods)</description></item>
+/// <item><term>600 .. 665</term><description>the renderer's feeds, one consumer each (<see cref="BaseFeeds"/>: the map objects,
+/// buildings, streets, deposits, animals, settlers, ships, goods, the scene's effects)</description></item>
 /// <item><term>700 <see cref="Outcome"/></term><description>the match's end for the local player (the end dialogs)</description></item>
 /// <item><term>800 <see cref="DebugCommands"/></term><description>the run's debug commands</description></item>
 /// <item><term>900 <see cref="Build"/></term><description>the build mode (its menu, the placement, the selection)</description></item>
@@ -268,8 +268,6 @@ public static class BaseRecordConsumers
     public const string Hud = "core.game.hud";
     /// <summary>The map script's requests.</summary>
     public const string ScriptUi = "core.game.scriptUi";
-    /// <summary>The renderer's feeds.</summary>
-    public const string Feeds = "core.game.feeds";
     /// <summary>The match's end for the local player.</summary>
     public const string Outcome = "core.game.outcome";
     /// <summary>The run's debug commands.</summary>
@@ -284,7 +282,7 @@ public static class BaseRecordConsumers
     /// </summary>
     public static class Order
     {
-        public const int MapChanges = 100, Messages = 200, Quests = 300, Hud = 400, ScriptUi = 500, Feeds = 600, Outcome = 700,
+        public const int MapChanges = 100, Messages = 200, Quests = 300, Hud = 400, ScriptUi = 500, Outcome = 700,
             DebugCommands = 800, Build = 900;
     }
 

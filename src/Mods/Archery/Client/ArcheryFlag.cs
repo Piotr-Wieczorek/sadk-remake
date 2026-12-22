@@ -22,5 +22,5 @@ public sealed class ArcheryFlag : IMilitaryFlagProvider
     public bool HasFlag(BuildingDef type) => type.Entry?.Key.StartsWith("archery.tower", StringComparison.Ordinal) == true;
 
     public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) =>
-        new(Active: !inputs.UnderConstruction, Soldiers: 0, Bow: true, Military: false, Zone: 0);
+        new(Active: !inputs.UnderConstruction, Soldiers: 0, SoldierKind: 1, Military: false, Zone: 0);
 }

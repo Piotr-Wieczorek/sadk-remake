@@ -10,6 +10,7 @@ namespace Sadk.Presentation.Assets;
 /// (skeletons, animations, material texture paths) and one <c>ArrayMesh</c> per drawn mesh, one surface per material.
 /// The renderer turns these into its own batch resources; every model goes through this step.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class ModelAsset
 {
     public required SadkModel Data { get; init; }
@@ -38,6 +39,7 @@ public sealed class ModelAsset
     }
 }
 
+[Sadk.Engine.ModApi(Since = "0.4")]
 public static class ModelLoader
 {
     public static void Register(AssetLoaders loaders)

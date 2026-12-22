@@ -67,13 +67,17 @@ public interface IWorldLayer
 /// The layers every world renderer of a kind is made with, in order (docs/remake/mods.md §14.5): a map renderer gets the layers
 /// registered for maps, a lobby renderer those for the lobby village. Each world kind has a registry of its own
 /// (<see cref="Of"/>) whose entries make a layer; a lower order is shown, updated and reported first, and an entry under a
-/// name the kind has already replaces that layer (a mod's own terrain for <c>core.game.terrain</c>) while it stands. A mod
-/// registers in its <c>OnLoad</c>, or marks the layer's class (<see cref="WorldLayerAttribute"/>); the entry goes with the mod:
+/// name the kind has already replaces that layer (a mod's own terrain for <c>core.game.terrain</c>) while it stands. A layer
+/// that has to come after or before another names it (<c>after:</c>, <c>before:</c>): the registry places by constraints of
+/// the order (<see cref="RegistryAnchors.Constraints"/>), so a layer named without an order of its own stands right beside the
+/// one it names, and one with an order moves past the named one only as far as it must. A mod registers in its
+/// <c>OnLoad</c>, or marks the layer's class (<see cref="WorldLayerAttribute"/>); the entry goes with the mod:
 /// <code><![CDATA[
-/// ctx.Register(WorldLayers.Of("core.game.map"), "mymod.grid", () => new GridLayer(), order: 500);
+/// ctx.Register(WorldLayers.Of("core.game.map"), "mymod.grid", () => new GridLayer(), after: "core.game.terrain");
 /// ]]></code>
-/// A renderer made before a registration does not get the layer; <see cref="WorldRenderer.AddLayer"/> adds one to a
-/// single renderer.
+/// A constraint on a name nobody registers, or a cycle of them, is reported in the renderer's load report and in the set's
+/// problems; the layers concerned stand at their orders. A renderer made before a registration does not get the layer;
+/// <see cref="WorldRenderer.AddLayer"/> adds one to a single renderer.
 /// </summary>
 [ModApi(Since = "0.4")]
 public static class WorldLayers
@@ -81,10 +85,17 @@ public static class WorldLayers
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RegistryKey<Func<IWorldLayer>>> keys = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The registry of a world kind's layers (<see cref="WorldRenderer.WorldKind"/>): <c>engine.worldLayers.&lt;kind&gt;</c>.
+    /// The registry of a world kind's layers (<see cref="WorldRenderer.WorldKind"/>): <c>engine.worldLayers.&lt;kind&gt;</c>, placing
+    /// by constraints of the order.
     /// </summary>
     public static RegistryKey<Func<IWorldLayer>> Of(string world) =>
-        keys.GetOrAdd(world, w => new RegistryKey<Func<IWorldLayer>>("engine.worldLayers." + w));
+        keys.GetOrAdd(world, w => new RegistryKey<Func<IWorldLayer>>("engine.worldLayers." + w) { Anchors = RegistryAnchors.Constraints });
+
+    /// <summary>
+    /// What the registrations for a world kind leave unsaid or contradict (<see cref="Registry{T}.Problems"/>): a layer after or
+    /// before one nobody registers, a cycle of such constraints.
+    /// </summary>
+    public static IReadOnlyList<string> Problems(string world) => RegistrySet.Current.Get(Of(world)).Problems;
 
     /// <summary>
     /// A new layer of every entry registered for a world kind, in order.
@@ -101,9 +112,11 @@ public static class WorldLayers
 
 /// <summary>
 /// Registers the class as a layer of a world kind's renderers (<see cref="WorldLayers"/>) for the mod it belongs to, when the
-/// mod set is loaded: the class implements <see cref="IWorldLayer"/> and has a constructor the mod's objects can fill.
+/// mod set is loaded: the class implements <see cref="IWorldLayer"/> and has a constructor the mod's objects can fill. It
+/// stands at its <see cref="RegistryEntryAttribute.Order"/>, or after or before a named layer (<see cref="After"/>,
+/// <see cref="Before"/>; without an order right beside it).
 /// <code><![CDATA[
-/// [WorldLayer("core.game.map", "mymod.grid", Order = 500)]
+/// [WorldLayer("core.game.map", "mymod.grid", After = "core.game.terrain")]
 /// public sealed class GridLayer : IMapLayer { … }
 /// ]]></code>
 /// </summary>
@@ -120,10 +133,20 @@ public class WorldLayerAttribute(string world, string name) : RegistryEntryAttri
     /// </summary>
     public string Name { get; } = name;
 
+    /// <summary>
+    /// The name of a layer this one comes after, or null.
+    /// </summary>
+    public string? After { get; set; }
+
+    /// <summary>
+    /// The name of a layer this one comes before, or null.
+    /// </summary>
+    public string? Before { get; set; }
+
     public override void Register(RegistrySet scope, Type type, string owner, Func<object> create)
     {
         if (!typeof(IWorldLayer).IsAssignableFrom(type)) throw new InvalidOperationException("the class is not an IWorldLayer");
-        scope.Register(WorldLayers.Of(World), Name, () => (IWorldLayer)create(), owner, Order);
+        scope.Register(WorldLayers.Of(World), Name, () => (IWorldLayer)create(), owner, GivenOrder, After, Before);
     }
 }
 
@@ -211,7 +234,8 @@ public partial class WorldRenderer : Node3D
     /// a test's) is advanced by whoever made it. The shaders' time globals (<c>sadk_time</c>) stay the game clock's, so what a
     /// shader times by itself (the characters' skinning) follows the game clock in any renderer.
     /// </summary>
-    public PresentationClock Clock { get; init; } = PresentationClock.Current;
+    [ModApi(Since = "0.4")]
+    public IPresentationClock Clock { get; init; } = PresentationClock.Current;
 
     /// <summary>
     /// Whether a world is shown.
@@ -478,6 +502,7 @@ public partial class WorldRenderer : Node3D
         if (IsShowing)
         {
             ReportWorld(lines);
+            foreach (var problem in WorldLayers.Problems(WorldKind)) lines.Add("layers: " + problem);
             foreach (var l in layers) l.Report(lines);
             Environment.Report(lines);
             ReportWorldProblems(lines);

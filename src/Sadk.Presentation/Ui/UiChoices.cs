@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Godot;
 
 namespace Sadk.Presentation.Ui;
@@ -33,8 +34,8 @@ public interface IUiWidget
 /// a nine-slice), the chosen entry's text on it (the header button's caption, fitted with <c>...</c>), the member <c>button</c> (the arrow) and a drop-down of the member <c>item</c>,
 /// one per entry, <c>dropdownoffset</c> below the box's top. The entries are the layout's <c>string0..</c> (<c>size</c> of them,
 /// text keys) and those code adds; <c>selection</c> is chosen first. The drop-down goes into <see cref="PopupLayer"/> (the
-/// screen's last child, so it draws over the rows below and takes the clicks first) and closes on a choice or a click
-/// elsewhere. The original's keyboard handling of the list is left out.
+/// screen's last child, so it draws over the rows below and takes the clicks first), stands where <see cref="DropDownRules"/>
+/// puts it and closes on a choice or a click elsewhere. The original's keyboard handling of the list is left out.
 /// </summary>
 public sealed partial class UiCombo : Control, IUiWidget
 {
@@ -287,7 +288,7 @@ public sealed partial class UiCombo : Control, IUiWidget
             if (fontSize is { } fs) label.AddThemeFontSizeOverride("font_size", fs);
             row.Pressed += () => Choose(index);
         }
-        LiftAboveScreenBottom(layer, rows);
+        LayOut(layer, catcher, rows, at);
     }
 
     /// <summary>
@@ -302,6 +303,80 @@ public sealed partial class UiCombo : Control, IUiWidget
         float overflow = layer.GetGlobalRect().Position.Y + last.Position.Y + last.Size.Y - layer.GetViewportRect().Size.Y;
         if (overflow <= 0) return;
         foreach (var row in rows) row.Position -= new Vector2(0, overflow);
+    }
+
+    /// <summary>
+    /// The layouts' vertical scroll bar a drop-down taller than the screen gets (<c>templates.xml</c>'s <c>sliderV</c>, the one
+    /// the save list's <c>listbox</c> uses).
+    /// </summary>
+    public const string ScrollTemplate = "sliderV";
+
+    /// <summary>
+    /// The scroll bar of the open drop-down, when it has one (<see cref="DropDownRules.Place"/>).
+    /// </summary>
+    public UiSliderEx? DropdownScroll { get; private set; }
+
+    // the rows where DropDownRules puts them, in the layer's units: all of them, or the screen's worth with the scroll bar at
+    // their right and the wheel over them stepping it; the chosen entry among the rows shown first. Each row stays its entry's:
+    // a click on a shown row chooses that entry
+    void LayOut(Control layer, Control catcher, List<Control> rows, Vector2 at)
+    {
+        DropdownScroll = null;
+        if (rows.Count == 0) return;
+        float rowHeight = rows[0].Size.Y;
+        var (top, bottom) = ScreenSpan(layer);
+        var place = DropDownRules.Place(at.Y, rowHeight, rows.Count, top, bottom);
+        if (place.Visible >= rows.Count)
+        {
+            for (int i = 0; i < rows.Count; i++) rows[i].Position = new Vector2(at.X, place.Top + i * rowHeight);
+            return;
+        }
+        float width = rows.Max(r => r.Size.X);
+        var bar = DropdownScroll = Scrollbar(catcher, new Vector2(at.X + width, place.Top), place.Visible * rowHeight);
+        var scroll = bar?.State ?? new SliderExState();
+        void Show()
+        {
+            int first = scroll.Value;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                rows[i].Visible = i >= first && i < first + place.Visible;
+                rows[i].Position = new Vector2(at.X, place.Top + (i - first) * rowHeight);
+            }
+        }
+        scroll.Moved += Show;
+        scroll.SetCount(DropDownRules.Steps(rows.Count, place.Visible));
+        scroll.SetValue(DropDownRules.FirstShown(selected, rows.Count, place.Visible), notify: false);
+        Show();
+        // the wheel over a row steps the list, as over a list box's row (Button::OnMouseWheel S 004aed50); over the bar the
+        // bar's own (SliderEx::OnMouseWheel S 004b93a0)
+        foreach (var row in rows)
+            row.GuiInput += ev =>
+            {
+                if (ev is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w) return;
+                scroll.StepValue(DropDownRules.WheelStep(w.ButtonIndex == MouseButton.WheelDown), notify: true);
+                row.AcceptEvent();
+            };
+    }
+
+    // the viewport's top and bottom in the layer's units (its transform with the canvas's: a scaled or moved layer too)
+    static (float Top, float Bottom) ScreenSpan(Control layer)
+    {
+        var toLayer = layer.GetGlobalTransformWithCanvas().AffineInverse();
+        var screen = layer.GetViewportRect();
+        return ((toLayer * screen.Position).Y, (toLayer * screen.End).Y);
+    }
+
+    // the scroll bar of the template, its track as high as the rows less its arrows above and below it (the template's arrows
+    // stand outside the track: 27 pixels above, 28 below), at the rows' right; null without the template
+    UiSliderEx? Scrollbar(Control parent, Vector2 at, float height)
+    {
+        if (ui is null || ui.Templates.Template(ScrollTemplate) is not { } template) return null;
+        var (above, below) = DropDownRules.ArrowRoom(template, ui.Screen);
+        float track = MathF.Max(height - above - below, 0f);
+        var e = ui.Templates.Element(new XElement("slider", new XAttribute("template", ScrollTemplate),
+            new XElement("deployment", new XAttribute("pos", FormattableString.Invariant($"{at.X} {at.Y + above}")),
+                new XAttribute("size", FormattableString.Invariant($"{template.Rect(parent.Size, ui.Screen).Size.X} {track}")))));
+        return ui.Build(e, parent, parent.Size, "sliderex") as UiSliderEx;
     }
 
     /// <summary>
@@ -323,6 +398,76 @@ public sealed partial class UiCombo : Control, IUiWidget
     }
 
     public override void _ExitTree() => CloseDropdown();
+}
+
+/// <summary>
+/// Where a combo box's drop-down stands, in the units of the layer it opens in (<see cref="UiCombo"/>):
+/// <list type="number">
+/// <item><description>below the box, <c>dropdownoffset</c> under its top, when its rows end on the screen;</description></item>
+/// <item><description>else lifted so that its last row ends on the screen's bottom (<c>DropDownMenu::LayoutItems</c> S 004b29c0:
+/// when the box's top plus <c>dropdownoffset</c> plus the rows' heights pass 1.0 of the screen, each row's y gains
+/// <c>1.0 − listEnd − boxTop</c>);</description></item>
+/// <item><description>a list taller than the screen [the remake's own: the original lifts it too, and its first rows leave the
+/// screen's top, out of reach] shows as many rows as the screen holds, ending on its bottom, with the layouts' vertical scroll
+/// bar (<see cref="UiCombo.ScrollTemplate"/>) and the wheel stepping it a row at a time; it opens with the chosen entry among
+/// them.</description></item>
+/// </list>
+/// </summary>
+public static class DropDownRules
+{
+    /// <summary>
+    /// The list's top and how many of its rows show (<paramref name="count"/> when it needs no scroll bar).
+    /// </summary>
+    public readonly record struct Placement(float Top, int Visible);
+
+    /// <summary>
+    /// The place of a list of <paramref name="count"/> rows of <paramref name="rowHeight"/> that would start at
+    /// <paramref name="below"/> (the box's top plus <c>dropdownoffset</c>), on a screen from <paramref name="screenTop"/> to
+    /// <paramref name="screenBottom"/>.
+    /// </summary>
+    public static Placement Place(float below, float rowHeight, int count, float screenTop, float screenBottom)
+    {
+        float height = count * rowHeight;
+        if (below + height <= screenBottom) return new Placement(below, count);
+        if (screenBottom - height >= screenTop) return new Placement(screenBottom - height, count);
+        int visible = Math.Clamp((int)((screenBottom - screenTop) / rowHeight), 1, count);
+        return new Placement(screenBottom - visible * rowHeight, visible);
+    }
+
+    /// <summary>
+    /// The scroll bar's steps (<see cref="SliderExState.SetCount"/>): one per first row the list can show; 0 (none) when every
+    /// row shows.
+    /// </summary>
+    public static int Steps(int count, int visible) => count > visible ? count - visible + 1 : 0;
+
+    /// <summary>
+    /// The first row shown when the list opens: the chosen entry, as high in the list as its end allows (row 0 with none).
+    /// </summary>
+    public static int FirstShown(int selected, int count, int visible) => Math.Clamp(selected, 0, Math.Max(0, count - visible));
+
+    /// <summary>
+    /// The row under the <paramref name="shown"/>th row slot of a list scrolled to <paramref name="first"/>.
+    /// </summary>
+    public static int EntryAt(int first, int shown) => first + shown;
+
+    /// <summary>
+    /// The wheel's step: down shows later rows (<c>ListBox2::OnMouseWheel</c> S 004b80e0's direction).
+    /// </summary>
+    public static int WheelStep(bool down) => down ? 1 : -1;
+
+    /// <summary>
+    /// The room the scroll bar's arrows take above and below its track: how far the member <c>Decrease</c> reaches above the
+    /// bar's top and <c>Increase</c> below its bottom (in <c>sliderV</c> 27 and 28 pixels).
+    /// </summary>
+    public static (float Above, float Below) ArrowRoom(UiElement bar, Vector2 screen)
+    {
+        var size = bar.Rect(Vector2.Zero, screen).Size;
+        var decrease = bar.Child("Decrease");
+        var increase = bar.Child("Increase");
+        float above = decrease.Exists ? MathF.Max(0f, -decrease.Rect(size, screen).Position.Y) : 0f;
+        float below = increase.Exists ? MathF.Max(0f, increase.Rect(size, screen).End.Y - size.Y) : 0f;
+        return (above, below);
+    }
 }
 
 /// <summary>

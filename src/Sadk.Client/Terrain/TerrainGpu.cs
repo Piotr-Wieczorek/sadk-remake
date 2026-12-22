@@ -68,24 +68,24 @@ internal sealed class TerrainGpu : IDisposable
     /// <summary>
     /// Every global of the shader with its type and value before a map sets it.
     /// </summary>
-    public static IEnumerable<(string Name, GlobalType Type, Variant Value)> Globals
+    public static IEnumerable<RenderGlobals.Global> Globals
     {
         get
         {
-            yield return (HeightsGlobal, GlobalType.Sampler2Darray, default);
-            yield return (NormalsGlobal, GlobalType.Sampler2Darray, default);
-            yield return (TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
-            yield return (LayersGlobal, GlobalType.Sampler2Darray, default);
-            yield return (LayerTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
-            yield return (PatternsGlobal, GlobalType.Sampler2D, default);
-            yield return (ScalesGlobal, GlobalType.Sampler2Darray, default);
-            yield return (ScaleTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
-            yield return (GridGlobal, GlobalType.Vec4, new Vector4(1, 1, 0, 0));
-            yield return (SmoothGlobal, GlobalType.Bool, false);
-            yield return (ScaledGlobal, GlobalType.Bool, false);
-            yield return (TintShallowGlobal, GlobalType.Vec4, new Vector4(1, 1, 1, 0));
-            yield return (TintDeepGlobal, GlobalType.Vec4, new Vector4(1, 1, 1, 0));
-            for (int i = 0; i < PictureSlots; i++) yield return (PicturesGlobal(i), GlobalType.Sampler2Darray, default);
+            yield return new(HeightsGlobal, GlobalType.Sampler2Darray, default);
+            yield return new(NormalsGlobal, GlobalType.Sampler2Darray, default);
+            yield return new(TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
+            yield return new(LayersGlobal, GlobalType.Sampler2Darray, default);
+            yield return new(LayerTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
+            yield return new(PatternsGlobal, GlobalType.Sampler2D, default);
+            yield return new(ScalesGlobal, GlobalType.Sampler2Darray, default);
+            yield return new(ScaleTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
+            yield return new(GridGlobal, GlobalType.Vec4, new Vector4(1, 1, 0, 0));
+            yield return new(SmoothGlobal, GlobalType.Bool, false);
+            yield return new(ScaledGlobal, GlobalType.Bool, false);
+            yield return new(TintShallowGlobal, GlobalType.Vec4, new Vector4(1, 1, 1, 0));
+            yield return new(TintDeepGlobal, GlobalType.Vec4, new Vector4(1, 1, 1, 0));
+            for (int i = 0; i < PictureSlots; i++) yield return new(PicturesGlobal(i), GlobalType.Sampler2Darray, default);
         }
     }
 
@@ -778,8 +778,9 @@ internal sealed class TerrainGpu : IDisposable
         Span<float> row = table.AsSpan(d * RowTexels * 4, RowTexels * 4);
         row.Fill(-1);
         row[16] = row[17] = row[18] = row[19] = 0;
-        if (record?.Pattern is not { } def || types.Get(def.Type) is null) return;
-        type[d] = def.Type;
+        if (record?.Pattern is not { } def || types.Get(def.Type) is not { } drawn) return;
+        // a type the table lacks is drawn as its default (TerrainTypes.Default): the runs and the row carry the default's number
+        type[d] = drawn.Id;
         var tex = record.TextureSource ?? def;
         (int Array, int Layer) none = (-1, -1);
         (int Array, int Layer) Of(string? reference) =>
@@ -793,7 +794,7 @@ internal sealed class TerrainGpu : IDisposable
         row[0] = diffuse.Array; row[1] = diffuse.Layer; row[2] = normal.Array; row[3] = normal.Layer;
         row[4] = depth.Array; row[5] = depth.Layer; row[6] = mask.Array; row[7] = mask.Layer;
         row[8] = def.TexScale[0]; row[9] = def.TexScale[1]; row[10] = def.NrmScale[0]; row[11] = def.NrmScale[1];
-        row[12] = def.SpecularIntensity; row[13] = def.SpecularPower; row[14] = def.ParallaxHeight; row[15] = def.Type;
+        row[12] = def.SpecularIntensity; row[13] = def.SpecularPower; row[14] = def.ParallaxHeight; row[15] = drawn.Id;
         if (hasMask[d])
         {
             var key = arrays[mask.Array].Key;

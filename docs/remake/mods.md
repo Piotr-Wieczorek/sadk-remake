@@ -119,7 +119,7 @@ editor tooling. Machine-written files (conversion records, caches) are JSON.
 
 | Source | Location | Notes |
 |---|---|---|
-| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (sadk-remake `src/Mods`: the gameplay mods, `sadk-mcp`, `tools.assetbrowser`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
+| the player's mods | `<game folder>/mods/<id>/` or `<game folder>/mods/<id>.zip`; the mods that ship with the game (sadk-remake `src/Mods`: the gameplay mods, `tools.assetbrowser`) are among them; the built-in `core.*` are in `<game folder>/base/` | enabled per profile; a mod with `<EnabledByDefault>true</EnabledByDefault>` is on unless the profile switches it off; the built-in mods are always on and never stored |
 | received from peers | `<game folder>/mods/received/<id>-<version>-<hash>/` | kept apart from the player's own; used only for matches that need them; pruned by age |
 | development | folders given with `--mod-dir=<folder>[;<folder>]` | for working on a mod without copying it; wins over a player mod of the same id |
 
@@ -233,11 +233,30 @@ type within its choices or range, a key of its registry kind) [implemented, 0.4.
 `ComputerPlayerSystem` (`ChosenProfiles`) for computers only, chooses the AI profile a computer slot plays: empty, the
 default, its level's (the original's rule, S 005abb60), else the key of an `aiProfile` entry. The base rule `ai.profile`
 (`CoreGameAiProfile`) answers the chosen profile, else the level's; a mod's layer hears the choice as
-`AiProfileQuery.Chosen`. The set-ups list every profile the data offers (`AiProfileDef.Offered`, true unless a mod withdraws
-one) by its title (`AiProfileDef.Title`, else its level's text, else its `ai_setName` name), the default first as
-`!core.game.aiProfile.default`. The setting sits on the system and not on the base rule: a rule with a slot parameter is
-match-bound and records its fingerprint in every match's checksum, which a system's parameter does not, so a match at the
-default keeps its identity, its set-up bytes and its checksum.
+`AiProfileQuery.Chosen`. The setting is unlisted: a computer row's difficulty list sets it (below). The setting sits on the
+system and not on the base rule: a rule with a slot parameter is match-bound and records its fingerprint in every match's
+checksum, which a system's parameter does not, so a match at the default keeps its identity, its set-up bytes and its
+checksum.
+
+**A computer seat's difficulty** [implemented, 0.4.0; the maintainer's decision of 2026-12-21]. A row of the free game and of a
+room says who sits there in its type combo (row 0: `!Player` or `!core.game.ai`, "AI"; the others `!Closed` or "AI", a room's also
+open and a human by name; the original lists `!CPU Easy` .. `!CPU Hard` there, S 005e8820 and the room's S 004550f0), its tribe,
+and for a computer one difficulty list `PlayerDifficulty` (`Core.Game.Rendering.FreeGame.AiDifficulties`, core.game's
+`patches/ai-difficulty.xml`, under the tribe where the original's avatar stands): the levels the data offers
+(`AiLevels`, their `LevelText`: core.game's `!core.game.ai.easy`, `.medium`, `.hard`, "Easy", "Medium", "Hard"), then every AI profile that is no level and that the data offers (`AiProfileDef.Offered`), by its
+title (`AiProfileDef.Title`, else its `ai_setName` name), in definition order. A human's or a closed row shows none and keeps
+the place empty. The seat's difficulty is two values of the set-up: its level (`MatchSlot.AiLevel`, a room's
+`SessionSlot.AiLevel`) and its chosen profile (`core.game.aiProfile`). A level sets the level and takes the profile away, so the
+profile follows the level as in the original; a profile sets it and the level its `AiProfileDef.Level` where the set-ups offer
+that level (0, the default, is the lowest), else the seat keeps its level (the level names the computer player and is played
+should the profile be missing later). core.game withdraws the campaign's three profiles (`ai_c2_catapult`, `ai_c5_pirates`,
+`ai_c6_severin`: `Offered="false"` in its `defs/ai-levels.xml`); a map script still starts them (`logic.ai_enable`), and a world
+plays whatever profile its set-up holds. A mod's profile is listed without anything else; a mod withdraws its own with
+`Offered="false"`, and a level it withdraws (`LevelText=""`) becomes a listed profile unless it withdraws that too. A set-up
+of the former slot column shows its entry: a chosen level's profile as that level, a profile not offered (or one no mod
+defines) as the seat's level, said once in the log; a room's host gives such a seat its level. The free game takes no profile
+it does not offer (`FreeGameSetup.SetValue`); a room's host refuses a level or a profile the list does not offer
+(`NetSessionOptions.AcceptAiLevel`, `AcceptComputerValue`: no message changed).
 
 **The slot column** [implemented, 0.4.0]. The free game's and a room's player rows show every listed slot setting of the set
 (`ModSettings.IsListed`: one declared `Unlisted` is left to the mod's own screens) as a control under the row's kind and tribe,
@@ -249,14 +268,14 @@ control's tip. A mod registers a control kind of its own (`SlotControlKinds.Regi
 default takes the slot's own value away, so a set-up of the defaults keeps its bytes. In a room the host sets any slot's
 values (`NetSession.SetSlotValues`, a computer's too), a player its own (`SendSlotValues`); a save's room changes none. The
 column's place is data: core.game's layout patch (`patches/slot-settings.xml`) adds the templates `SlotSettingsTemplate` (the
-column at y 41 of a row, where the original's avatar stands, which the remake does not draw; `spacing` 19, the step of the
-row's kind and tribe combos), `SlotSettingCombo` (the row's own combo, `MatchmakingCombobox`), `SlotSettingEdit`,
+column at y 60 of a row, below the difficulty list at y 41, where the original's avatar stands, which the remake does not
+draw; `spacing` 19, the step of the row's kind and tribe combos; two places), `SlotSettingCombo` (the row's own combo, `MatchmakingCombobox`), `SlotSettingEdit`,
 `SlotSettingMore` and `SlotSettingsPanel` to both layouts, and a set with slot settings puts a `SlotSettings` container into
 the row template of its copy of the layout. The set-ups have no edit field of their own: a free text takes the look the room
 gives its own text fields, the password's and the bet's (`NormalDialog_Button` of `lobbySetupGameDialog.xml`, a framed field;
 the edit field's own sprite would stand unseen on the dark row). A row shows a setting for computers only in a computer's row
 alone and places its shown controls again when the slot's kind changes (`SlotColumnRow.Show`). The column holds as many
-controls as its template's height has steps of its spacing, three; a row with more to show holds two and in the third place
+controls as its template's height has steps of its spacing, two; a row with more to show holds one and in the second place
 the opener of the rest (`SlotSettingMore`, captioned `!core.game.slotcolumn.more` with their count), which opens them in a
 panel of the row's frame (`containerBlack`) under the opener, over the rows below, closed by a click beside it, as a combo box
 opens its list: the original's rows hold no more controls than they show, and a list that does not fit opens over what lies
@@ -311,11 +330,30 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
 - Both options screens are made from the registry: core.game's panel in the original's look (a section named like one
   of the original's groups takes that group's bar and title; tab buttons beyond the template's eight go on along its
   row, 90 apart [the remake's own]) and the engine's own screen without core.game (which has no key bindings).
-- **The settings sections** [implemented, 0.4.0]: an item `<section type>.<property>` names a setting of a section
-  registered in `EngineOptions.Sections` (`SettingsSections`: the object, its owner and the prefix of its controls'
-  names; the engine registers its six, `RenderSettings` .. `UpdateSettings`), and the builder, both screens and the panel
-  find it there, not in a list of types. Where a section is stored is the host's (`GameFolderSettings.Bind`): [TODO] a
-  section a mod registers is shown and changed, but neither stored nor placed by anything yet.
+- **The settings sections** [implemented, 0.4.0]: an item `<key>.<property>` names a setting of a section registered in
+  `EngineOptions.Sections` (`SettingsSections`: the object, its owner and the prefix of its controls' names; the engine
+  registers its six, `RenderSettings` .. `UpdateSettings`), and the builder, both screens and the panel find it there, not
+  in a list of types. A section's key is its owner's: an engine section's its type's name (`RenderSettings.Shadows`, the
+  items of 0.3), another owner's `<owner>/<element>` (`mymod/Mist.Density`), so two mods' sections of one element or one type
+  name stay apart. A mod registers a section of its player's preferences through its context
+  (`ModContext.AddSettingsSection`, owned by the mod and taken away when it unloads); it declares its place by its attribute
+  (`[SettingsSection("Mist", "!mymod.mist", Tab = "graphics")]`: a group of all its settings, titled by its text prefix, on
+  the tab named, else on the mod's own tab; `OptionsRegistry.AddSections`, after the mods' settings and before the key
+  bindings). The game keeps it in `settings.xml` under `<Mod id="<mod id>">` (`GameFolderSettings.Follow`): read when the
+  mod registers it, written when it changes and when the mod unloads, the element kept while the mod is not loaded. A
+  section is a preference of the player's alone, never a match's value (a match's or slot's value is a match or slot
+  setting of `ModSettings`).
+- **What is stored** [implemented, 0.4.0; the maintainer, 2026-12-21]: the settings the player chose, an explicit choice
+  equal to today's default included; an untouched setting is not stored, so a default a later version changes reaches it.
+  A section's setting is chosen when the file had a valid value for it, when a control or a preset set it
+  (`SettingInfo.Set`), when code that sets its property marked it (`SettingsSection.Choose`), or when it differs from its
+  default as the file is written; `SettingInfo.Reset` and the engine screen's Defaults make it untouched again, and its
+  attribute leaves the file. A value the file has wrong is reported, runs at its default and leaves the file at the next
+  save. A file written before 0.4 holds every value: all are kept as chosen, since which the player chose cannot be told.
+  The key bindings likewise: an action the player rebound is kept, one at its declaration's defaults is not
+  (`InputSettings.IsBound`, `InputActions.ResetToDefault` takes it out again). A mod's settings in the profile were stored
+  that way already (`ModSettings.Set`, the screen's Defaults removes them). Elements and attributes the game does not know
+  survive every save.
 - **Typed items** [implemented, 0.4.0]: core.game's panel makes each setting an `OptionsItem` (its descriptor, control
   name, label and a list's values with their texts; `OptionsItem.OfEngine`, `OfMod`) and shows it by the first control
   kind that takes it (`OptionsControlKinds.Of`): the kinds a mod registers on `OptionsControlKinds.Registry`
@@ -1199,9 +1237,12 @@ Work, in this order:
      are a later extension.
    - core.game implements every base rule as the original's rule with its bugs fixed (§9.4), with addresses; the
      original's behaviour is named `[original-bug] S <address>` in the doc comment (`Core.Game.Rules`).
-   - Saves (remake part v3) and command logs (format 6) record each rule's layers with the rest of the match identity
-     ([sim-boundary.md](sim-boundary.md) §9.1); a load or replay with other rules warns. The rule set's fingerprint enters the world checksum and state hash only when a rule has more than one
-     layer, so a match with core.game's rules alone records none.
+   - Saves (remake part v3) and command logs (format 6) record the layers of each rule that goes beyond the base game (a
+     mod's layer, or one a match setting decides; [mod-api.md](mod-api.md) U4) with the rest of the match identity
+     ([sim-boundary.md](sim-boundary.md) §9.1); a load or replay with other rules warns. A rule of core.game's layers alone is
+     not recorded, so a rule core.game opens changes no save. The rule set's fingerprint enters the world checksum and state
+     hash only when a rule has more than one layer or a layer reads a match setting, so a match with core.game's rules alone
+     writes none.
    - Mods may declare rules of their own under their id.
    - First rules: `production.productAmount` (`GetEntryWithModifiers` S 00661c50 with its literal-`corn` compare at
      S 00661c6f, `ApplyAmountDoubling` S 00663450; read by `DeliverProducts` S 00565990, `PutDownPackage::Update`
@@ -1283,9 +1324,9 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   figure's work object) through the engine view `IWorkBehaviourView.TraitsOf(type)`. core.game's 12 behaviours
   (`src/Sadk.Simulation/Work/`) are the former `switch` branches moved as they were, with their addresses;
   `BuildingWorkingMode` stays the original's data value, which the computer player's port, the definition's validation,
-  the product-buff test and the product-amount rules still read. The match identity records the behaviours (form 2, a
-  part `Named`) and the world checksum adds their fingerprint only when more than one mod registered, so the base game's
-  saves and checksums are the original's. Proof: per-tick checksums, state hashes and saves of sessions with every
+  the product-buff test and the product-amount rules still read. The match identity records the names a mod's class stands
+  under or a match setting decides (form 2, a part `Named`; mod-api.md U4) and the world checksum adds the fingerprint of every
+  name only when more than one mod registered, so the base game's saves and checksums are the original's. Proof: per-tick checksums, state hashes and saves of sessions with every
   working mode byte-identical before and after.
 - **The step library** [implemented, sadk-remake r3-salzfeld]: core.game's `StepBehaviour : WorkBehaviour` (`[ModApi]`,
   `src/Sadk.Simulation/Work/StepBehaviour.cs`), whose subclass plans the worker's `Job` (`Plan(in WorkContext)`, a function
@@ -1400,7 +1441,7 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   served, a stroke on a site) are made only while they are wanted [implemented, 0.4.0]: a handler of either side wants its
   type, a record consumer declares it (`MatchEvents.Want<T>`, `World.Interest`), and a base match makes none of them
   (mod-api.md M5). What a part needs of the world beyond its events it
-  asks (`MatchContext.Ask`, a standing `ISimHost.Watch`) or takes from what the main thread has (the fixed values, the
+  asks (`MatchContext.Ask`, a standing `MatchContext.Watch`) or takes from what the main thread has (the fixed values, the
   grid mirror, the roster `MatchContext.Players`): the main thread of a match reads no live world (sim-boundary.md §4.4;
   the SDK guide's "What a part reads of the world"; `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` keeps the
   shipped mods to it) [implemented, P3-2 phase A].
@@ -1512,17 +1553,16 @@ named implementations, the base game's code moves into its base implementation u
     costs one dictionary read when it appears and when it goes; the tick walks an array of the ticking states that is
     rebuilt only when one comes or goes; a lookup and a tick allocate nothing (`ComponentStoreTests`).
   - *Read.* `IComponentView` answers for any entity id and any holder (the store implements it; core.game's village
-    offers it as the world's view). `ComponentAction` reaches any entity's component.
+    offers it as the world's view). `ComponentAction` reaches any holder's component (its kind and id, version 2).
   - *The shipped mods on it:* Archery's wounds (`archery.wounds` on a settler), Guild's planks (`guild.planks` on a
     sawmill), WarehouseBan's bans (`warehouseban.bans` on a depot), NavalCombatFix's lent ships, defence holds and waits
     (`navalcombatfix.lent`, `.hold`, `.pickup`, `.invasionWait` on a ship), BuilderProfession's promise
     (`builderprofession.promise` on a builder; his look only draws it) and Hill's victory condition (`hill.held` on a
     player: the ticks it held the hill). A victory condition keeps what it remembers of a player as a component of the
     player (`ComponentHolder.Player`), of the match as one of the world (`ComponentHolder.World`).
-  - [TODO] the info box's rows are four closed records drawn by a closed switch (`ComponentSectionsView`): a row-kind
-    registry belongs to the presentation registries; a place in the interface and a button's command for a player's or
-    the world's component; a component's view stays a question a box asks on the simulation thread, a stream only where
-    the world's drawing needs it ([mod-api.md](mod-api.md) §5.6). Rows in `docs/known-bugs.md`.
+  - *On screen* [implemented, 0.4.0]: the rows' kinds as a registry (`core.game.componentRows`), an entity's sections in
+    its info box whatever its kind, a player's in the top bar's panel, the world's beside the quest log, each asked only
+    while it is shown ([mod-api.md](mod-api.md) §5.6).
 - **Mod states by name** [implemented, 0.4]. A state machine of the base game that a mod's piece extends (the ship's
   ferry `navy.ferry`, mission `navy.militaryMission` and expedition `navy.expedition`, the street carrier `carrier.street`,
   the soldier `military.soldierJobs`, a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
@@ -1562,16 +1602,19 @@ named implementations, the base game's code moves into its base implementation u
 - **Panel sections** [implemented, sadk-remake s2-components]. A component state that implements `IInspectable`
   (`[ModApi]`) has a title (a text key) and describes rows: `ComponentText` (a text key), `ComponentBar` (a label, a value
   and its maximum, drawn as `value/maximum` and a bar), `ComponentGood` (a good and a count) and `ComponentButton` (a text
-  key and an action id). The simulation evaluates them and the presentation reads them through the view
-  `IComponentView.SectionsOf(entity)` (the village offers it), plain records, so the client stays on views
-  (ClientBoundaryTests); every building info box part has them as `InfoBoxPart.Sections`. The building info boxes get a
+  key and an action id), and a mod's own rows drawn by the kinds of `core.game.componentRows`. The simulation evaluates
+  them and the presentation reads them through the view `IComponentView.SectionsOf(holder)` (the village offers it), plain
+  records, so the client stays on views (ClientBoundaryTests); every info box part has the selected entity's as
+  `InfoBoxPart.Sections` with their `Holder`. The info boxes get a
   `<ComponentSections template="componentSection"/>` slot (core.game's `patches/component-sections.xml` adds it to the
-  production, mine, catapult, default, store, territory, barracks and construction boxes of `menuingame.xml` and puts the
+  production, mine, catapult, default, store, territory, barracks, construction, ship, flag and street boxes of `menuingame.xml` and puts the
   section template `componentSection` into `templates.xml`: its margins and line heights as attributes, the elements of
   a title, a text, a value, a bar, a good's picture and a button as children); the box grows by the selected building's
   sections below the original's members and is built again when their shape changes; a box without components looks as
-  before. A button sends the core.game command `ComponentAction(Entity, Component, Action)` (`core.game.componentaction`),
-  validated and executed by the component type (`IComponentType.Validate`, `Execute`) like any command.
+  before. A player's sections show in the top bar's panel, the world's beside the quest log (`patches/component-panels.xml`,
+  [mod-api.md](mod-api.md) §5.6). A button sends the core.game command `ComponentAction(Entity, Component, Action, Kind)`
+  (`core.game.componentaction` version 2, the holder's kind and id), validated and executed by the component type
+  (`IComponentType.Validate`, `Execute`) like any command.
 - **The carriers' decision points.** Named contracts in core.game with today's code as the base implementation, moved
   as it is with its addresses and proven byte-identical: `transport.flagAdmission` (may a settler put his package down
   here: `Transport_CarrierTryPlacePackageOnFlag` S 0064dae0, asked by carriers, workers and builders alike),
@@ -1795,8 +1838,9 @@ definition, an implementation registered by name, the base game's code moved as 
     sacrifice system; who a sacrifice may be aimed at is `sacrifice.targets` (the original's two branches of
     `SacrificeDef.Target`, a definition's own group in `SacrificeDef.TargetGroup`), asked only while a mod layers it, the
     computer players' choice of a target included.
-  A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
-  implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
+  A save's or log's identity lists the rules beyond the base game (mod-api.md U4); a rule one side records alone compares as
+  equal while its layers are the base game's (`MatchIdentity.Compare` with `SimulationCatalog.BaseOwners`), so files from
+  before a new rule, and files of before U4 that listed the base game's rules, load without a warning. Left in these
   areas: the remaining fixed decisions (the supplier search S 00557da0, a step of `transport.goodsOrders` since 0.4.0; the stack and swap tests, the catapults, the fight
   cell search, the coast and expedition queries), setters of packages, flags, fights and ships, and the systems' own
   cross-system calls turned into events.
@@ -1828,7 +1872,7 @@ definition, an implementation registered by name, the base game's code moved as 
     `SendHome`, `Remove`, `Npc.MoveTo`, `SpawnAnimal`, `Kill`), `OnSettlerSpawned`/`OnSettlerRemoved`,
     `PlayerTable.ChangeTeam` (S 00527b30) and `Rename` (the map scripts call them), the job operations of work behaviours.
     A settler's profession changed in place [implemented, sadk-remake 86096bb]: `SettlerSystem.ChangeProfession` (the same
-    id, a settler of the new good's class), `VillageSystem.TakeAsWorker`, the rule `construction.builderFinished` (the end
+    id, a settler of the new good's class), `VillageSystem.TakeAsWorker`, the piece `construction.builder` (the end
     of a builder's work, S 0065e1d0) and the event `SettlerProfessionChanged`, proven by the mod `builderprofession`. The
     original never changes a settler in place: an order always makes a new settler at a depot (S 005624f0 → S 00564e00),
     and a settler that returns gives back its cost goods (S 00564eb0). A settler drawn as another profession while it
@@ -1872,7 +1916,14 @@ public void OnLoad(ModContext ctx)
   latest registration of a name covers the earlier ones while it stands and takes the name's place in the listing; when
   it goes, the one below is back. `Wrap` registers a function over the entry of a name instead: it gets the value below
   (with the wrappers registered before it applied) and returns the value in effect; the entry keeps its owner and order.
-  `after:` and `before:` put an entry right after or before the entry of another name.
+  `after:` and `before:` put an entry right after or before the entry of another name. A key that keeps them as
+  constraints of the order (`RegistryKey.Anchors = RegistryAnchors.Constraints`, the world layers') sorts its entries
+  stably by their orders and their constraints: an entry without an order of its own stands right beside the one it names,
+  one with an order stays at it where that keeps the constraint, else it moves just past the named entry, which stays.
+  A key can refuse a registration beside the one below it (`RegistryKey.Conflict`: a shader global of another type); the
+  one below stays in effect. A name nobody registers, a cycle of constraints and a refused registration are the
+  registry's problems (`Registry.Problems`, `RegistrySet.Problems()`), naming the owners; the game logs them after a set
+  loads (`mods: registry …`) and the renderer's report lists its layers'.
 - **The owner is the lifetime.** Unloading a mod set takes every mod's entries away by its id
   (`RegistrySet.RemoveOwner`), after `OnUnload` and after what the mod handed to `ctx.Own`. A mod keeps no handle and
   cannot leak a registration. `Register` and `Wrap` return a handle all the same, for a part that takes its entry away
@@ -1889,7 +1940,7 @@ public void OnLoad(ModContext ctx)
   without a mod set). Reading takes no lock: a registry's listing is an immutable snapshot, rebuilt after a change, so
   the simulation's thread reads the info boxes' rules while the main thread registers.
 - **By attribute.** A class that is one entry may say so: a `RegistryEntryAttribute` on it (`[WorldLayer(world,
-  name)]`, `[MapLayer(name)]`, `[HudWidget(element)]`, each with `Order`) is registered for its mod when the set loads,
+  name)]`, `[MapLayer(name)]`, `[HudWidget(element)]`, each with `Order`; a world layer's with `After` and `Before`) is registered for its mod when the set loads,
   after the client entry points ran, and the class is made through the mod's `ModObjects` (constructor injection). A
   class that cannot be made is a load error naming it. The map editor's `[EditorMode(id, text)]` and
   `[EditorDialog(id, text)]` make their class for each open editor with its constructor taking the `EditorContext`. The
@@ -1923,7 +1974,8 @@ The registries, each with its key:
 
 | Registry (key name) | Key | Entries |
 |---|---|---|
-| `engine.worldLayers.<world>` | `WorldLayers.Of(world)`; the map's `MapLayers.Registry` (`core.game.map`) | layer factories, lower order shown first |
+| `engine.worldLayers.<world>` | `WorldLayers.Of(world)`; the map's `MapLayers.Registry` (`core.game.map`) | layer factories, lower order shown first; `after:` and `before:` are constraints of the order (`RegistryAnchors.Constraints`: a layer without an order of its own right beside the one it names, one with an order where that keeps the constraint; a missing name or a cycle reported with the owners, the layer at its order); core.game's fifteen by name in `MapLayers` (`Fog` 50 … `BuildOverlay` 700) with the constraints that are the reasons of their orders (`RendererMod.RegisterLayers`) |
+| `engine.shaderGlobals` | `RenderGlobals.Registry` (`Sadk.Presentation.Rendering`) | Godot's global shader parameters by name (`ShaderGlobal`: type and default), in the process's scope the engine's (`RenderGlobals.All`, the lobby's), in the set's core.game's (`RendererMod.RegisterGlobals`) and the mods'; `ShaderGlobalServer` keeps the rendering server's declarations to them (declared while the set loads, removed when the last owner goes, held between two sets); a second declaration of a name with another type is refused (`RegistryKey.Conflict`) and reported with both owners |
 | `engine.worldServices.<world>` | `WorldServices.Of(world)`, `MapServices.Registry` | services over a world's layers' |
 | `engine.uiTips` | `UiTips.Providers` | the rich tips' providers by kind |
 | `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder`, before the interpreter's own (`UiWidgetKinds.Base`) |
@@ -1955,7 +2007,9 @@ The registries, each with its key:
 | `core.game.slotControls` | `SlotControlKinds.Registry` (`Core.Game.Rendering.FreeGame`) | the set-ups' slot column's control kinds (`SlotControlKind`: which slot setting it shows, its layout element, its binding), a mod's tried before the base four (switch, list, range, text) |
 | `core.game.scriptUiHandlers` | `ScriptUiHandlers.Registry` | the map scripts' requests to the interface by function (`menu.startCinematic`, …), each a `ScriptUiHandler` |
 | `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
-| `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |
+| `core.game.characterFamilies` | `CharacterFamilies.Registry` | a character family's render class: what resolves a type's visual and the flags its figures are drawn and picked by (`CharacterClass`) |
+| `core.game.clipEventKinds` | `ClipEventKinds.Registry` | what makes a clip's child element of a name into an event (`ClipEventKind`; the base game's `Sound` and `Particle`) |
+| `core.game.minimapContributors` | `MinimapContributors.Registry` | the minimap's parts in their order (`IMinimapContributor`; the base game's picture, exploration mask, territory, buildings, ships and fights, view frame and list symbols) |
 | `core.game.buildingFlags` | `BuildingFlags.Providers` | military flag providers, the last registered asked first, then the original's rule |
 | `core.game.editObjectKinds` | `EditObjectKinds.Registry` | the editor undo's entity kinds over core.game's six built-in ones |
 | `core.mainmenu.conditions` | `MainMenuConditions.Registry` | the conditions menu entries are enabled by |
@@ -1991,9 +2045,8 @@ capture and put down what it holds (`CopyText`, `Capture`, `PasteOrder`, `Put`, 
 `MapCopy.Parts`), File, Set map format counts it (`Count`), Resize carries it and lists what its edge cuts off (`Carry`,
 `Cut`), and its pictures go through `Subject`. A sidecar part moves with a resized map (`SidecarPart.Move`).
 
-Not registries, and still handed to `ctx.Own`: a shader global (`RenderGlobals.Declare`, counted per name in Godot's
-rendering server), an input action (`InputActions.Declare`, Godot's input map), a C# event subscription, a Harmony
-patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegistry<T>` in `NamedImplementations`, one
+Not registries, and still handed to `ctx.Own`: an input action (`InputActions.Declare`, Godot's input map), a C# event
+subscription, a Harmony patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegistry<T>` in `NamedImplementations`, one
 per catalog) are built per mod set from attributes and are not part of this.
 
 A decision of the presentation (a query in, an answer out) is not a registry entry or a service but a **presentation

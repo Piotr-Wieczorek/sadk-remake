@@ -121,6 +121,7 @@ public sealed class UiBuilder
         UiTipHost.Ensure();
         kind ??= e.ControlType;
         Control c = made ?? UiWidgetKinds.Create(kind);
+        ScriptHold.Keep(c);
         c.Name = e.Attr("name") ?? e.Name;
         var r = e.Rect(parentSize, Screen);
         c.Position = r.Position;
@@ -496,10 +497,30 @@ public partial class UiNode : Control, IUiWidget, IUiTipOwner
     /// </summary>
     public virtual void Setup(UiBuilder ui, UiElement e) => ui.SetupPlain(this, e, IsLabel);
 
+    // the text label once found (Label); the child count when it was looked for and the widget had none
+    Label? label;
+    int childrenWithoutLabel = -1;
+
     /// <summary>
-    /// The text label, when the widget has a text.
+    /// The text label (the child <c>Text</c>, <see cref="UiBuilder.Text"/>), when the widget has a text. The interface reads it
+    /// every frame (a statistics row's counts), so the label is kept once found and looked up by name again only when the kept
+    /// one was freed or left the widget, and a widget without one looks again only when its children changed in number.
     /// </summary>
-    public Label? Label => GetNodeOrNull<Label>("Text");
+    [Sadk.Engine.HotPath]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Sadk.HotPath", "SADK1004",
+        Justification = "looked up by name only when no label is kept and the children changed: once per widget")]
+    public Label? Label
+    {
+        get
+        {
+            if (IsInstanceValid(label) && label!.GetParent() == this) return label;
+            int children = GetChildCount();
+            if (label is null && children == childrenWithoutLabel) return null;
+            label = GetNodeOrNull<Label>("Text");
+            childrenWithoutLabel = label is null ? children : -1;
+            return label;
+        }
+    }
 
     /// <summary>
     /// The shape drawn, when the widget has one.
@@ -931,6 +952,7 @@ public sealed partial class UiGoodList : Control
     public static UiGoodList Build(UiBuilder ui, UiElement e, Control parent, Vector2 parentSize, bool showCounts, int count)
     {
         var list = new UiGoodList { Name = e.Name, MouseFilter = MouseFilterEnum.Ignore };
+        ScriptHold.Keep(list);
         var r = e.Rect(parentSize, ui.Screen);
         list.Position = r.Position;
         list.Size = r.Size;
@@ -1072,9 +1094,19 @@ public partial class UiSlider : Control, IUiWidget
     public bool Dragging => dragging;
 
     /// <summary>
-    /// The number of snap positions (<c>snapCount</c>; 0 or 1: none).
+    /// The number of snap positions (<c>snapCount</c>; 0 or 1: none). The layout's, or set by the code a slider serves when its
+    /// positions follow what it shows (the player cards' scroll, <c>PlayerCardStrip</c>); the value is snapped again, without
+    /// notifying.
     /// </summary>
-    public int SnapCount => snapCount;
+    public int SnapCount
+    {
+        get => snapCount;
+        set
+        {
+            snapCount = Math.Max(0, value);
+            SetValue(this.value, notify: false);
+        }
+    }
 
     /// <summary>
     /// The arrows' step: <c>1 ÷ snapCount</c>, 1 ÷ 10 when <c>snapCount</c> is 0 (S 004d0790).

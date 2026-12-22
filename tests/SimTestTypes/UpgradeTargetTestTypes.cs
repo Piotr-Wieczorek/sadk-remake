@@ -24,3 +24,14 @@ public sealed class NoUpgrades(IUpgradeTargetRule below) : UpgradeTargetLayer(be
 {
     public override RegistryEntry? Target(in UpgradeTargetQuery q) => null;
 }
+
+/// <summary>
+/// A mod's <c>village.upgradeTarget</c> that gives a type without an <c>upgrade</c> of its own one: the upgrade fixture's
+/// plain <c>lookoutTest</c> is upgraded to the Bavarian tower.
+/// </summary>
+[SlotImplementation]
+public sealed class UpgradeTheLookout(IUpgradeTargetRule below) : UpgradeTargetLayer(below)
+{
+    public override RegistryEntry? Target(in UpgradeTargetQuery q) =>
+        q.Type.Entry?.Key == "lookoutTest" ? q.Building.Village.World.Registry!.Get(BaseKinds.Building, "towerBav") : base.Target(q);
+}

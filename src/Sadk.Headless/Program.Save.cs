@@ -31,7 +31,7 @@ static partial class Program
         var map = MatchMaps.ForSave(vfs, save);
         var world = World.Load(set.Simulation!, set.Registry, save, set.MatchScripts is { } support ? map.ScriptSource(vfs, support, runCode: AllowsMapCode(opts)) : null);
         long ms = clock.ElapsedMilliseconds;
-        var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true, Check = NoCheck(opts) });
+        using var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true, Check = NoCheck(opts) });
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
         Console.WriteLine($"{save}; loaded in {ms} ms: tick {world.Tick}, unique id counter {world.Ids.Next}");
         foreach (var g in built.OfType<EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -113,7 +113,7 @@ static partial class Program
 
         var clock = Stopwatch.StartNew();
         var world = new World(set.Simulation!, setup, new WorldInputs(set.Registry, map.Map));
-        var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), options);
+        using var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), options);
         var reference = new Dictionary<int, (uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
         var saves = new List<(int Tick, byte[] Bytes)>();
         Drive(host, world, commands, end, t =>
@@ -142,7 +142,7 @@ static partial class Program
                 failures++;
                 continue;
             }
-            var loadedHost = new SimHost(loaded, new OfflineTransport(set.Simulation!.Commands), options);
+            using var loadedHost = new SimHost(loaded, new OfflineTransport(set.Simulation!.Commands), options);
             loadedHost.Flush();
             foreach (var w in loaded.BuildWarnings) Console.WriteLine($"  tick {tick}: warning: {w}");
             var again = loadedHost.Save();

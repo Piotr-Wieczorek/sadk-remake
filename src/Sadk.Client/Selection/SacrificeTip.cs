@@ -107,12 +107,20 @@ public sealed partial class SacrificeTip : UiRichTip
     /// <param name="ui">the builder with <c>templates.xml</c></param>
     /// <param name="def">the sacrifice</param>
     /// <param name="icon">a good's icon</param>
-    public SacrificeTip(UiBuilder ui, SacrificeDef def, Func<GoodDef, Texture2D?> icon) : base(ui, SacrificeTipRules.Template)
+    /// <param name="refusal">why the sacrifice cannot be ordered, a text key a mod's layer names for its own code
+    /// (<see cref="SacrificeButtonLook.Refusal"/>), on a line of its own after the description [the remake's own]: the
+    /// description, the parts below it and the frame grow by its lines once the tip is shown; null for none</param>
+    public SacrificeTip(UiBuilder ui, SacrificeDef def, Func<GoodDef, Texture2D?> icon, string? refusal = null) : base(ui, SacrificeTipRules.Template)
     {
         Name = "SacrificeTip";
         if (Root is null) return;
         SetText("lbSacrificeName", Locale.Fetch(def.Name));
-        LabelValue("description", Locale.Fetch(SacrificeTipRules.DescriptionLabel), Locale.Fetch(SacrificeTipRules.DescriptionKey(def.Name)));
+        var description = LabelValue("description", Locale.Fetch(SacrificeTipRules.DescriptionLabel), Locale.Fetch(SacrificeTipRules.DescriptionKey(def.Name)));
+        if (refusal is not null && description is not null)
+        {
+            refusalText = Locale.Fetch(refusal);
+            description.Text += $"\n[color=#{SacrificeTipRules.DescriptionColours.Label.ToHtml(false)}]{Escape(refusalText)}[/color]";
+        }
         FillGoodSlots(def.Costs, 4, "good", icon);
         SetText("runningtime", SacrificeTipRules.Duration(def.Duration, Locale.Fetch));
         bool research = SacrificeTipRules.ShowsResearch(def);
@@ -122,5 +130,29 @@ public sealed partial class SacrificeTip : UiRichTip
             researchTime.Visible = research;
         }
         if (Find("lbResearchTime") is { } researchLabel) researchLabel.Visible = research;
+    }
+
+    // the refusal's text, shown after the description; null for none
+    readonly string? refusalText;
+
+    // in the tree the description's font is known (its rich text took the layout font when its probe was ready, before this):
+    // the refusal's wrapped lines make room for themselves, the parts below the description move down by as much and the
+    // tip with its frame grows, before the tip host places it by its size
+    public override void _Ready()
+    {
+        if (refusalText is null || Root is not { } root || Find("description") is not { } block
+            || block.GetNodeOrNull<RichTextLabel>("Rich") is not { } rich || rich.GetThemeFont("normal_font") is not { } font)
+            return;
+        int size = rich.GetThemeFontSize("normal_font_size");
+        float lineHeight = font.GetHeight(size), wrapped = font.GetMultilineStringSize(refusalText, HorizontalAlignment.Left, block.Size.X, size).Y;
+        int lines = Math.Max(1, (int)MathF.Round(wrapped / lineHeight));
+        float extra = MathF.Ceiling(lines * (lineHeight + rich.GetThemeConstant("line_separation")));
+        foreach (var child in root.GetChildren())
+            if (child is Control c && c != block && c.Name != "background" && c.Position.Y > block.Position.Y)
+                c.Position += new Vector2(0, extra);
+        block.Size += new Vector2(0, extra);
+        if (root.GetNodeOrNull<Control>("background") is { } frame) frame.Size += new Vector2(0, extra);
+        root.Size += new Vector2(0, extra);
+        CustomMinimumSize = Size = root.Size;
     }
 }

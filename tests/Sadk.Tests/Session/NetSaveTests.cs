@@ -329,6 +329,10 @@ public sealed class NetSaveTests
         try
         {
             var host = peers[0];
+            // the match's identity, which the players' ways back name (docs/remake/multiplayer.md §5 "The match's identity")
+            var match = host.Session.MatchId;
+            Assert.True(match.IsValid);
+            Assert.All(peers, p => Assert.Equal(match, p.Session.MatchId));
             static UdpNode NodeOf(Peer p) => ((UdpLink)p.Session.Link).Node;
             foreach (var p in peers.Skip(1)) NodeOf(p).Layer.Deaf = true;
             Assert.True(host.Session.LoadIntoMatch(host.Saves[100], host.World!.Setup));
@@ -344,6 +348,8 @@ public sealed class NetSaveTests
             foreach (var p in peers.Skip(1)) NodeOf(p).Layer.Deaf = false;
             Run(peers, 400);
             AssertEqual(peers);
+            // the load kept the match's identity: the players came back to it by name
+            Assert.All(peers, p => Assert.Equal(match, p.Session.MatchId));
             // the next load is taken
             LoadIntoMatch(peers, host.Saves[200]);
             Run(peers, 500);

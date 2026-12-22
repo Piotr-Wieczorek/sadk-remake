@@ -108,8 +108,11 @@ public sealed class RenderServicesTests
         services.Provide<IParticles>(particles);
 
         // a layer's clip: a smoke event at 1 s of the clip, started from what the renderer offers, ticked with its clock
-        var runner = ClipEventRunner.Of(new[] { new AnimationEvent("Particle", 1.0f, 0f, "Smoke", null, null) }, null,
-            services.Get<IParticles>(), _ => () => new ClipPlace(null, Godot.Transform3D.Identity))!;
+        using var scope = new Sadk.Engine.Mods.RegistrySet("test");
+        ClipEventKinds.Register(scope.For("core.game"));
+        var runner = ClipEventRunner.Of(new[] { new AnimationEvent("Particle", 1.0f, 0f, "Smoke", null, null) },
+            new ClipEventContext(null, services.Get<IParticles>(), services, kinds: scope.Get(ClipEventKinds.Registry)),
+            _ => () => new ClipPlace(null, Godot.Transform3D.Identity))!;
         runner.Tick(clock.Game, 1.5f, 2, allowStart: true);
         var (effect, at) = Assert.Single(particles.Started);
         Assert.Equal("Smoke", effect);
@@ -189,7 +192,7 @@ public sealed class RenderServicesTests
                 ["src/Sadk.Presentation/Rendering/PresentationClock.cs"])
             // the renderer's default clock
             .Where(hit => !hit.StartsWith("src/Sadk.Presentation/Rendering/WorldRenderer.cs:", StringComparison.Ordinal)
-                          || !hit.EndsWith("public PresentationClock Clock { get; init; } = PresentationClock.Current;", StringComparison.Ordinal))
+                          || !hit.EndsWith("public IPresentationClock Clock { get; init; } = PresentationClock.Current;", StringComparison.Ordinal))
             .ToList();
         Assert.Empty(hits);
     }

@@ -16,6 +16,7 @@ namespace Core.Game.Rendering.Audio;
 /// sounds.Play(WorldSounds.DoorOpen, building.Position);
 /// ]]></code>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class WorldSounds
 {
     /// <summary>

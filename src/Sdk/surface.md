@@ -182,6 +182,8 @@ wraps one by its name, with `[SlotImplementation("name")]`. Under each registry 
   - `chests.content.referee`: `Core.Game.Chests.CoreGameRefereeContent` (S 00782a60)
 - `commandHandler`: `Sadk.Engine.Simulation.ICommandHandler` (since 0.2)
 - `component`: `Sadk.Engine.Simulation.IComponentType` (since 0.2)
+- `constructionBuilder`: `Core.Game.Settlers.IConstructionBuilder` (since 0.4)
+  - `construction.builder`: `Core.Game.Settlers.CoreGameConstructionBuilder` (S 0065e1d0, S 00656740, S 00564eb0)
 - `debug.cheat`: `Core.Game.Debug.ICheat` (since 0.4)
   - `debug.cheat.explore`: `Core.Game.Debug.CoreGameExploreCheat`
   - `debug.cheat.jackpot`: `Core.Game.Debug.CoreGameJackpotCheat` (S 005eba50)
@@ -627,9 +629,9 @@ section); then the friendly forms, the extension methods that call them on the o
   `ActiveOf`, `AddSacrificeOffer`, `CancelOrder`, `CancelResearch`, `CheckCanOrder`, `CheckCanStart`, `CostProgress`,
   `Definition`, `FindRunning`, `GiveGoods`, `HasTarget`, `HealOwnUnits`, `IsSacrificeBuilding`, `LockSacrifice`,
   `MayTarget`, `Modifiers`, `OfferedTo`, `Order`, `OrderProgress`, `PlayerData`, `RecalcTerritoryForPlayer`,
-  `RemoveSacrifice`, `ResearchState`, `RevealHarbours`, `RevealMap`, `RevealTargetBuildings`, `RunScript`,
-  `SacrificeStarted`, `SetTarget`, `SettlerSpeedFactor`, `ShipSpeedFactor`, `StartOrdered`, `StartResearch`,
-  `TribeSacrifices`, `UnlockSacrifice`
+  `RefusalText`, `RemoveSacrifice`, `ResearchState`, `RevealHarbours`, `RevealMap`, `RevealTargetBuildings`,
+  `RunScript`, `SacrificeStarted`, `SetTarget`, `SettlerSpeedFactor`, `ShipSpeedFactor`, `StartOrdered`,
+  `StartResearch`, `TribeSacrifices`, `UnlockSacrifice`
 - `core.game.spawns` (`SpawnPointSystem`, -): `AddSpawn`, `DetachSpawn`, `FindSpawnAt`, `ReattachSpawn`
 - `core.game.chests` (`ChestSystem`, 0.2): `AddChest`, `ById`, `ContentId`, `ContentOf`, `DistributeForNetworkMatch`,
   `FindAt`
@@ -716,8 +718,11 @@ them).
 - `core.game.buildingFlags` (`BuildingFlags.Providers`: `IMilitaryFlagProvider`, since 0.2)
 - `core.game.cameraModes` (`CameraModes.Registry`: `CameraModeKind`, since 0.4): `core.game.camera.standard`,
   `core.game.camera.lookAround`, `core.game.camera.freeFlight`, `core.game.camera.cutscene`
-- `core.game.characterFamilies` (`CharacterFamilies.Registry`: `Func<CharacterLibrary, String, CharacterVisual>`, since 0.4):
-  `animal`, `ox`, `settler`, `ship`
+- `core.game.characterFamilies` (`CharacterFamilies.Registry`: `CharacterClass`, since 0.4): `settler`, `ox`, `animal`,
+  `ship`
+- `core.game.clipEventKinds` (`ClipEventKinds.Registry`: `ClipEventKind`, since 0.4): `Sound`, `Particle`
+- `core.game.componentRows` (`ComponentRows.Registry`: `ComponentRowKind`, since 0.4): `core.game.text`,
+  `core.game.bar`, `core.game.good`, `core.game.button`
 - `core.game.editObjectKinds` (`EditObjectKinds.Registry`: `IEditObjectKind`, since 0.3): `spawnPoint`, `harbour`,
   `shipRoute`
 - `core.game.gameMenu` (`GameMenu.Registry`: `GameMenuEntry`, since 0.4): `core.game.gamemenu.save`,
@@ -729,8 +734,8 @@ them).
 - `core.game.hudWidgets` (`HudWidgets.Registry`: `Func<IHudWidget>`, since 0.4): `selectionPicBG`, `selectionPicture`,
   `selectionBorder`, `btBack`, `btForward`, `btSettings`, `btTutorial`, `miniMap`, `miniMapBorder`, `btInfoMap1`,
   `btInfoMap2`, `btInfoMap3`, `btSpeed`, `btOptions`, `messages`, `btStatistics`, `goodInfoPanel`, `cbMessages`,
-  `cbMenu`, `sacrificetargetpanel`, `sacrificePanel`, `sacrificestartedeffect`, `questlog`, `btQuests`, `questInfo`,
-  `chat`, `tutorial`
+  `cbMenu`, `sacrificetargetpanel`, `sacrificePanel`, `sacrificestartedeffect`, `questlog`, `btQuests`,
+  `worldComponents`, `questInfo`, `chat`, `tutorial`, `playerComponents`, `btComponents`
 - `core.game.infoBoxExtensions` (`InfoBoxes.Extensions`: `BoxExtension`, since 0.4)
 - `core.game.infoBoxes` (`InfoBoxes.Registry`: `IInfoBox`, since 0.4): `core.game.attack`, `core.game.buildingDefault`,
   `core.game.buildingDefaultScholar`, `core.game.casern`, `core.game.catapult`, `core.game.construction`,
@@ -748,6 +753,10 @@ them).
 - `core.game.messageKinds` (`MessageKinds.Registry`: `MessageKind`, since 0.4): `core.game.message.chest`,
   `core.game.message.economic`, `core.game.message.letter`, `core.game.message.military`, `core.game.message.misc`,
   `core.game.message.navy`, `core.game.message.none`, `core.game.message.sacrifice`, `core.game.message.scholar`
+- `core.game.minimapContributors` (`MinimapContributors.Registry`: `Func<IMinimapContributor>`, since 0.4):
+  `core.game.minimap.picture`, `core.game.minimap.exploration`, `core.game.minimap.territory`,
+  `core.game.minimap.buildings`, `core.game.minimap.worldSymbols`, `core.game.minimap.viewFrame`,
+  `core.game.minimap.symbols`
 - `core.game.optionsControls` (`OptionsControlKinds.Registry`: `OptionsControlKind`, since 0.4)
 - `core.game.plotLooks` (`PlotLooks.Registry`: `PlotLook`, since 0.4): `placement.class.large`,
   `placement.class.medium`, `placement.class.mine`, `placement.class.ship`, `placement.class.small`
@@ -877,9 +886,10 @@ them).
   `core.mapeditor.logic.resources`
 - `core.mapeditor.tabs` (`MapEditorParts.Tabs`: `EditorTab`, since 0.3): `core.mapeditor.objects`,
   `core.mapeditor.brushes`
-- `engine.assetExtensions` (`AssetKinds.Extensions`: `AssetExtension`)
-- `engine.assetKinds` (`AssetKinds.Registry`: `AssetKind`): `model`, `texture`, `sound`, `shader`, `shader-include`,
-  `glsl`, `effect`, `font`, `text`, `xml`, `lua`, `map`
+- `engine.assetExtensions` (`AssetKinds.Extensions`: `AssetExtension`, since 0.4)
+- `engine.assetKinds` (`AssetKinds.Registry`: `AssetKind`, since 0.4): `model`, `texture`, `sound`, `shader`,
+  `shader-include`, `glsl`, `effect`, `font`, `text`, `xml`, `lua`, `map`
+- `engine.audioRoutes` (`AudioBuses.Routes`: `String`, since 0.4)
 - `engine.buttonStyles` (`UiButtonStyles.Registry`: `UiButtonStyle`, since 0.4): `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`,
   `9`, `10`, `11`, `12`
 - `engine.commandTransports` (`CommandTransports.Registry`: `CommandTransportKind`, since 0.4)
@@ -902,6 +912,21 @@ them).
 - `engine.netLinks` (`NetLinks.Registry`: `NetLinkKind`, since 0.4)
 - `engine.performanceSources` (`PerformanceHud.Sources`: `IPerformanceSource`)
 - `engine.sessionMessages` (`SessionMessages.Registry`: `SessionMessageType`, since 0.4)
+- `engine.shaderGlobals` (`RenderGlobals.Registry`: `ShaderGlobal`): `sadk_fow_block_tiles`, `sadk_fow_blocks`,
+  `sadk_fow_grid`, `sadk_fow_map`, `sadk_fow_noise`, `sadk_fow_on`, `sadk_fow_tex`, `sadk_fow_tiles`,
+  `sadk_ground_occlusion`, `sadk_ground_occlusion_map`, `sadk_ground_occlusion_strength`, `sadk_ground_occlusion_tiles`,
+  `sadk_impostor_eye`, `sadk_impostor_range`, `sadk_marker_0`, `sadk_marker_1`, `sadk_marker_2`, `sadk_marker_3`,
+  `sadk_marker_angle`, `sadk_marker_textures`, `sadk_objects_near_fade`, `sadk_player_colors`, `sadk_plot_cover`,
+  `sadk_plot_cover_map`, `sadk_plot_cover_on`, `sadk_plot_cover_tiles`, `sadk_terrain_chain`, `sadk_terrain_debug`,
+  `sadk_terrain_eye`, `sadk_terrain_fine_levels`, `sadk_terrain_level_tiles`, `sadk_terrain_levels`,
+  `sadk_terrain_levels_on`, `sadk_terrain_morph`, `sadk_terrain_normal_on`, `sadk_terrain_normal_rect`,
+  `sadk_terrain_normal_tiles`, `sadk_terrain_normals`, `sadk_terrain_parallax`, `sadk_tg_grid`, `sadk_tg_heights`,
+  `sadk_tg_layer_tiles`, `sadk_tg_layers`, `sadk_tg_normals`, `sadk_tg_patterns`, `sadk_tg_pictures0`,
+  `sadk_tg_pictures1`, `sadk_tg_pictures10`, `sadk_tg_pictures11`, `sadk_tg_pictures12`, `sadk_tg_pictures13`,
+  `sadk_tg_pictures14`, `sadk_tg_pictures15`, `sadk_tg_pictures2`, `sadk_tg_pictures3`, `sadk_tg_pictures4`,
+  `sadk_tg_pictures5`, `sadk_tg_pictures6`, `sadk_tg_pictures7`, `sadk_tg_pictures8`, `sadk_tg_pictures9`,
+  `sadk_tg_scale_tiles`, `sadk_tg_scaled`, `sadk_tg_scales`, `sadk_tg_smooth`, `sadk_tg_tiles`, `sadk_tg_tint_deep`,
+  `sadk_tg_tint_shallow`, `sadk_water_tint`, `sadk_water_tint_map`, `sadk_water_tint_on`
 - `engine.soundStarted` (`SoundEvents.Started`: `Action<SoundStarted>`, since 0.4)
 - `engine.uiTips` (`UiTips.Providers`: `Func<Control, Object, Control>`): `tipBuilding`, `tipGood`,
   `tipInfoboxBuilding`, `tipSacrifice`, `tipSoldier`
@@ -926,20 +951,20 @@ not marked); the signatures are `api/modapi.txt`.
 - `Core.Game`: `CoreGameHostility` (since 0.4), `CoreGameLowStock` (since 0.4), `CoreGamePlayerStart` (since 0.4),
   `CoreGameStartLevel` (since 0.4), `GameSystem`, `HostilityLayer` (since 0.4), `HostilityQuery` (since 0.4),
   `IHostilityRule` (since 0.4), `ILowStockRule` (since 0.4), `INewPlayerHandler`, `IPlayerStartRule` (since 0.4),
-  `IStartLevelRule` (since 0.4), `LowStockLayer` (since 0.4), `LowStockQuery` (since 0.4), `Player`,
-  `PlayerAssetsTransferred` (since 0.4), `PlayerRelation` (since 0.4), `PlayerRelationChanged` (since 0.4),
-  `PlayerStart`, `PlayerStartLayer` (since 0.4), `PlayerStartQuery` (since 0.4), `PlayerStarted` (since 0.4),
-  `PlayerTable`, `PlayerTeamChanged` (since 0.4), `StartLevelLayer` (since 0.4), `StartLevelQuery` (since 0.4),
-  `StartPlan` (since 0.4)
-- `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
-  `AiPlayer.Want`, `AiProfileLayer` (since 0.4), `AiProfileQuery` (since 0.4), `AiTask`,
-  `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.BaseOrderOwners` (since 0.4), `ComputerPlayerSystem.ChosenProfiles` (since 0.4),
-  `ComputerPlayerSystem.ExpansionProducers` (since 0.4), `ComputerPlayerSystem.GoodPriorityRule`,
-  `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`, `ComputerPlayerSystem.ProfileFor` (since 0.4),
-  `ComputerPlayerSystem.ScoreSite` (since 0.4), `ComputerPlayerSystem.StreetKindFor` (since 0.4),
-  `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4), `IAiProfileRule` (since 0.4), `IAiTask`,
-  `IAiTaskOrder` (since 0.3), `INavyAi` (since 0.4), `IVillageAi` (since 0.4)
+  `IStartLevelRule` (since 0.4), `LowStockLayer` (since 0.4), `LowStockQuery` (since 0.4),
+  `MilitarySettings.IgnoresDistanceTo` (since 0.4), `Player`, `PlayerAssetsTransferred` (since 0.4),
+  `PlayerRelation` (since 0.4), `PlayerRelationChanged` (since 0.4), `PlayerStart`, `PlayerStartLayer` (since 0.4),
+  `PlayerStartQuery` (since 0.4), `PlayerStarted` (since 0.4), `PlayerTable`, `PlayerTeamChanged` (since 0.4),
+  `StartLevelLayer` (since 0.4), `StartLevelQuery` (since 0.4), `StartPlan` (since 0.4)
+- `Core.Game.AI`: `AiData` (since 0.4), `AiNeed.GoodId` (since 0.4), `AiNeed.Id` (since 0.4), `AiPlayer.Deactivate`,
+  `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`, `AiPlayer.Want`, `AiProfileLayer` (since 0.4),
+  `AiProfileQuery` (since 0.4), `AiTask`, `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`,
+  `AiTaskNames`, `ComputerPlayerExtensions`, `ComputerPlayerSystem.BaseOrderOwners` (since 0.4),
+  `ComputerPlayerSystem.ChosenProfiles` (since 0.4), `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
+  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`,
+  `ComputerPlayerSystem.ProfileFor` (since 0.4), `ComputerPlayerSystem.ScoreSite` (since 0.4),
+  `ComputerPlayerSystem.StreetKindFor` (since 0.4), `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4),
+  `IAiProfileRule` (since 0.4), `IAiTask`, `IAiTaskOrder` (since 0.3), `INavyAi` (since 0.4), `IVillageAi` (since 0.4)
 - `Core.Game.AI.Construction`: `AiOrderOwner` (since 0.4), `AiOrderOwnerNames` (since 0.4),
   `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4), `ConstructionOrder` (since 0.4),
   `CoreGameAiSiteScore` (since 0.4), `CoreGameCasernOrders` (since 0.4), `CoreGameCatapultOrders` (since 0.4),
@@ -957,12 +982,12 @@ not marked); the signatures are `api/modapi.txt`.
   `CoreGameNeedsArrangementProducer` (since 0.4), `CoreGameResourcesProducer` (since 0.4),
   `ExpansionProducerNames` (since 0.4), `IAiMilitaryRankingRule` (since 0.4), `IAiSiteRankRule` (since 0.4),
   `IExpansionProducer` (since 0.4)
-- `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackTargeting` (since 0.4),
-  `AiAttackTargetingNames` (since 0.4), `AiAttackWeights`, `AiMilitarySystem.AttackRule`, `AiMilitarySystem.StrengthOf`,
-  `AiMilitarySystem.StrengthRule`, `AiSoldierKindLayer` (since 0.4), `AiSoldierKindQuery` (since 0.4),
-  `AiSoldierStrengthQuery`, `AiStrengthLayer`, `AiStrengthRatioQuery`, `AttackTarget` (since 0.4),
-  `CoreGameAiSoldierKind` (since 0.4), `IAiAttackRule`, `IAiAttackTargeting` (since 0.4),
-  `IAiSoldierKindRule` (since 0.4), `IAiStrengthRule`, `StrengthTally`
+- `Core.Game.AI.Military`: `AiAttackDeprecation` (since 0.4), `AiAttackLayer`, `AiAttackQuery`,
+  `AiAttackTargeting` (since 0.4), `AiAttackTargetingNames` (since 0.4), `AiAttackWeights`,
+  `AiMilitarySystem.AttackRule`, `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`,
+  `AiSoldierKindLayer` (since 0.4), `AiSoldierKindQuery` (since 0.4), `AiSoldierStrengthQuery`, `AiStrengthLayer`,
+  `AiStrengthRatioQuery`, `AttackTarget` (since 0.4), `CoreGameAiSoldierKind` (since 0.4), `IAiAttackRule`,
+  `IAiAttackTargeting` (since 0.4), `IAiSoldierKindRule` (since 0.4), `IAiStrengthRule`, `StrengthTally`
 - `Core.Game.AI.Needs`: `AiBuildOrder` (since 0.4), `AiBuildOrderNames` (since 0.4),
   `AiConstructionScoreLayer` (since 0.4), `AiConstructionScoreQuery` (since 0.4), `AiGoodPriorityLayer`,
   `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`, `CoreGameAiConstructionScore` (since 0.4),
@@ -1010,6 +1035,8 @@ not marked); the signatures are `api/modapi.txt`.
   `ResourceSystem.UpdateMovement` (since 0.4), `SpawnPointSystem.AddSpawn` (since 0.3),
   `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
   `SpawnPointSystem.ReattachSpawn` (since 0.3), `WildAnimal` (since 0.4)
+- `Core.Game.Logic`: `GoodLists` (since 0.4), `GoodOrder` (since 0.4), `Stock.AddList` (since 0.4),
+  `Stock.HasAll` (since 0.4), `Stock.RemoveList` (since 0.4)
 - `Core.Game.Map`: `CellOwnerLayer` (since 0.4), `CellOwnerQuery` (since 0.4), `CoreGameCellOwner` (since 0.4),
   `CoreGameLargePlot` (since 0.4), `CoreGameMediumPlot` (since 0.4), `CoreGameMinePlot` (since 0.4),
   `CoreGameShipPlot` (since 0.4), `CoreGameSiteTest` (since 0.4), `CoreGameSmallPlot` (since 0.4),
@@ -1086,8 +1113,8 @@ not marked); the signatures are `api/modapi.txt`.
   `StreetKindPiece` (since 0.4), `StreetKindSet` (since 0.4), `StreetNetSystem`, `StreetPlanner.ctor`,
   `StreetSearch` (since 0.4), `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`,
   `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
-- `Core.Game.Net.Kernels`: `ILinkCosts<TFlag, TStreet>` (since 0.4), `StreetOrder`, `StreetStep` (since 0.4),
-  `StreetTraffic`
+- `Core.Game.Net.Kernels`: `FlagLink<TFlag, TStreet>` (since 0.4), `ILinkCosts<TFlag, TStreet>` (since 0.4),
+  `StreetOrder`, `StreetStep` (since 0.4), `StreetTraffic`
 - `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
   `FlagOwnerAt` (since 0.3), `FlagRemoveBlockReason`, `HomeBuildingCell` (since 0.3), `NearestBuilding`,
   `NearestBuildingPlace` (since 0.3), `NearestPlaceableCell` (since 0.3), `PlacementRulesRefuse`, `PlannerState`,
@@ -1095,46 +1122,63 @@ not marked); the signatures are `api/modapi.txt`.
   `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
   `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
   `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`, `UpgradeTargetOf` (since 0.4)
-- `Core.Game.Rendering`: `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4), `ExtraValues` (since 0.3),
-  `GameSettingsSections` (since 0.4), `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4),
-  `IMatchOutcome` (since 0.4), `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`,
-  `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4),
-  `MapLayers` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3), `MatchContext.Events` (since 0.4),
-  `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`,
+- `Core.Game.Rendering`: `BaseFeeds` (since 0.4), `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4),
+  `EnvValues` (since 0.4), `ExtraValues` (since 0.3), `GameSettingsSections` (since 0.4), `IBuildingInputs` (since 0.4),
+  `IMapChangeListener` (since 0.4), `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4),
+  `IMatchDriver` (since 0.4), `IMatchOutcome` (since 0.4), `ISettlerInputs` (since 0.4), `IShipInputs` (since 0.4),
+  `MapChange` (since 0.4), `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`,
+  `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4), `MapLayers` (since 0.4),
+  `MapRenderer` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3),
+  `MatchContext.Clock` (since 0.4), `MatchContext.Events` (since 0.4), `MatchContext.Geometry`,
+  `MatchContext.Grids` (since 0.3), `MatchContext.Host` (since 0.4), `MatchContext.Intents`, `MatchContext.Local`,
   `MatchContext.MapInfo` (since 0.3), `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3),
-  `MatchContext.Registries` (since 0.4), `MatchContext.Renderer`, `MatchContext.Services` (since 0.4),
-  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
-  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
-  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
-  `RendererMod.RegisterEntries` (since 0.4), `ScriptUiHandler` (since 0.4), `ScriptUiHandlers` (since 0.4),
+  `MatchContext.Registries` (since 0.4), `MatchContext.Render` (since 0.4), `MatchContext.Renderer`,
+  `MatchContext.Services` (since 0.4), `MatchContext.Submit` (since 0.4), `MatchContext.View`,
+  `MatchContext.Watch` (since 0.4), `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
+  `MatchStreams` (since 0.4), `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`,
+  `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
+  `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3),
+  `PlayerRoster` (since 0.3), `RendererMod.RegisterEntries` (since 0.4), `RendererMod.RegisterGlobals` (since 0.4),
+  `RendererMod.RegisterLayers` (since 0.4), `ScriptUiHandler` (since 0.4), `ScriptUiHandlers` (since 0.4),
   `ScriptUiPresenter` (since 0.4), `WeatherMix` (since 0.3)
-- `Core.Game.Rendering.Audio`: `CoreGameAudible` (since 0.4), `CoreGameBattleMusic` (since 0.4),
-  `CoreGameDucking` (since 0.4), `CoreGameEmitterTarget` (since 0.4), `CoreGameTrackPick` (since 0.4)
+- `Core.Game.Rendering.Audio`: `ClipSoundEvent` (since 0.4), `CoreGameAudible` (since 0.4),
+  `CoreGameBattleMusic` (since 0.4), `CoreGameDucking` (since 0.4), `CoreGameEmitterTarget` (since 0.4),
+  `CoreGameTrackPick` (since 0.4), `WorldSounds` (since 0.4)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
+- `Core.Game.Rendering.Borders`: `BorderLooks` (since 0.4), `BorderPostLook` (since 0.4)
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3),
   `LockedBuildingsQuestion` (since 0.3), `PlotLift` (since 0.4), `PlotLook` (since 0.4), `PlotLookSet` (since 0.4),
   `PlotLooks` (since 0.4)
-- `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
+- `Core.Game.Rendering.Buildings`: `BuildingClip` (since 0.4), `BuildingExit` (since 0.4), `BuildingFlags`,
+  `BuildingLayer.AddSource` (since 0.4), `BuildingSpawn` (since 0.4), `BuildingState` (since 0.4),
+  `BuildingUpgrade` (since 0.4), `IBuildingPlaces`, `IBuildingSink` (since 0.4), `IBuildingSource` (since 0.4),
+  `IMilitaryFlagProvider`, `MilitaryFlagState`, `RemainsSpawn` (since 0.4)
 - `Core.Game.Rendering.Camera`: `CameraInput` (since 0.4), `CameraModeKind` (since 0.4), `CameraModes` (since 0.4),
   `CameraRules` (since 0.4), `CoreGameCameraMode` (since 0.4), `CursorRequest` (since 0.4), `ICameraTerrain` (since 0.4)
-- `Core.Game.Rendering.Characters`: `CharacterFamilies` (since 0.4), `CharacterRecord`, `ICharacterPlaces`
+- `Core.Game.Rendering.Characters`: `CharacterClass` (since 0.4), `CharacterFamilies` (since 0.4),
+  `CharacterFamily` (since 0.4), `CharacterPick` (since 0.4), `CharacterPose` (since 0.4), `CharacterRecord`,
+  `CharacterSpec` (since 0.4), `CoreGameAnimalClass` (since 0.4), `CoreGameOxClass` (since 0.4),
+  `CoreGameSettlerClass` (since 0.4), `CoreGameShipClass` (since 0.4), `ICharacterPlaces`
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
   `CutsceneFiles`, `CutscenePath`
-- `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
+- `Core.Game.Rendering.Clips`: `ClipEvent` (since 0.4), `ClipEventContext` (since 0.4), `ClipEventKind` (since 0.4),
+  `ClipEventKinds` (since 0.4), `ClipEventRunner` (since 0.4), `ClipParticleEvent` (since 0.4), `ClipPlace` (since 0.4),
+  `CoreGameParticleEvent` (since 0.4), `CoreGameSoundEvent` (since 0.4), `IClipPlaces` (since 0.4)
+- `Core.Game.Rendering.FogOfWar`: `IExplorationSource` (since 0.4), `IFogOfWar`, `ViewerExploration` (since 0.4)
 - `Core.Game.Rendering.FreeGame`: `SlotColumn` (since 0.4), `SlotColumnPlace` (since 0.4), `SlotColumnRow` (since 0.4),
   `SlotControlKind` (since 0.4), `SlotControlKinds` (since 0.4)
-- `Core.Game.Rendering.Hud`: `BookDialog`, `GameMenu` (since 0.4), `GameMenuEntry` (since 0.4),
-  `GameMenuItem` (since 0.4), `GameMenuState` (since 0.4), `HudFrame.Need` (since 0.4), `HudFrame.Services` (since 0.4),
-  `HudServices` (since 0.4), `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
-  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
-  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Offer` (since 0.4), `HudWidgetContext.Press`,
-  `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets` (since 0.4),
-  `IChatHud` (since 0.4), `IGameMenuHud` (since 0.4), `IGoodsBarHud` (since 0.4), `IHudWidget`,
-  `IMessageFilterHud` (since 0.4), `IMessagesHud` (since 0.4), `IMinimapHud` (since 0.4), `IQuestLinesHud` (since 0.4),
-  `IQuestLogHud` (since 0.4), `ISacrificeBarHud` (since 0.4), `ISacrificeEffectHud` (since 0.4),
-  `ISacrificeTargetsHud` (since 0.4), `ISelectionPictureHud` (since 0.4), `IStatisticsHud` (since 0.4),
-  `ITutorialHud` (since 0.4), `StatisticsQuestion` (since 0.3), `StatisticsShown` (since 0.3),
+- `Core.Game.Rendering.Hud`: `BookDialog`, `ComponentPanelBody` (since 0.4), `GameMenu` (since 0.4),
+  `GameMenuEntry` (since 0.4), `GameMenuItem` (since 0.4), `GameMenuState` (since 0.4), `HudFrame.Need` (since 0.4),
+  `HudFrame.Services` (since 0.4), `HudServices` (since 0.4), `HudWidgetAttribute` (since 0.4),
+  `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`, `HudWidgetContext.Frame`,
+  `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`, `HudWidgetContext.Match`, `HudWidgetContext.Name`,
+  `HudWidgetContext.Offer` (since 0.4), `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
+  `HudWidgetContext.Under`, `HudWidgets` (since 0.4), `IChatHud` (since 0.4), `IComponentPanelHud` (since 0.4),
+  `IGameMenuHud` (since 0.4), `IGoodsBarHud` (since 0.4), `IHudWidget`, `IMessageFilterHud` (since 0.4),
+  `IMessagesHud` (since 0.4), `IMinimapHud` (since 0.4), `IQuestLinesHud` (since 0.4), `IQuestLogHud` (since 0.4),
+  `ISacrificeBarHud` (since 0.4), `ISacrificeEffectHud` (since 0.4), `ISacrificeTargetsHud` (since 0.4),
+  `ISelectionPictureHud` (since 0.4), `IStatisticsHud` (since 0.4), `ITutorialHud` (since 0.4),
+  `StatisticsQuestion` (since 0.3), `StatisticsSeriesFilter` (since 0.4), `StatisticsShown` (since 0.3),
   `StatsBuildingRow` (since 0.3), `TutorialPages`, `TutorialPanel`, `TypedCommandContext` (since 0.4),
   `TypedCommands` (since 0.4)
 - `Core.Game.Rendering.Hud.Sacrifices`: `SacrificeBarFrame` (since 0.3), `SacrificeBarLayout` (since 0.3),
@@ -1145,9 +1189,10 @@ not marked); the signatures are `api/modapi.txt`.
   `OverlaySeed` (since 0.3), `OverlaySeedQuery` (since 0.3), `OverlayWanted` (since 0.3),
   `SoldierOverlayContent` (since 0.3)
 - `Core.Game.Rendering.Messages`: `MessageKind` (since 0.4), `MessageKinds` (since 0.4)
-- `Core.Game.Rendering.Minimap`: `MapSymbolDef` (since 0.4), `MinimapBuilding` (since 0.3),
-  `MinimapObjectsQuery` (since 0.3), `MinimapSymbols` (since 0.4), `MinimapSymbolsQuestion` (since 0.3),
-  `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
+- `Core.Game.Rendering.Minimap`: `IMinimapContributor` (since 0.4), `MapSymbolDef` (since 0.4),
+  `MinimapBuilding` (since 0.3), `MinimapContext` (since 0.4), `MinimapContributors` (since 0.4),
+  `MinimapObjectsQuery` (since 0.3), `MinimapSource` (since 0.4), `MinimapSymbols` (since 0.4),
+  `MinimapSymbolsQuestion` (since 0.3), `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Options`: `OptionsControlKind` (since 0.4), `OptionsControlKinds` (since 0.4),
@@ -1158,6 +1203,8 @@ not marked); the signatures are `api/modapi.txt`.
 - `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxAction` (since 0.4), `BoxContent` (since 0.3),
   `BoxContentQuery` (since 0.3), `BoxContentReader` (since 0.3), `BoxExtension` (since 0.4), `BoxMember`,
   `BuildingDefaultBoxContent` (since 0.3), `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3),
+  `ComponentPanelModel` (since 0.4), `ComponentPresenceQuery` (since 0.4), `ComponentRowKind` (since 0.4),
+  `ComponentRowPlace` (since 0.4), `ComponentRows` (since 0.4), `ComponentSectionsQuery` (since 0.4),
   `ConstructionBoxContent` (since 0.3), `CoreGameSelectionActions` (since 0.4), `CoreGameSelectionBox` (since 0.4),
   `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
   `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3), `GameActions`, `GameSelection`,
@@ -1165,11 +1212,12 @@ not marked); the signatures are `api/modapi.txt`.
   `HoverTipQuery` (since 0.4), `HoverTipSource` (since 0.4), `HoverTips` (since 0.4), `IInfoBox`,
   `ISelectionActionsRule` (since 0.4), `ISelectionBoxRule` (since 0.4), `InfoBox`, `InfoBoxExtension`,
   `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3),
-  `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`,
-  `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`,
-  `InfoBoxes` (since 0.4), `MenuSelection.Actions`, `MenuSelection.Answer`, `MenuSelection.Ask` (since 0.3),
-  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3),
-  `MenuSelection.Kind`, `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`,
+  `InfoBoxShips.StateKey` (since 0.4), `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`,
+  `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`,
+  `InfoBoxView.SetWorker`, `InfoBoxes` (since 0.4), `MenuSelection.Actions`, `MenuSelection.Answer`,
+  `MenuSelection.Ask` (since 0.3), `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.FailureText` (since 0.4),
+  `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3), `MenuSelection.Kind`,
+  `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.SceneTarget` (since 0.4),
   `MenuSelection.Send`, `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`,
   `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3),
   `ProductionBoxContent` (since 0.3), `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3),
@@ -1179,8 +1227,11 @@ not marked); the signatures are `api/modapi.txt`.
   `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3), `SelectionPick` (since 0.3),
   `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShownShip`,
   `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3), `WorldHits` (since 0.3)
-- `Core.Game.Rendering.Streets`: `IStreetBuoys`
-- `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
+- `Core.Game.Rendering.Streets`: `DoorPathSpawn` (since 0.4), `IStreetBuoys`, `IStreetSink` (since 0.4),
+  `IStreetSource` (since 0.4), `StreetLayer.AddSource` (since 0.4), `StreetLook` (since 0.4),
+  `StreetLookTable` (since 0.4), `StreetLooks` (since 0.4), `StreetSpawn` (since 0.4)
+- `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `Occluder` (since 0.4), `OccluderKey`,
+  `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
   `CarrierSpeedEffect`, `CoreGameArcherAttackSpeedModifier` (since 0.4), `CoreGameArcherHitChanceModifier` (since 0.4),
   `CoreGameBuildingArmorModifier` (since 0.4), `CoreGameCarrierSpeedModifier` (since 0.4),
@@ -1207,22 +1258,23 @@ not marked); the signatures are `api/modapi.txt`.
   `SacrificeSystem`, `SacrificeTargetLayer` (since 0.4), `SacrificeTargetQuery` (since 0.4), `ShipSpeedEffect`,
   `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
   `SwitchModifier` (since 0.4), `WorkerPauseEffect`
-- `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `Carrier` (since 0.4),
-  `Constructor` (since 0.4), `CoreGameSettlerHome` (since 0.4), `HomeBuilding`, `HomeList`, `HomeSearch`,
-  `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`, `ICarrierJobs` (since 0.4),
-  `IConstructorJobs` (since 0.4), `IHomelessSettler`, `ISettlerBuildings` (since 0.4), `ISettlerClass`,
-  `ISettlerHomeRule` (since 0.4), `ISettlerHomes`, `ISettlerShips` (since 0.4), `ISettlerStreets` (since 0.4),
-  `ISettlerTransport` (since 0.4), `ISettlerWorkplaces` (since 0.4), `ISoldierJobs` (since 0.4),
-  `ISpecialistJobs` (since 0.4), `IStepSpeedRule`, `IWorkerJobs` (since 0.4), `LeaveMap.StrayRetries`, `NamedSettler`,
-  `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerClassNames`,
-  `SettlerExtensions`, `SettlerHomeLayer` (since 0.4), `SettlerHomeQuery` (since 0.4), `SettlerInit`, `SettlerNames`,
-  `SettlerStates`, `SettlerSystem`, `Soldier`, `Specialist` (since 0.4), `StepSpeed`, `StepSpeedLayer`,
-  `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`,
-  `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`,
-  `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`,
-  `VillageWorkerJobs.TryStartCatapultAttack`, `Worker` (since 0.4)
+- `Core.Game.Settlers`: `BuilderFinishedDeprecation` (since 0.4), `BuilderFinishedLayer`, `BuilderFinishedQuery`,
+  `Carrier` (since 0.4), `ConstructionBuilderContext` (since 0.4), `ConstructionNames` (since 0.4),
+  `Constructor` (since 0.4), `CoreGameConstructionBuilder` (since 0.4), `CoreGameSettlerHome` (since 0.4),
+  `HomeBuilding`, `HomeList`, `HomeSearch`, `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`,
+  `ICarrierJobs` (since 0.4), `IConstructionBuilder` (since 0.4), `IConstructorJobs` (since 0.4), `IHomelessSettler`,
+  `ISettlerBuildings` (since 0.4), `ISettlerClass`, `ISettlerHomeRule` (since 0.4), `ISettlerHomes`,
+  `ISettlerShips` (since 0.4), `ISettlerStreets` (since 0.4), `ISettlerTransport` (since 0.4),
+  `ISettlerWorkplaces` (since 0.4), `ISoldierJobs` (since 0.4), `ISpecialistJobs` (since 0.4), `IStepSpeedRule`,
+  `IWorkerJobs` (since 0.4), `LeaveMap.StrayRetries`, `NamedSettler`, `NoHomeAttribute`, `NoHomeContext`, `Npc`,
+  `Settler`, `SettlerClassAttribute`, `SettlerClassNames`, `SettlerExtensions`, `SettlerHomeLayer` (since 0.4),
+  `SettlerHomeQuery` (since 0.4), `SettlerInit`, `SettlerNames`, `SettlerStates`, `SettlerSystem`, `Soldier`,
+  `Specialist` (since 0.4), `StepSpeed`, `StepSpeedLayer`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`,
+  `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`,
+  `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`,
+  `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`, `Worker` (since 0.4)
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
-  `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
+  `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`, `SettlerMovement.IsBusy` (since 0.4)
 - `Core.Game.Statistics`: `CoreGameBuildingsSeries` (since 0.4), `CoreGameCoinsSeries` (since 0.4),
   `CoreGameKillsSeries` (since 0.4), `CoreGamePopulationSeries` (since 0.4), `CoreGameProductivitySeries` (since 0.4),
   `CoreGameStoredGoodsSeries` (since 0.4), `CoreGameStrengthSeries` (since 0.4), `CoreGameTerritorySeries` (since 0.4),
@@ -1236,7 +1288,8 @@ not marked); the signatures are `api/modapi.txt`.
   `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
   `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`,
   `TransportNames`, `TransportSystem`
-- `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
+- `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`,
+  `FlagStacks<TPackage>.IsFullForGood` (since 0.4), `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`, `NeedBucket<TNeed>` (since 0.4)
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
   `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
@@ -1260,7 +1313,8 @@ not marked); the signatures are `api/modapi.txt`.
   `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),
   `CoreGameTerritoryBuff` (since 0.4), `CoreGameWorkerPauseBuff` (since 0.4), `IBuildingBuff` (since 0.4),
   `IWareRequests`, `MineOwner` (since 0.4), `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
-  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`, `ProductivityTable` (since 0.4)
+  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`, `ProductivityTable` (since 0.4),
+  `RemovalSpill.Spill` (since 0.4)
 - `Core.Game.Village.Orders`: `CoreGameCommonOrders` (since 0.4), `CoreGameExpeditionOrders` (since 0.4),
   `CoreGameKindExchangeOrders` (since 0.4), `CoreGamePromotionFarOrders` (since 0.4),
   `CoreGamePromotionNearOrders` (since 0.4), `CoreGameReplacementOrders` (since 0.4),
@@ -1291,13 +1345,14 @@ not marked); the signatures are `api/modapi.txt`.
   `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3), `EditorPick` (since 0.3),
   `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
   `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EditorVariations` (since 0.3),
-  `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3),
-  `EnvironmentState` (since 0.3), `EnvironmentTab` (since 0.4), `EnvironmentTabParts` (since 0.4),
-  `EnvironmentTabs` (since 0.4), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `FormatSave` (since 0.4),
-  `GroundMarks` (since 0.3), `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3),
-  `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3),
-  `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3),
-  `MapContentKind` (since 0.4), `MapContentKinds` (since 0.4), `MapDataLayer` (since 0.4), `MapDataLayers` (since 0.3),
+  `EditorWorldDrops` (since 0.4), `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3),
+  `EnvironmentPresets` (since 0.3), `EnvironmentState` (since 0.3), `EnvironmentTab` (since 0.4),
+  `EnvironmentTabParts` (since 0.4), `EnvironmentTabs` (since 0.4), `EnvironmentView` (since 0.3),
+  `FormatDialog` (since 0.3), `FormatSave` (since 0.4), `GroundMarks` (since 0.3), `HeightScope` (since 0.3),
+  `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3),
+  `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `IHoldsWorlds` (since 0.4),
+  `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapContentKind` (since 0.4),
+  `MapContentKinds` (since 0.4), `MapDataLayer` (since 0.4), `MapDataLayers` (since 0.3),
   `MapEditorMod.RegisterEntries` (since 0.4), `MapEditorMod.RegisterMapContent` (since 0.4),
   `MapEditorParts` (since 0.3), `MapFileObject` (since 0.4), `MapFix` (since 0.3), `MapFormat` (since 0.4),
   `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3), `MapPackages` (since 0.3),
@@ -1379,16 +1434,20 @@ not marked); the signatures are `api/modapi.txt`.
   `IJobFactory` (since 0.4), `IgnoreRule` (since 0.4), `InstallIdentity` (since 0.4), `Installation` (since 0.4),
   `OutputRecord` (since 0.4), `PerFileFactory` (since 0.4), `RegisteredConversionKind` (since 0.4),
   `RegisteredIgnoreRule` (since 0.4), `SourceFile` (since 0.4)
-- `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
+- `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `HotPathAttribute` (since 0.4), `ModApiAttribute`
 - `Sadk.Engine.Assets`: `AssetCache.ImportSourceOf` (since 0.4), `AssetCache.Imports` (since 0.4),
-  `AssetExtension` (since 0.4), `AssetKind`, `AssetKinds.AddExtension` (since 0.4), `AssetKinds.Extensions` (since 0.4),
-  `AssetKinds.Registry` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`,
-  `BaseImporters` (since 0.4), `EffectImporter` (since 0.4), `FontImporter` (since 0.4), `IAssetImporter` (since 0.4),
-  `IAssetLoader`, `ImportCache` (since 0.4), `ImportNote` (since 0.4), `ImportResult` (since 0.4),
-  `ImportSource` (since 0.4), `ImportedFile` (since 0.4), `LuaImporter` (since 0.4), `ModelImporter` (since 0.4),
-  `NpcImporter` (since 0.4), `PictureImporter` (since 0.4), `SoundImporter` (since 0.4),
-  `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4), `TextureRules` (since 0.4),
-  `VfsLayer.Imports` (since 0.4)
+  `AssetCache.Load` (since 0.4), `AssetCache.Loaders` (since 0.4), `AssetCache.TryGet` (since 0.4),
+  `AssetCache.Vfs` (since 0.4), `AssetExtension` (since 0.4), `AssetKind`, `AssetKinds` (since 0.4),
+  `AssetLoadException` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `BaseImporters` (since 0.4),
+  `EffectImporter` (since 0.4), `FontImporter` (since 0.4), `IAssetImporter` (since 0.4), `IAssetLoader`,
+  `ImportCache` (since 0.4), `ImportNote` (since 0.4), `ImportResult` (since 0.4), `ImportSource` (since 0.4),
+  `ImportedFile` (since 0.4), `LuaImporter` (since 0.4), `LuaSource` (since 0.4), `MapPackage` (since 0.4),
+  `ModelImporter` (since 0.4), `NpcImporter` (since 0.4), `PictureImporter` (since 0.4), `SoundImporter` (since 0.4),
+  `TextTableAsset` (since 0.4), `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4),
+  `TextureRules` (since 0.4), `VfsEntry` (since 0.4), `VfsLayer.Imports` (since 0.4),
+  `VirtualFileSystem.Enumerate` (since 0.4), `VirtualFileSystem.EnumerateFiles` (since 0.4),
+  `VirtualFileSystem.Find` (since 0.4), `VirtualFileSystem.Open` (since 0.4),
+  `VirtualFileSystem.ReadAllBytes` (since 0.4), `VirtualFileSystem.Resolve` (since 0.4)
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiBuildOrderSection` (since 0.4),
   `AiCatapultSection`, `AiLevel` (since 0.3), `AiLevels` (since 0.3), `AiLimitsSection` (since 0.4), `AiMilitaryMode`,
   `AiOrdersSection` (since 0.4), `AiPeriodsSection` (since 0.4), `AiProfileDef`, `AiSacrificeSection`,
@@ -1419,11 +1478,11 @@ not marked); the signatures are `api/modapi.txt`.
   `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
   `ModSettings.IsListed` (since 0.4), `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`,
   `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
-  `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `Registrar` (since 0.4),
-  `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4),
-  `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4), `RegistryTie` (since 0.4),
-  `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`,
-  `UserSettingAttribute` (since 0.4)
+  `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `PresentationDocuments.Get` (since 0.4),
+  `Registrar` (since 0.4), `Registry<T>` (since 0.4), `RegistryAnchors` (since 0.4), `RegistryEntry<T>` (since 0.4),
+  `RegistryEntryAttribute` (since 0.4), `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4),
+  `RegistryTie` (since 0.4), `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4),
+  `SetHandover` (since 0.3), `SettingScope`, `UserSettingAttribute` (since 0.4)
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `ISetupChoice` (since 0.4), `OmitWhenDefaultAttribute` (since 0.4),
   `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`,
@@ -1437,16 +1496,16 @@ not marked); the signatures are `api/modapi.txt`.
   `BuildingRemoved`, `BuildingRenderInputs` (since 0.3), `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`,
   `BuildingStockChanged`, `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`,
   `CellResource`, `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
-  `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentAttached` (since 0.4), `ComponentBar`,
-  `ComponentButton`, `ComponentContext`, `ComponentDetached` (since 0.4), `ComponentGood`,
-  `ComponentHolder` (since 0.4), `ComponentInstance` (since 0.4), `ComponentOrigin` (since 0.4), `ComponentRow`,
-  `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentSet` (since 0.4), `ComponentState`,
-  `ComponentStore` (since 0.4), `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`,
-  `ConstructionChanged`, `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositHarvested` (since 0.4),
-  `DepositShown`, `DepositSown` (since 0.4), `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`,
-  `EntityStateChanged`, `EventDispatcher` (since 0.4), `EventInterest` (since 0.4), `FightChanged`, `FightEnded`,
-  `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`,
-  `GarrisonChanged`, `GoodBalance`, `GoodDelivered` (since 0.4), `GoodFlagChanged`, `GridBits`,
+  `CommandRecordHandler`, `CommandRegistry` (since 0.4), `CommandResolved`, `CommandResult`,
+  `ComponentAttached` (since 0.4), `ComponentBar`, `ComponentButton`, `ComponentContext`,
+  `ComponentDetached` (since 0.4), `ComponentGood`, `ComponentHolder` (since 0.4), `ComponentInstance` (since 0.4),
+  `ComponentOrigin` (since 0.4), `ComponentRow`, `ComponentSection`, `ComponentSectionDef`, `ComponentSections`,
+  `ComponentSet` (since 0.4), `ComponentState`, `ComponentStore` (since 0.4), `ComponentText`, `ComponentTypeAttribute`,
+  `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`, `DepositGrowthChanged` (since 0.3),
+  `DepositHarvested` (since 0.4), `DepositShown`, `DepositSown` (since 0.4), `EntityAdded`, `EntityId`, `EntityKind`,
+  `EntityRemoved`, `EntityStateChanged`, `EventDispatcher` (since 0.4), `EventInterest` (since 0.4), `FightChanged`,
+  `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`,
+  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodDelivered` (since 0.4), `GoodFlagChanged`, `GridBits`,
   `GridExtent` (since 0.4), `GridLayer` (since 0.4), `GridLayer<T>` (since 0.4), `GridLayerStore` (since 0.4),
   `GridLayerType<T>` (since 0.4), `GridLayerTypes` (since 0.4), `GridRect`, `GroupMembershipLayer`,
   `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`,
@@ -1470,38 +1529,49 @@ not marked); the signatures are `api/modapi.txt`.
   `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`,
   `PlayerRemoved`, `PlayerRenamed`, `PresentationRules` (since 0.4), `ProductAmountLayer`, `ProductAmountQuery`,
   `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
-  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
-  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `ServiceAttribute` (since 0.4), `SettlerLookChanged`, `SettlerPathChanged`,
-  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
-  `ShipConditionChanged` (since 0.4), `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3),
-  `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
-  `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
-  `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4), `SoldierFightLinkChanged`,
-  `SoldierKilled` (since 0.4), `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
-- `Sadk.Engine.Simulation.ReadModel`: `DirtyTiles` (since 0.4), `FramePublication`, `FrameSnapshot`, `GridChange`,
-  `GridMirror`, `GridPatch`, `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3),
-  `IWorldRefill<TResult>` (since 0.3), `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
-  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
-  `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`,
-  `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`, `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`,
-  `WorldFrame`, `WorldQuery` (since 0.3), `WorldRead<TResult>` (since 0.3)
+  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeCheck` (since 0.4),
+  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
+  `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
+  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `ServiceAttribute` (since 0.4),
+  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRenderInputs`,
+  `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipConditionChanged` (since 0.4), `ShipRenderInputs` (since 0.3),
+  `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
+  `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4), `SlotImplementationAttribute` (since 0.4),
+  `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4),
+  `SlotUses` (since 0.4), `SoldierFightLinkChanged`, `SoldierKilled` (since 0.4), `SoldierLifeChanged`,
+  `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`,
+  `StackedRule<TRule>`, `StartupSettingAttribute`, `StatisticSeriesInfo` (since 0.4), `StatisticsSampled`,
+  `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+- `Sadk.Engine.Simulation.ReadModel`: `AskedAttribute` (since 0.4), `DirtyTiles` (since 0.4), `FrameSnapshot`,
+  `GridChange`, `GridMirror`, `GridPatch`, `IStreamSource<T>` (since 0.4), `IStreamStore<T>` (since 0.4),
+  `IStreamValues<TSelf>` (since 0.4), `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3),
+  `IWorldRefill<TResult>` (since 0.3), `MapSpanGrid<T>`, `PublicationDeprecation` (since 0.4), `PublishedAttribute`,
+  `PublishedGrid`, `PublishedGridAttribute`, `PublishedOverAttribute`, `QueryTicket`, `QueryTicket<TResult>`,
+  `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`, `ShownWorld`, `SimulationOnlyAttribute` (since 0.4),
+  `StandingQuery`, `StandingQuery<TResult>`, `StreamAnnouncer` (since 0.4), `StreamAnnouncer<T>` (since 0.4),
+  `StreamAttribute` (since 0.4), `StreamDifferential` (since 0.4), `StreamSet` (since 0.4), `StreamSlot<T>` (since 0.4),
+  `StreamStore<T>` (since 0.4), `StreamedAttribute` (since 0.4), `ViewList<T>`, `ViewPublisher`,
+  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `ViewRouteAttribute` (since 0.4), `WorldFrame`,
+  `WorldQuery` (since 0.3), `WorldRead<TResult>` (since 0.3)
+- `Sadk.Engine.Text`: `Locale.Fetch` (since 0.4), `Locale.FetchMap` (since 0.4), `Locale.Format` (since 0.4),
+  `Locale.Language` (since 0.4), `Locale.Localize` (since 0.4)
 - `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
   `TaggedWriter` (since 0.3)
+- `Sadk.Formats.Effects`: `PfxCurve` (since 0.4), `PfxFile` (since 0.4), `PfxJson` (since 0.4),
+  `PfxRenderer` (since 0.4)
+- `Sadk.Formats.Gltf`: `SadkAnimation` (since 0.4), `SadkBone` (since 0.4), `SadkMaterial` (since 0.4),
+  `SadkMesh` (since 0.4), `SadkModel` (since 0.4), `SadkPrimitive` (since 0.4), `SadkSkeleton` (since 0.4),
+  `SadkSource` (since 0.4), `SadkTexture` (since 0.4), `SadkTextureUsage` (since 0.4), `SadkTrack` (since 0.4)
 - `Sadk.Formats.Install`: `BareNameIndex` (since 0.4)
 - `Sadk.Formats.Map`: `Cell` (since 0.3)
-- `Sadk.Formats.Settings`: `GameSettings.Section` (since 0.4), `GameSettings.Sections` (since 0.4),
-  `GameSettingsSection` (since 0.4)
+- `Sadk.Formats.Settings`: `AnimationEvent` (since 0.4), `GameSettings.Section` (since 0.4),
+  `GameSettings.Sections` (since 0.4), `GameSettingsSection` (since 0.4)
 - `Sadk.Presentation`: `PresentationCatalog` (since 0.4), `PresentationScope` (since 0.4)
-- `Sadk.Presentation.Assets`: `VfsResourceFactories` (since 0.4), `VfsResourceFactory` (since 0.4),
-  `VfsResourceRequest` (since 0.4)
+- `Sadk.Presentation.Assets`: `ModelAsset` (since 0.4), `ModelLoader` (since 0.4), `VfsResourceFactories` (since 0.4),
+  `VfsResourceFactory` (since 0.4), `VfsResourceRequest` (since 0.4)
 - `Sadk.Presentation.Audio`: `AudibleLayer` (since 0.4), `AudibleQuery` (since 0.4), `AudioBuses` (since 0.4),
   `AudioMath` (since 0.4), `AudioRules` (since 0.4), `AudioService` (since 0.4), `BattleMusicLayer` (since 0.4),
   `BattleMusicQuery` (since 0.4), `BattleMusicStep` (since 0.4), `BusRecorder` (since 0.4), `DuckingLayer` (since 0.4),
@@ -1524,12 +1594,16 @@ not marked); the signatures are `api/modapi.txt`.
   `LobbyLodClasses` (since 0.4), `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`,
   `LobbyMaterialVariants`, `LobbyPassMask`, `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderCategory` (since 0.4),
   `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`, `OriginalLobbyMaterials`
-- `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `PipelineWarmup` (since 0.3), `RenderGlobals.Declare`,
-  `RenderServices`, `WorldLayerAttribute` (since 0.4), `WorldLayers` (since 0.4), `WorldRenderer.Camera`,
-  `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
+- `Sadk.Presentation.Rendering`: `IPresentationClock` (since 0.4), `IWorldLayer`, `MeshSurfaces`,
+  `PipelineWarmup` (since 0.3), `RenderContext.Document` (since 0.4), `RenderGlobals` (since 0.4),
+  `RenderGlobals.Global` (since 0.4), `RenderGlobals.Register` (since 0.4), `RenderGlobals.Registry` (since 0.4),
+  `RenderGlobals.Set` (since 0.4), `RenderServices`, `ShaderGlobal` (since 0.4), `WorldLayerAttribute` (since 0.4),
+  `WorldLayers` (since 0.4), `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`,
+  `WorldRenderer.Clock` (since 0.4), `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
   `WorldRenderer.Warmup` (since 0.3), `WorldServices` (since 0.4)
-- `Sadk.Presentation.Settings`: `EngineOptions.Sections` (since 0.4), `InputActions.Declare`, `InputActions.Remove`
+- `Sadk.Presentation.Settings`: `EngineOptions.Sections` (since 0.4), `InputActions.Declare`,
+  `InputActions.Name` (since 0.4), `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
 - `Sadk.Presentation.Ui`: `CountColour` (since 0.4), `CursorMode`, `CursorState`, `GaramondRole` (since 0.4),
   `GoodSlot`, `IPreparingView` (since 0.3), `IUiTipOwner` (since 0.4), `IUiWidget` (since 0.4), `UiBuilder` (since 0.4),
@@ -1540,8 +1614,10 @@ not marked); the signatures are `api/modapi.txt`.
   `UiTips.Providers` (since 0.4), `UiWidgetKinds` (since 0.4)
 - `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `CommandTransportKind` (since 0.4),
   `CommandTransportRequest` (since 0.4), `CommandTransportWrapper` (since 0.4), `CommandTransports` (since 0.4),
-  `ICommandTransport` (since 0.4), `NetTickState` (since 0.4), `Questions` (since 0.3), `ScheduledCommand` (since 0.4),
-  `StandingAnswers`, `SubmitResult` (since 0.4), `WatchedAnswer<TQuery, TResult>`
+  `FrameTicks` (since 0.4), `HangReason` (since 0.4), `HangState` (since 0.4), `HostRequest` (since 0.4),
+  `ICommandTransport` (since 0.4), `IMatchHost` (since 0.4), `NetTickState` (since 0.4), `Questions` (since 0.3),
+  `SaveTicket` (since 0.4), `ScheduledCommand` (since 0.4), `SimClock` (since 0.4), `StandingAnswers`,
+  `SubmitResult` (since 0.4), `WatchedAnswer<TQuery, TResult>`
 - `Sadk.Session.Net`: `EventSender` (since 0.4), `IHostLink` (since 0.4), `IListeningLink` (since 0.4),
   `INetLink` (since 0.4), `IRejoinLink` (since 0.4), `ISessionMessages` (since 0.4), `LinkPath` (since 0.4),
   `NetChannel` (since 0.4), `NetIds` (since 0.4), `NetLinkConnect` (since 0.4), `NetLinkEvent` (since 0.4),

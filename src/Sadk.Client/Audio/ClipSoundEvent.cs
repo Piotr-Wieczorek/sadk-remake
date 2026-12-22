@@ -10,6 +10,7 @@ namespace Core.Game.Rendering.Audio;
 /// the event's world position (the model's, or its <c>slot</c> bone's; the <c>NSound::ICallback</c> face S 006b0500), so the
 /// event is the effect's <see cref="ISoundSource"/>.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class ClipSoundEvent : ClipEvent, ISoundSource
 {
     /// <summary>
@@ -19,25 +20,11 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
     public const float LateLimit = 0.5f;
 
     readonly WorldSounds sounds;
-    // the event's world position: a delegate, or an owner's slot of shared places
-    readonly Func<Vector3?>? where;
-    readonly IClipPlaces? places;
+    // the event's place: an owner's slot of shared places
+    readonly IClipPlaces places;
     readonly long owner;
     readonly int slot;
     Vector3 last;
-
-    /// <param name="sounds">the sounds it plays through</param>
-    /// <param name="start">the descriptor's <c>start</c> (+0x04), seconds of the clip's local time</param>
-    /// <param name="duration">the descriptor's <c>duration</c> (+0x08), 0 when absent</param>
-    /// <param name="sound">the record id of its <c>name</c> (+0x28, <c>FindSoundIdByName</c>), −1 for none</param>
-    /// <param name="where">the event's world position now; null when its model is gone (the last one is kept)</param>
-    public ClipSoundEvent(WorldSounds sounds, float start, float duration, int sound, Func<Vector3?> where) : base(start, duration)
-    {
-        this.sounds = sounds;
-        Sound = sound;
-        this.where = where;
-        last = where() ?? Vector3.Zero;
-    }
 
     /// <param name="sounds">the sounds it plays through</param>
     /// <param name="start">the descriptor's <c>start</c> (+0x04), seconds of the clip's local time</param>
@@ -57,7 +44,7 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
         last = Where() ?? Vector3.Zero;
     }
 
-    Vector3? Where() => places is not null ? places.PlaceOf(owner, slot) is { } p ? p.WorldPosition : null : where!();
+    Vector3? Where() => places.PlaceOf(owner, slot) is { } p ? p.WorldPosition : null;
 
     public int Sound { get; }
 
@@ -98,4 +85,11 @@ public sealed class ClipSoundEvent : ClipEvent, ISoundSource
 
     // the destructor S 006b0180 removes it as a source (its looping sound stops, a one-shot plays on where it was)
     protected internal override void Destroy() => sounds.RemoveSource(this);
+
+    // removed as a source by its destructor, so a new start plays it as a new source would
+    private protected override bool RearmOwn()
+    {
+        Played = false;
+        return true;
+    }
 }

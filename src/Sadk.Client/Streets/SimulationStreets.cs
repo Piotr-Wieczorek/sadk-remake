@@ -19,6 +19,12 @@ public sealed class SimulationStreets : IStreetSource
     readonly List<long> doorOrder = new();
     IStreetSink? sink;
 
+    /// <summary>
+    /// The street kinds of the shown world: an upgraded street is kept as its kind's upgrade (the base game's when its kind
+    /// names none).
+    /// </summary>
+    public Core.Game.Net.StreetKindSet Kinds { get; set; } = Core.Game.Net.StreetKindSet.Base;
+
     public int Count => current.Count;
 
     /// <summary>
@@ -46,7 +52,7 @@ public sealed class SimulationStreets : IStreetSource
                 sink?.Remove(r.Id.Value);
                 break;
             case StreetUpgraded u when current.TryGetValue(u.Street.Value, out var s):
-                current[u.Street.Value] = s with { Type = StreetType.Upgraded };
+                current[u.Street.Value] = s with { Type = Kinds.Find(s.Type)?.UpgradesTo?.Type ?? StreetType.Upgraded };
                 sink?.Upgrade(u.Street.Value);
                 break;
             case MapChanged m when m.Layer == MapLayer.Heights:

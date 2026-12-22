@@ -118,6 +118,7 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
         view.SetupDialog.Registry = rc.Registry;
         view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
         view.SetupDialog.Palette = PlayerPalette.Of(rc);
+        view.SetupDialog.Emblems = TeamEmblems.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
 
@@ -386,11 +387,12 @@ public sealed partial class LanOverlayView : Control
         }
         try
         {
+            // over the link the room is joined on: the LAN's by name, the engine's UDP link or a mod's in its place
             var address = IPAddress.Parse(host);
-            fetching = RoomFetch.Connect(new IPEndPoint(address, port), LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct, verdict.Wanted,
-                RoomFetch.DefaultPartFolder);
+            var link = NetLinks.For(NetLinks.Udp)!.Connect(new NetLinkConnect(new IPEndPoint(address, port), LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct));
+            fetching = new RoomFetch(link, verdict.Wanted, RoomFetch.DefaultPartFolder);
         }
-        catch (Exception e) when (e is SocketException or FormatException)
+        catch (Exception e) when (e is SocketException or FormatException or IOException or InvalidOperationException or ArgumentException)
         {
             Refuse(Text("!core.game.lan.joinfailed", e.Message));
             return;
@@ -598,8 +600,10 @@ public sealed partial class LanOverlayView : Control
         {
             link = ListenOnHostPort(isPublic);
             var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector, Tribe = SetupDialog.DefaultNation,
-                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings, registry) : null, SlotSetting = settings is not null ? settings.Find : null };
-            int maxPlayers = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings, registry) : null, SlotSetting = settings is not null ? settings.Find : null,
+                AcceptAiLevel = registry is not null ? AiDifficulties.LevelCheck(registry) : null,
+                AcceptComputerValue = registry is not null ? AiDifficulties.ProfileCheck(registry) : null };
+            int maxPlayers = RoomRows.Seats(map.Players);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
@@ -889,6 +893,7 @@ public sealed class LanHandlers
         if (p.Save is { Length: > 0 } save) v.SetupDialog.TriggerSave(save);
         if (p.Picker) v.SetupDialog.TogglePicker();
         if (p.Type >= 0) v.SetupDialog.TriggerType(p.Row, p.Type);
+        if (p.Level >= 0) v.SetupDialog.TriggerDifficulty(p.Row, p.Level);
         if (p.Setting >= 0) v.SetupDialog.TriggerSlotSetting(p.Row, p.Setting, p.Entry, p.Text);
         if (p.More) v.SetupDialog.TriggerSlotRest(p.Row);
         if (p.Leave) v.SetupDialog.TriggerLeave();
@@ -900,8 +905,9 @@ public sealed record LanBrowseParams(int Select = -1, bool Refresh = false, bool
 /// <summary>
 /// The LAN room's unattended steps: <c>ready</c>, <c>leave</c>, the host's <c>map</c>, the host's <c>save</c> (a name in the saves
 /// folder, docs/remake/multiplayer.md §9), <c>picker</c> (the Load save button: the save picker opened or closed), a row's type
-/// combo entry <c>type</c> (row <c>row</c>), a row's slot column control <c>setting</c> (its index) with a combo's <c>entry</c>
-/// or an edit field's <c>text</c>, and <c>more</c> the press of the row's opener of the column's rest.
+/// combo entry <c>type</c> (row <c>row</c>), a computer row's difficulty entry <c>level</c> (<c>AiDifficulties</c>), a row's slot
+/// column control <c>setting</c> (its index) with a combo's <c>entry</c> or an edit field's <c>text</c>, and <c>more</c> the press of
+/// the row's opener of the column's rest.
 /// </summary>
 public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null, string? Save = null, bool Picker = false,
-    int Row = 0, int Setting = -1, int Entry = -1, string? Text = null, int Type = -1, bool More = false);
+    int Row = 0, int Setting = -1, int Entry = -1, string? Text = null, int Type = -1, bool More = false, int Level = -1);

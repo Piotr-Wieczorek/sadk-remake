@@ -87,8 +87,8 @@ public abstract class ModSettingAttribute(string name) : Attribute
 /// Declares a <see cref="SettingScope.User"/> setting of the mod (<see cref="ModSettingAttribute"/>): presentation and input
 /// only, kept in the player's profile, read with <see cref="ModSettings.Get{T}"/>; never by simulation code.
 /// <code><![CDATA[
-/// [UserSetting("port", Default = 47800, Min = 1024, Max = 65535, Description = "The server's port")]
-/// public static class McpSettings { }
+/// [UserSetting("zoomSpeed", Default = 4, Min = 1, Max = 10, Description = "How fast the camera zooms")]
+/// public static class CameraSettings { }
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.4")]

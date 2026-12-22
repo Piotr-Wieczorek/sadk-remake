@@ -316,7 +316,7 @@ public sealed partial class World
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
         ChangedMods = save.Identity?.ChangedMods(Identity) ?? Array.Empty<string>();
         if (save.Identity is { } saved)
-            foreach (var warning in saved.Compare(Identity, "the save")) load.Warn(warning);
+            foreach (var warning in saved.Compare(Identity, "the save", Catalog.BaseOwners)) load.Warn(warning);
         // the net tick length is the session's; the game speed is not restored: the original's is a profile value that every
         // game entered starts at 1.0 (save-format.md §7, a game saved at speed 3 ran at speed 1 after the load, live
         // 2026-10-12), so a game saved at another speed continues at 1 (and its checksums differ by the speed)

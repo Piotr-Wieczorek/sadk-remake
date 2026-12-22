@@ -252,9 +252,10 @@ public sealed class ModContext
 
     /// <summary>
     /// Hands a registration to the engine: it is disposed when the mod set is unloaded, after the mod's <c>OnUnload</c>, the
-    /// last one handed over first; also when the set's load failed and no <c>OnUnload</c> runs.
+    /// last one handed over first; also when the set's load failed and no <c>OnUnload</c> runs (a service offered to a container
+    /// that is not the mod's, an input action):
     /// <code><![CDATA[
-    /// ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
+    /// ctx.Own(services.Provide<IMyClock>(new MyClock()));
     /// ]]></code>
     /// </summary>
     public T Own<T>(T registration) where T : IDisposable
@@ -267,4 +268,45 @@ public sealed class ModContext
     /// <see cref="Own{T}"/> for each of several registrations, in their order.
     /// </summary>
     public void OwnAll(IEnumerable<IDisposable> registrations) => Owned.AddRange(registrations);
+
+    /// <summary>
+    /// The host's settings sections (<see cref="ModHost.SettingsSections"/>), where <see cref="AddSettingsSection"/> registers.
+    /// </summary>
+    internal Settings.SettingsSections SettingsSections { get; init; } = new();
+
+    /// <summary>
+    /// Registers a section of the player's preferences of the mod's own (a <see cref="Settings.SettingsSection"/> with
+    /// <see cref="Settings.SettingsSectionAttribute"/>), owned by the mod: the game keeps its chosen settings in
+    /// <c>settings.xml</c> under <c>&lt;Mod id="&lt;mod id&gt;"&gt;</c> and the options show it where its attribute's
+    /// <see cref="Settings.SettingsSectionAttribute.Tab"/> names (its items <c>&lt;mod id&gt;/&lt;element&gt;.&lt;property&gt;</c>).
+    /// It goes when the mod set is unloaded, its values kept in the file for the next load. A preference of the player's alone,
+    /// never part of a match: a value a match needs is a match or slot setting (<see cref="ModSettings"/>).
+    /// <code><![CDATA[
+    /// [SettingsSection("Mist", "!mymod.mist", Tab = "graphics")]
+    /// public sealed class MistSettings : SettingsSection
+    /// {
+    ///     [Setting("density", Min = 0, Max = 1)] public float Density { get; set; } = 0.5f;
+    /// }
+    /// var mist = ctx.AddSettingsSection(new MistSettings()).Section;
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Settings.SettingsSectionEntry AddSettingsSection(Settings.SettingsSection section, string? controlPrefix = null)
+    {
+        var sections = SettingsSections;
+        var entry = sections.Register(section, Id, controlPrefix);
+        Owned.Add(new Removal(() => sections.Remove(entry)));
+        return entry;
+    }
+
+    sealed class Removal(Action remove) : IDisposable
+    {
+        Action? remove = remove;
+
+        public void Dispose()
+        {
+            remove?.Invoke();
+            remove = null;
+        }
+    }
 }

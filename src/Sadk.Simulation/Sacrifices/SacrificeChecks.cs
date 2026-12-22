@@ -41,8 +41,8 @@ public readonly record struct SacrificeOrderQuery(EntityId Building, int Owner, 
 /// <c>sacrifice.order</c>: whether a sacrifice building may order a sacrifice now, as the original's code
 /// (<c>VillageSacrifice::CheckCanOrder</c> S 00561240, quests-sacrifices-stats.md §3.2.3): 0 when it may, else the reason. Every
 /// caller asks it through <see cref="SacrificeSystem.CheckCanOrder"/>: the order command, the computer players, the map
-/// scripts and the interface's button. A layer refuses with a code of its own (above 100, so the base codes stay apart) or
-/// allows what the base refuses.
+/// scripts and the interface's button. A layer refuses with a code of its own (above 100, so the base codes stay apart) and
+/// names its text key (<see cref="RefusalText"/>), or allows what the base refuses.
 /// </summary>
 [ModApi(Since = "0.4")]
 [Slot("sacrifice.order")]
@@ -53,6 +53,14 @@ public interface ISacrificeOrderRule
     /// definition needs research not done, 7 it cools down, 2 it is aimed at enemies and the owner has none, 6 it is locked.
     /// </summary>
     int CanOrder(in SacrificeOrderQuery q);
+
+    /// <summary>
+    /// The text key of a refusal code this layer gives (a code of its own, above 100), null for none: the commands refuse with
+    /// it (<see cref="CommandResult.Text"/>) and the interface shows it for the code (<see cref="SacrificeSystem.RefusalText"/>).
+    /// A layer names its own codes' texts and leaves the others to the rule below (<c>base.RefusalText(code)</c>); core.game
+    /// names none (the original's codes have the layouts' texts).
+    /// </summary>
+    string? RefusalText(int code) => null;
 }
 
 /// <summary>
@@ -127,6 +135,14 @@ public interface ISacrificeStartRule
     /// is locked.
     /// </summary>
     int CanStart(in SacrificeStartQuery q);
+
+    /// <summary>
+    /// The text key of a refusal code this layer gives (a code of its own, above 100), null for none: the commands refuse with
+    /// it (<see cref="CommandResult.Text"/>) and the interface shows it for the code (<see cref="SacrificeSystem.RefusalText"/>).
+    /// A layer names its own codes' texts and leaves the others to the rule below (<c>base.RefusalText(code)</c>); core.game
+    /// names none (the original's codes have the layouts' texts).
+    /// </summary>
+    string? RefusalText(int code) => null;
 }
 
 /// <summary>
@@ -193,6 +209,14 @@ public interface ISacrificeAbortRule
     /// the automatic class.
     /// </summary>
     int CanAbortOrCancel(in SacrificeAbortQuery q);
+
+    /// <summary>
+    /// The text key of a refusal code this layer gives (a code of its own, above 100), null for none: the commands refuse with
+    /// it (<see cref="CommandResult.Text"/>) and the interface shows it for the code (<see cref="SacrificeSystem.RefusalText"/>).
+    /// A layer names its own codes' texts and leaves the others to the rule below (<c>base.RefusalText(code)</c>); core.game
+    /// names none (the original's codes have the layouts' texts).
+    /// </summary>
+    string? RefusalText(int code) => null;
 }
 
 /// <summary>
@@ -245,6 +269,14 @@ public interface ISacrificeResearchRule
     /// 0 the research can start; otherwise 2 the definition needs none, 1 the owner's research runs, 3 already researched.
     /// </summary>
     int ResearchState(in SacrificeResearchQuery q);
+
+    /// <summary>
+    /// The text key of a refusal code this layer gives (a code of its own, above 100), null for none: the commands refuse with
+    /// it (<see cref="CommandResult.Text"/>) and the interface shows it for the code (<see cref="SacrificeSystem.RefusalText"/>).
+    /// A layer names its own codes' texts and leaves the others to the rule below (<c>base.RefusalText(code)</c>); core.game
+    /// names none (the original's codes have the layouts' texts).
+    /// </summary>
+    string? RefusalText(int code) => null;
 }
 
 /// <summary>

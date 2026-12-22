@@ -143,7 +143,8 @@ public sealed class UpdateTests : IDisposable
         foreach (var f in files) File.WriteAllText(Path.Combine(root, f), "x");
         var cleared = new List<string>();
         GameInstall.ClearQuarantine(root, cleared.Add);
-        Assert.Equal(folders.Concat(files).Select(e => Path.Combine(root, e)).Append(root).Order(), cleared.Order());
+        Assert.Equal(folders.Concat(files).Select(e => Path.Combine(root, e.Replace('/', Path.DirectorySeparatorChar))).Append(root).Order(StringComparer.Ordinal),
+            cleared.Order(StringComparer.Ordinal));
     }
 
     [Fact]

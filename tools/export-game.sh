@@ -46,6 +46,11 @@ cp "$repo/Directory.Build.props" "$repo/LICENSE" "$repo/THIRD-PARTY-NOTICES.md" 
     tests/TestMods/DemoMod tests/TestMods/CombatDemoMod) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
+# DEBUG_SYMBOLS=1: the assemblies' portable PDBs exported beside them in the data_ folder (the presets leave them out), for a
+# trace or a profiler that names files and lines (docs/development.md "Allocation bench"); the build itself is the same
+if [ "${DEBUG_SYMBOLS:-0}" = 1 ]; then
+  sed -i 's|^dotnet/include_debug_symbols=false$|dotnet/include_debug_symbols=true|' "$game/export_presets.cfg"
+fi
 # the first editor run imports the project and builds the C# solution (the mods come with it)
 "$godot" --headless --editor --path "$game" --quit > "$scratch/editor.log" 2>&1
 
@@ -75,7 +80,7 @@ for platform in "$@"; do
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay (GameFolders.RetiredMods: mods an
   # older export shipped that are gone or part of the engine now)
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"
-  for mod in "$stage"/mods/*/ core.game core.mainmenu core.mapeditor refined tools.mapviewer; do rm -rf "$target/mods/$(basename "$mod")"; done
+  for mod in "$stage"/mods/*/ core.game core.mainmenu core.mapeditor refined tools.mapviewer sadk-mcp; do rm -rf "$target/mods/$(basename "$mod")"; done
   cp -r "$stage"/* "$target/"
   # the SDK as a mod author's editor sees it (tools/check-sdk.sh); SKIP_SDK_CHECK=1 leaves it out
   checked="sdk not checked"

@@ -3,6 +3,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Settings;
 using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -45,6 +46,28 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels",
         LevelTilesGlobal = "sadk_terrain_level_tiles", LevelsOnGlobal = "sadk_terrain_levels_on",
         ChainGlobal = "sadk_terrain_chain";
+
+    /// <summary>
+    /// The terrain's globals with their values before a map sets them, declared by core.game when it loads: its levels of detail
+    /// (renderer.md §10.3), the blocks' drawn levels, which the layers laid on the ground follow (<see cref="GroundLevels"/>), and
+    /// the chain of levels, for a mesh that finds the drawn level's height itself (<c>shaders/terrain/drawn.gdshaderinc</c>).
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
+    {
+        new(EyeGlobal, GlobalType.Vec2, Vector2.Zero),
+        new(MorphGlobal, GlobalType.Bool, false),
+        new(DebugGlobal, GlobalType.Bool, false),
+        new(NormalsGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(NormalRectGlobal, GlobalType.Vec4, new Vector4(0, 0, 1, 1)),
+        new(NormalTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(NormalOnGlobal, GlobalType.Bool, false),
+        new(FineLevelsGlobal, GlobalType.Int, 0),
+        new(ParallaxGlobal, GlobalType.Bool, false),
+        new(LevelsGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(LevelTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(LevelsOnGlobal, GlobalType.Bool, false),
+        new(ChainGlobal, GlobalType.Ivec4, Vector4I.Zero),
+    };
 
     /// <summary>
     /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
@@ -213,19 +236,22 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var rc = renderer.Context;
         types = TerrainTypes.Read(rc.Document(TerrainTypes.Path));
         foreach (var p in types.Problems) Note(p);
-        // a pattern that names its look (a mod's or a map's) gets the number the table gave it (an unknown name: -1, not drawn)
+        // a pattern that names its look (a mod's or a map's) gets the number the table gave it (an unknown name: -1, drawn with
+        // the table's default)
         types.Resolve(map.Settings.Patterns);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var g = map.Geometry;
         // the records from every pattern property, in the original's order (CTerrainPatternManager::Init S 006bb3a0); a
-        // pattern whose type the table does not know keeps its record and is not drawn, like an id without a record
+        // pattern whose type the table does not know is drawn with the table's default type, and without one keeps its record
+        // and is not drawn, like an id without a record
         var properties = map.Registry.EntriesById(Sadk.Engine.Content.BaseKinds.Pattern)
             .Select(e => (e.Id, (e.Definition as Sadk.Engine.Content.PatternDef)?.GfxName));
         bool Drawable(TerrainPattern p)
         {
-            if (types.Get(p.Type) is not null) return true;
-            Note($"pattern {p.Name}: type {p.TypeName ?? p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)} has no entry in {TerrainTypes.Path}: not drawn");
-            return false;
+            if (types.Has(p.Type)) return true;
+            var drawnAs = types.Default is { } d ? $"drawn as {d.Name} (<Default>)" : "not drawn";
+            Note($"pattern {p.Name}: type {p.TypeName ?? p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)} has no entry in {TerrainTypes.Path}: {drawnAs}");
+            return types.Default is not null;
         }
         var records = TerrainMesher.BuildRecords(properties, map.Settings.Patterns, Drawable);
         mesher = new TerrainMesher(map.Map, (g.StepX, g.HeightScale, g.StepZ), records, g.Surface);

@@ -74,7 +74,8 @@ public sealed class AiProfileRuleTests
         Assert.Equal(IdOf("ai_strong"), ProfileOf(chosen));
         Assert.Equal("ai_strong", chosen.System<ComputerPlayerSystem>().ChosenProfiles[1]);
         Assert.Equal(new[] { (1, BaseChoice, "ai_strong") }, chosen.Identity.SlotSettings);
-        // a campaign's profile is a choice too: every profile the data defines
+        // a stored campaign profile plays as stored: the set-ups do not offer it (AiDifficulties), the world takes every profile
+        // the data defines
         Assert.Equal(IdOf("ai_c5_pirates"), ProfileOf(BaseChosen(1, "ai_c5_pirates")));
 
         // the default chooses nothing: the level's, and the match is the one without the setting

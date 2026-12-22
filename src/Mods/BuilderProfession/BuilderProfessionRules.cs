@@ -65,7 +65,7 @@ public sealed class BuilderSentAsWorker : GameSystem
     void PromiseAsWorker(Constructor builder)
     {
         var village = World.System<VillageSystem>();
-        if (village.ById(builder.Site) is not { } site || !site.UnderConstruction || site.Upgrade.Active) return;
+        if (village.ById(builder.Site) is not { } site || !site.UnderConstruction || ((IBuildingView)site).Upgrading) return;
         if (World.System<MapSystem>().PlacementClasses.ClassOf(site.Definition).ShipSite || site.Owner != builder.Player) return;
         if (BuilderCosts.WorkerOf(site) is not { } worker) return;
         var settlers = World.System<SettlerSystem>();
@@ -106,8 +106,8 @@ public sealed class BuilderSentAsWorker : GameSystem
 }
 
 /// <summary>
-/// builderprofession's <c>construction.builderFinished</c> (<see cref="IBuilderFinishedRule"/>), over core.game's (the original's:
-/// the builder walks back to a depot). A builder who left the depot as the building's worker (<see cref="BuilderSentAsWorker"/>:
+/// builderprofession's <c>construction.builder</c> (<see cref="IConstructionBuilder"/>), over core.game's (the original's: the
+/// builder walks back to a depot, <see cref="CoreGameConstructionBuilder"/>). A builder who left the depot as the building's worker (<see cref="BuilderSentAsWorker"/>:
 /// his look is the site's worker good) takes his slot (<see cref="VillageSystem.TakeAsWorker"/>); what he was paid for came from
 /// the depot when he left, and a unit of the builder's cost list the worker does not need (<see cref="BuilderCosts.Spare"/>) is
 /// put down at the building's flag as a package and carried off, as a cancelled upgrade's goods are (<c>SpillGoodsOntoFlag</c>
@@ -116,12 +116,12 @@ public sealed class BuilderSentAsWorker : GameSystem
 /// whose slot is taken or whose flag cannot take the spare goods; a promised one gives back what was paid for him when he
 /// enters a depot.
 /// </summary>
-[SlotImplementation(Setting = BuilderProfessionSettings.Switch)]
-public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : BuilderFinishedLayer(below)
+[SlotImplementation(ConstructionNames.Builder, Setting = BuilderProfessionSettings.Switch)]
+public sealed class BuilderBecomesWorker(IConstructionBuilder below) : CoreGameConstructionBuilder(below)
 {
-    public override void Finish(in BuilderFinishedQuery query)
+    public override void Finished(in ConstructionBuilderContext c)
     {
-        if (query.Site.Upgrade.Active || !Convert(query.Site, query.Builder, query.Village)) base.Finish(query);
+        if (((IBuildingView)c.Site).Upgrading || !Convert(c.Site, c.Builder, c.Village)) base.Finished(c);
     }
 
     /// <summary>

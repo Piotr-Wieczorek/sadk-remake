@@ -81,12 +81,14 @@ public sealed partial class ComputerPlayerSystem
     /// <summary>
     /// <c>core.game.aiProfile</c>: the AI profile the match set-up chose for each slot, by slot index, as the key of an
     /// <c>aiProfile</c> entry; empty, the default: none, the slot's level chooses (<see cref="ProfileFor"/>, <see cref="CoreGameAiProfile"/>).
-    /// The set-ups' slot column offers every AI profile the data defines (<see cref="AiProfileDef.Offered"/>, titled by
-    /// <see cref="AiProfileDef.Title"/>) in a computer's row; a room carries the values to its guests, a save and a log keep them
-    /// with the set-up. A remake addition (mod-surface.md A3): the original plays the level's profile always (S 005abb60).
+    /// The set-ups set it with a computer seat's difficulty (core.game's <c>AiDifficulties</c>; unlisted, so it stands in no slot
+    /// column): a level clears it, a profile that is no level and that the data offers (<see cref="AiProfileDef.Offered"/>, titled
+    /// by <see cref="AiProfileDef.Title"/>) sets it. A room carries the values to its guests, a save and a log keep them with the
+    /// set-up, and a world plays a stored value as it is, an unoffered profile too (a replay plays as recorded). A remake
+    /// addition (mod-surface.md A3): the original plays the level's profile always (S 005abb60).
     /// </summary>
     [ModApi(Since = "0.4")]
-    [SlotSetting("aiProfile", Default = "", Entries = BaseKinds.AiProfile, ComputerOnly = true, Description = "AI profile")]
+    [SlotSetting("aiProfile", Default = "", Entries = BaseKinds.AiProfile, ComputerOnly = true, Unlisted = true, Description = "AI profile")]
     public IReadOnlyList<string> ChosenProfiles { get; set; } = Array.Empty<string>();
 
     /// <summary>

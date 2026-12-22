@@ -17,6 +17,9 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public sealed class BuildModeTests
 {
+    // the plot looks (tabs, icons, help) are the base game's registrations: made here, not left to a test that ran before
+    public BuildModeTests() => BaseSelection.Ensure();
+
     // ── the overlay's icons ─────────────────────────────────────────────────────────────────────────────────────
 
     [Theory]

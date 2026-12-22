@@ -2,6 +2,12 @@
 # types a marked member names that carry no [ModApi]. A line starting with # gives the reason for the names below it.
 # The list only shrinks: the test fails on an entry that is marked now or that no marked member names any more.
 
+# reviewed, stays unmarked: Godot's source-generated name tables of a node class (MethodName, PropertyName, SignalName), which the
+# generated tables of a marked node class derived from it (MapRenderer) derive from; a mod never names them
+Sadk.Presentation.Rendering.WorldRenderer+MethodName
+Sadk.Presentation.Rendering.WorldRenderer+PropertyName
+Sadk.Presentation.Rendering.WorldRenderer+SignalName
+
 # reviewed, stays unmarked: the host's wiring of the intent bus (IntentBus.Use when the mod set changes); mods emit, host and read intents through the marked members and never install a table
 Sadk.Engine.Intents.IModObjects
 Sadk.Engine.Intents.IntentTable
@@ -11,6 +17,12 @@ Sadk.Engine.Mods.ModSet
 
 # reviewed, stays unmarked: the host's writable session state (game speed, net tick length); mods read it through the marked ISessionView
 Sadk.Engine.Simulation.SessionState
+
+# reviewed, stays member-marked (0.4.0): a match part's context; a mod reaches the match through its marked members (Render, Intents,
+# View, Host, Clock, Submit, Watch, Registries, Services, Events, World, Players, MapInfo, Questions, Ask, Grids, Renderer,
+# Local, Geometry); its other public members are core.game's wiring of its built-in parts (CurrentMatch, MatchHandlers,
+# WorldFeeds, NetSession, the HUD frame's binding, the panels' builder), which a mark of the whole record would freeze as stable
+Core.Game.Rendering.MatchContext
 
 # not reviewed: named by marked members in Core.Game.AI; the API round of that area marks each or closes it with a reason
 Core.Game.AI.AiNeed
@@ -76,15 +88,12 @@ Core.Game.Rendering.Avatars.AvatarModel
 Core.Game.Rendering.Buildings.BuildingGalleryParams
 Core.Game.Rendering.Characters.CharacterGalleryParams
 Core.Game.Rendering.Characters.CharacterLibrary
-Core.Game.Rendering.Characters.CharacterPose
-Core.Game.Rendering.Characters.CharacterSpec
 Core.Game.Rendering.Characters.CharacterVisual
 Core.Game.Rendering.Cinematics.CinematicPart
 Core.Game.Rendering.Cinematics.CinematicPhase
 Core.Game.Rendering.Cinematics.CinematicSpeaker
 Core.Game.Rendering.Cinematics.CutsceneTrack
 Core.Game.Rendering.Cinematics.ICinematicView
-Core.Game.Rendering.EnvValues
 Core.Game.Rendering.FreeGame.FreeGameParams
 Core.Game.Rendering.Hud.HudFrame
 Core.Game.Rendering.Hud.HudWidgetContext
@@ -92,11 +101,8 @@ Core.Game.Rendering.Hud.LoadGameParams
 Core.Game.Rendering.Lobby.LanParams
 Core.Game.Rendering.Lobby.LobbyParams
 Core.Game.Rendering.MapData
-Core.Game.Rendering.MapEnvironmentLayer
 Core.Game.Rendering.MapGeometry
-Core.Game.Rendering.MapRenderer
 Core.Game.Rendering.MapViewParams
-Core.Game.Rendering.MatchContext
 Core.Game.Rendering.MatchParams
 Core.Game.Rendering.MatchView
 Core.Game.Rendering.Objects.MapObjectList
@@ -110,7 +116,6 @@ Core.Game.Rendering.Selection.MenuSelection
 Core.Game.Rendering.Selection.ShipRouteMode
 Core.Game.Rendering.Selection.StreetClick
 Core.Game.Rendering.SimDebugParams
-Core.Game.Rendering.Terrain.Occluder
 
 # not reviewed: named by marked members in Core.Game.Sacrifices; the API round of that area marks each or closes it with a reason
 Core.Game.Sacrifices.SacrificePlayerData
@@ -163,7 +168,6 @@ Core.MapEditor.MapEditorParams
 
 # not reviewed: named by marked members in Sadk.Engine.Assets; the API round of that area marks each or closes it with a reason
 Sadk.Engine.Assets.AssetCache
-Sadk.Engine.Assets.VfsEntry
 Sadk.Engine.Assets.VfsLayer
 Sadk.Engine.Assets.VirtualFileSystem
 
@@ -214,7 +218,6 @@ Sadk.Engine.Simulation.MatchIdentity
 Sadk.Engine.Simulation.MatchScriptSupport
 Sadk.Engine.Simulation.MotionSample
 Sadk.Engine.Simulation.NamedImplementation
-Sadk.Engine.Simulation.PlayerContactsViewSnapshot
 Sadk.Engine.Simulation.RecordTails
 Sadk.Engine.Simulation.ResolvedRule
 Sadk.Engine.Simulation.RuleLayer
@@ -268,9 +271,6 @@ Sadk.Presentation.Rendering.RenderSettings
 Sadk.Presentation.Rendering.WorldRenderer
 
 # not reviewed: named by marked members in Sadk.Session; the API round of that area marks each or closes it with a reason
-Sadk.Session.ISimHost
-Sadk.Session.FrameTicks
-Sadk.Session.SimClock
 Sadk.Session.TickRecord
 
 # not reviewed: the ported kernels below core.game's systems (settler movies, street net search state, grid and path cells), reached through public members of marked systems; marked or closed with a reason by the open-by-default sweep (mod-api.md api-28 to api-31)
@@ -278,7 +278,6 @@ Core.Game.Map.Kernels.FinePoint
 Core.Game.Map.Kernels.GridCell
 Core.Game.Map.Kernels.IHexGrid
 Core.Game.Map.Kernels.IWalkTerrain
-Core.Game.Net.Kernels.FlagLink`2
 Core.Game.Net.Kernels.FlagSearchStamps
 Core.Game.Net.Kernels.INetFlag`2
 Core.Game.Net.Kernels.INetStreet

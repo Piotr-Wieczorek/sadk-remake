@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The free game's team button gets the room's text, a remake addition: a team without an emblem shows its number there
+     (Core.Game.Rendering.TeamEmblems, visuals/team-emblems.xml; the remake's teams reach a team per player, the original's free
+     game six). The look is the room's own PlayerTeam text (lobbySetupGameDialog.xml: Mini_Silk, 0.75 0.5 0, 1 1 in), so a
+     seventh team reads alike in both set-ups. The free game's PlayerTeam has no text in the original's layout. -->
+<Patches>
+  <Patch file="game/ui/layout/menufreegame.xml">
+    <Add xpath="/*/PlayerSetupTemplate/PlayerTeam">
+      <text visible="true" align="center" offset="1 1" font="Mini_Silk" content="" color="0.75 0.5 0 1" />
+    </Add>
+  </Patch>
+</Patches>

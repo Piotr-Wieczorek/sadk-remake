@@ -89,6 +89,7 @@ public sealed partial class Stock
     /// <c>HasAll</c> S 00539a90: every entry's amount is available; false at the first shortfall. An entry without a good
     /// counts as a good the stock never holds.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public bool HasAll(IReadOnlyList<GoodAmount> list)
     {
         foreach (var e in list)
@@ -133,6 +134,7 @@ public sealed partial class Stock
     /// <summary>
     /// <c>AddList</c> S 00539e60: <see cref="AddEntry"/> per entry, in list order; entries without a good add nothing.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public void AddList(IReadOnlyList<GoodAmount> list)
     {
         foreach (var e in list)
@@ -172,6 +174,7 @@ public sealed partial class Stock
     /// <c>RemoveList</c> S 0053a380: only when the list is not empty and <see cref="HasAll"/> holds, every entry is
     /// removed and the answer is true; otherwise nothing is removed.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public bool RemoveList(IReadOnlyList<GoodAmount> list)
     {
         if (list.Count == 0 || !HasAll(list)) return false;
@@ -304,6 +307,7 @@ public sealed partial class Stock
 /// <summary>
 /// Helpers for the <c>{good, amount}</c> lists of the definitions (cost lists, recipes).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public static class GoodLists
 {
     /// <summary>

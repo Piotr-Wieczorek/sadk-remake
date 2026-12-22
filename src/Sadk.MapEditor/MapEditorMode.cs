@@ -144,6 +144,8 @@ public sealed partial class EditorView : Node3D
             return;
         }
         Ui = ui;
+        // the session's line of worlds is kept while this view shows it (EditorWorldDrops)
+        mod.Worlds.Hold(session);
 
         // the world's feeds, as a match's (WorldFeeds): the shown map takes the world's grids after the build, its objects come
         // from the build's events and every edit's after it; a session taken up again hands the new feeds what its world
@@ -494,6 +496,7 @@ public sealed partial class EditorView : Node3D
             c.Memory.Flush();
             c.Mode?.Dispose();
             c.Mode = null;
+            Logic.LogicEditor.ForgetCopy(c);
         }
         CloseDialogs();
         foreach (var o in overlays.Values) o.Dispose();
@@ -505,6 +508,8 @@ public sealed partial class EditorView : Node3D
         shown = null;
         scope?.Dispose();
         scope = null;
+        // the worlds of the session's line that nothing keeps now (not put aside for the next view) are dropped
+        if (Context is { } shownContext) mod.Worlds.Let(shownContext.Session);
     }
 
     Sadk.Presentation.PresentationScope? scope;

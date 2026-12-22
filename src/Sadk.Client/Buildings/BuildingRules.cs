@@ -171,15 +171,18 @@ public static class BuildingRules
     /// </summary>
     public static MilitaryFlagState? FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs) =>
         HasMilitaryFlag(type)
-            ? new MilitaryFlagState(inputs.Occupied && inputs.TerritoryActive, inputs.FlagSoldiers, inputs.SoldierKind != 0, IsMilitaryBuilding(type), inputs.Zone)
+            ? new MilitaryFlagState(inputs.Occupied && inputs.TerritoryActive, inputs.FlagSoldiers, inputs.SoldierKind, IsMilitaryBuilding(type), inputs.Zone)
             : null;
 
     /// <summary>
-    /// The military flag's mesh index (S 006d2a13 .. S 006d2a2b): 0 for the inactive flag, else <c>1 + n</c> for sword
-    /// soldiers and <c>12 + n</c> for bowmen, <c>n</c> the soldiers present capped at 10 (S 0055fd40).
+    /// The military flag's mesh index (S 006d2a13 .. S 006d2a2b): 0 for the inactive flag, else the first mesh of the
+    /// soldier kind's flag plus <c>n</c>, the soldiers present (capped at 10 by S 0055fd40) and at the kind's last mesh
+    /// (<see cref="BuildingLooks.FlagKind"/>; the base game's: <c>1 + n</c> for sword soldiers, <c>12 + n</c> for bowmen). A
+    /// kind without meshes of its own shows the document's default kind's flag; −1 when there is none. The original tests
+    /// only whether the kind is not 0 (<c>Military+0x68</c>), so any further kind would show the bowmen's flag.
     /// </summary>
-    public static int FlagMesh(MilitaryFlagState flag) =>
-        !flag.Active ? 0 : 1 + Math.Clamp(flag.Soldiers, 0, 10) + (flag.Bow ? 11 : 0);
+    public static int FlagMesh(MilitaryFlagState flag, BuildingLooks looks) =>
+        !flag.Active ? 0 : looks.FlagKind(flag.SoldierKind) is { } k ? k.First + Math.Clamp(flag.Soldiers, 0, k.Count - 1) : -1;
 
     /// <summary>
     /// The military flag's texture index (S 006d2ec0, <c>MilitaryFlag&lt;i + 1&gt;.dds</c>): 0 unless the building is a military

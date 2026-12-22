@@ -79,8 +79,9 @@ public sealed class TickRecord
 /// <summary>
 /// The outcome of one advance: the records published, in order, how many logic ticks ran, whether the transport refused a
 /// due tick, and how many due ticks were owed when the records were taken (a drawing ended before them, SimHost.Thread.cs;
-/// they run in the next drawing).
+/// they run in the next drawing). What a match's frame consumers get (<c>MatchEvents.OnFrame</c>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct FrameTicks(IReadOnlyList<TickRecord> Records, int Ticks, bool Stalled, int Owed = 0)
 {
     public static FrameTicks Empty => new(Array.Empty<TickRecord>(), 0, false);

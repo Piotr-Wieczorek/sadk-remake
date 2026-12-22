@@ -1,13 +1,27 @@
 namespace Sadk.Engine.Simulation.ReadModel;
 
+#pragma warning disable SADK0008 // the retired publication's own types
+
 /// <summary>
-/// What copies one view into a published frame (docs/remake/sim-boundary.md §4.4): on the thread that holds the world, at a tick
-/// boundary, without allocating once the frame's snapshots exist. An entity view's publisher (<see cref="Kinds"/> not empty) copies
-/// every entity of its kinds that offers <see cref="View"/>; a system view's copies <see cref="IWorldView.View{TView}"/>. The
-/// read model's generator writes one per <see cref="PublishedAttribute"/> interface; the catalog finds them by
-/// <see cref="ViewPublisherAttribute"/> (<see cref="SimulationCatalog.Publishers"/>), one instance per world.
+/// Once a snapshot of a published view in a frame (the view publication, retired in 0.4.0; docs/remake/mod-api.md §5.3): no
+/// frame holds one now. Kept for this version so a mod's code compiles, with the deprecation's warning.
 /// </summary>
 [ModApi]
+[Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+public abstract class FrameSnapshot
+{
+    /// <summary>
+    /// Once checked that the snapshot's frame was still the main thread's: does nothing.
+    /// </summary>
+    protected void CheckFrame() { }
+}
+
+/// <summary>
+/// Once a view's publisher into the frames (the view publication, retired in 0.4.0): the simulation catalog no longer collects
+/// one and no frame is filled by one. Kept for this version so a mod's code compiles, with the deprecation's warning.
+/// </summary>
+[ModApi]
+[Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
 public abstract class ViewPublisher
 {
     private protected ViewPublisher(Type view, Type snapshot, IReadOnlyList<string> kinds)
@@ -18,68 +32,54 @@ public abstract class ViewPublisher
     }
 
     /// <summary>
-    /// The view interface it publishes.
+    /// The view interface it named.
     /// </summary>
     public Type View { get; }
 
     /// <summary>
-    /// The snapshot class, which implements <see cref="View"/>.
+    /// The snapshot class it named.
     /// </summary>
     public Type Snapshot { get; }
 
     /// <summary>
-    /// The entity kinds it publishes; empty for a system view.
+    /// The entity kinds it named; empty for a system view.
     /// </summary>
     public IReadOnlyList<EntityKind> Kinds { get; }
 
     /// <summary>
-    /// A new, empty snapshot.
+    /// A new snapshot of its class.
     /// </summary>
     public abstract FrameSnapshot Create();
-
-    /// <summary>
-    /// The system view of the live world, null when no system offers it.
-    /// </summary>
-    internal abstract object? LiveView(IWorldView live);
-
-    /// <summary>
-    /// Copies the live view into the snapshot.
-    /// </summary>
-    internal abstract void CopyLive(object live, FrameSnapshot into);
-
-    /// <summary>
-    /// The entity's live view, null when the entity does not offer <see cref="View"/>.
-    /// </summary>
-    internal abstract object? LiveEntity(IWorldView live, EntityId id);
 
     public override string ToString() => $"{GetType().Name} ({View.Name}{(Kinds.Count > 0 ? " of " + string.Join(", ", Kinds.Select(k => k.Name)) : "")})";
 }
 
 /// <summary>
-/// A publisher of <typeparamref name="TView"/> into <typeparamref name="TSnapshot"/>: <see cref="Copy"/> refills the snapshot's
-/// values and lists in place.
+/// <see cref="ViewPublisher"/> of one view and its snapshot class (retired in 0.4.0: never called).
 /// </summary>
 [ModApi]
+[Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
 public abstract class ViewPublisher<TView, TSnapshot> : ViewPublisher
     where TView : class
     where TSnapshot : FrameSnapshot, TView, new()
 {
     /// <summary>
-    /// A system view's publisher, or with <paramref name="kinds"/> an entity view's (<see cref="EntityKind.Name"/>).
+    /// A publisher of a system view, or with <paramref name="kinds"/> of an entity view.
     /// </summary>
     protected ViewPublisher(params string[] kinds) : base(typeof(TView), typeof(TSnapshot), kinds) { }
 
     /// <summary>
-    /// Copies the live view into the snapshot, reusing the snapshot's lists; on the thread that holds the world, at a tick
-    /// boundary. It may not change the world, draw a random number or take an id.
+    /// Once copied the live view into a snapshot: never called now.
     /// </summary>
     public abstract void Copy(TView live, TSnapshot into);
 
     public sealed override FrameSnapshot Create() => new TSnapshot();
-
-    internal sealed override object? LiveView(IWorldView live) => live.View<TView>();
-
-    internal sealed override void CopyLive(object live, FrameSnapshot into) => Copy((TView)live, (TSnapshot)into);
-
-    internal sealed override object? LiveEntity(IWorldView live, EntityId id) => live.TryGet<TView>(id, out var view) ? view : null;
 }
+
+/// <summary>
+/// Once marked a <see cref="ViewPublisher"/> for the simulation catalog (retired in 0.4.0): the catalog no longer looks for it.
+/// </summary>
+[ModApi]
+[Obsolete(PublicationDeprecation.Message, DiagnosticId = PublicationDeprecation.DiagnosticId)]
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class ViewPublisherAttribute : Attribute;

@@ -3,6 +3,7 @@ using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Text;
 using Sadk.Session.Net;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -194,7 +195,7 @@ public sealed partial class NetInfoDialog : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!Visible || !e.IsActionPressed("ui_cancel")) return;
+        if (!Visible || !e.IsActionPressed(InputActions.Name("ui_cancel"))) return;
         GetViewport().SetInputAsHandled();
         Close();
     }

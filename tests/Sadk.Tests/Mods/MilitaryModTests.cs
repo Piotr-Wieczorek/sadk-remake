@@ -220,13 +220,15 @@ public sealed class MilitaryModTests : IDisposable
         var original = SelectionRules.Actions(kind, true);
         Assert.Equal(GameActions.BuildingDestroy, original[0]);
         Assert.DoesNotContain(GameActions.BuildingUpgrade, original);
-        Assert.True(SelectionRules.OffersUpgrade(kind, original, view));
+        var target = new Core.Game.ReadModel.Queries.UpgradeTargetOf(b.Id).Answer(world);
+        Assert.Equal("archery.towerBav", target?.Key);
+        Assert.True(SelectionRules.OffersUpgrade(kind, original, target));
         Assert.Equal(0, world.View<IUpgradeQueries>()!.GetUpgradeBlockReason(b.Id));
-        // an enemy's menu (attack) never gets it, nor does a type without an upgrade
-        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Attack, SelectionRules.Actions(SelectionKind.Attack, true), view));
+        // an enemy's menu (attack) never gets it, nor does a building without an upgrade target
+        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Attack, SelectionRules.Actions(SelectionKind.Attack, true), target));
         var castle = world.System<VillageSystem>().Buildings.First(c => c.Owner == 0);
-        Assert.True(world.TryGet<IBuildingView>(castle.Id, out var castleView));
-        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Depot, SelectionRules.Actions(SelectionKind.Depot, true), castleView));
+        Assert.False(SelectionRules.OffersUpgrade(SelectionKind.Depot, SelectionRules.Actions(SelectionKind.Depot, true),
+            new Core.Game.ReadModel.Queries.UpgradeTargetOf(castle.Id).Answer(world)));
         Assert.True(world.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
         Assert.True(b.Upgrade.Active);
         Assert.Equal("archery.towerBav", b.Upgrade.Target?.Key);

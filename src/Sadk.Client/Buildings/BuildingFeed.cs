@@ -8,10 +8,10 @@ namespace Core.Game.Rendering.Buildings;
 /// What feeds the building layer (docs/remake/renderer.md §13): the simulation's adapter once matches run (its
 /// <c>EntityAdded</c> / <c>EntityRemoved</c> events and the construction, hit point and military views of each tick,
 /// sim-boundary.md §5, §6), the building gallery now, a map editor later. The layer connects to a source when it shows a
-/// map (<see cref="BuildingLayer.Source"/>); the source hands the sink every building it has, then every change as it
+/// map (<see cref="BuildingLayer.AddSource"/>); the source hands the sink every building it has, then every change as it
 /// happens, until the connection is disposed.
 /// <code><![CDATA[
-/// layer.Source = mySource;            // before or after the map is shown
+/// var added = layer.AddSource(mySource);   // before or after the map is shown; added.Dispose() takes it away
 /// // in the source:
 /// public IDisposable Connect(IBuildingSink sink)
 /// {
@@ -21,6 +21,7 @@ namespace Core.Game.Rendering.Buildings;
 /// }
 /// ]]></code>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IBuildingSource
 {
     /// <summary>
@@ -36,6 +37,7 @@ public interface IBuildingSource
 /// demolition sink, clips) is the layer's. Calls are made on the main thread, in event order; a call for an id the layer
 /// does not know returns false and changes nothing.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IBuildingSink
 {
     /// <summary>
@@ -92,6 +94,7 @@ public interface IBuildingSink
 /// <param name="State">its state at the time it appears</param>
 /// <param name="Heading">its turn in degrees about the vertical (the original's <c>RotationY</c>); null for the
 /// descriptor's <c>heading</c></param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record BuildingSpawn(long Id, string Type, string Tribe, int Owner, Color OwnerColour, Cell Cell, BuildingState State,
     float? Heading = null);
 
@@ -106,6 +109,7 @@ public sealed record BuildingSpawn(long Id, string Type, string Tribe, int Owner
 /// <param name="Building">the registry key of the <c>BuildingDef</c> of the building that left them (the remains object's
 /// <c>+0x08</c>): the ruin lays the ground decal of that type's <c>&lt;tribe&gt;_&lt;gfx name&gt;</c> descriptor
 /// (<c>S2CG::Ruin::ctor</c> S 006d4e00: its mesh's <c>GROUND</c>); null for none</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record RemainsSpawn(long Id, string Remains, string Tribe, Cell Cell, float? Heading = null, string? Building = null);
 
 /// <summary>
@@ -113,6 +117,7 @@ public sealed record RemainsSpawn(long Id, string Remains, string Tribe, Cell Ce
 /// done fractions, an upgrade, hit points, the military flag and the selection. The defaults are a finished building
 /// at full health without a flag.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record BuildingState
 {
     /// <summary>
@@ -217,6 +222,7 @@ public sealed record BuildingState
 /// <param name="Target">the registry key of the target <c>BuildingDef</c></param>
 /// <param name="Frame"><c>1 − remainingB</c> of the upgrade's construction</param>
 /// <param name="Build"><c>1 − remainingA</c> of the upgrade's construction</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record BuildingUpgrade(string Target, float Frame, float Build);
 
 /// <summary>
@@ -225,16 +231,18 @@ public sealed record BuildingUpgrade(string Target, float Frame, float Build);
 /// <param name="Active">the building is occupied and its territory component active (else the inactive flag)</param>
 /// <param name="Soldiers"><c>Military::GetFlagSoldierCount</c> S 0055fd40: soldiers present (capped at 10 by the mesh
 /// choice)</param>
-/// <param name="Bow"><c>soldierKind != 0</c> (<c>Military +0x68</c>: 0 sword, 1 bow)</param>
+/// <param name="SoldierKind">the soldier kind the building wants (<c>Military +0x68</c>: the base game's 0 sword, 1 bow, a mod's
+/// further kinds; mod API decision 5), whose flag it shows (<see cref="BuildingLooks.FlagKind"/>)</param>
 /// <param name="Military">a military building: the texture follows <paramref name="Zone"/></param>
 /// <param name="Zone"><c>Military::GetProximityZoneA</c> S 0055fbb0: 0, 1 or 2, -1 while the territory component is
 /// inactive</param>
 [ModApi]
-public sealed record MilitaryFlagState(bool Active, int Soldiers, bool Bow, bool Military, int Zone);
+public sealed record MilitaryFlagState(bool Active, int Soldiers, int SoldierKind, bool Military, int Zone);
 
 /// <summary>
 /// How a building leaves.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum BuildingExit
 {
     /// <summary>

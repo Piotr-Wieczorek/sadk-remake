@@ -15,4 +15,8 @@
          since the compiler that loads them must be at least as new -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the read model's generator, run over the projects that run it (their change streams' members) -->
+    <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" />
+  </ItemGroup>
 </Project>

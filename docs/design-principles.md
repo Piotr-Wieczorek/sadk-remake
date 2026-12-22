@@ -358,8 +358,9 @@ The slot forms:
 - **Capabilities, not types.** Interfaces describe what a thing can do: `IStorage`, `IWorkplace`, `IInspectable`, and
   views such as `IProductionView`. Systems and UI ask for a capability; inheritance is the exception.
 
-A match records its rule layers and named registrations only when something beyond the base game is in play. A set
-whose every slot runs the base game's implementation records nothing, so the base game's saves and checksums stay as
+A match records its rule layers and named registrations only when something beyond the base game is in play, slot by
+slot: a slot whose layers are all the base game's records nothing, beside a mod's slot too. A set whose every slot runs the
+base game's implementation records nothing, so the base game's saves and checksums stay as
 they are.
 
 ### 4.4 No closed dispatch
@@ -477,11 +478,12 @@ cause this.
 
 **What stays the mod's job:**
 
-- **Own what is not a registry entry in the same expression that makes it:** a shader global, an input action, a
-  resource of the mod's own.
+- **Own what is not a registry entry in the same expression that makes it:** an input action, a service offered to a
+  container that is not the mod's, a resource of the mod's own. (A shader global is a registry entry,
+  `RenderGlobals.Registry`, and goes with the mod.)
 
   ```csharp
-  ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
+  ctx.Own(services.Provide<IMyClock>(new MyClock()));
   ```
 
   A handle that is dropped keeps what it stands for, and with it the mod, alive.
@@ -728,6 +730,12 @@ Integrated graphics are a target.
 - **Per-instance variation goes through instance data**, never copied materials.
 - **Batch by region and choose the technique by count:** region MultiMeshes for tens of thousands of map objects,
   single instances for hundreds of buildings, skinned MultiMeshes for thousands of characters.
+- **A hot path makes no garbage.** What runs every frame or every tick (Godot's `_Process`, `_Draw` and input handlers,
+  a member marked `[HotPath]`) keeps the nodes and handles it uses once found and makes a string only when what it shows
+  changed. The reason is measured: the allocation bench of 2026-12-21 found 13 KB a frame with the statistics panel open,
+  most of it Godot paths made from strings to find the same labels every frame, and the collections such garbage brings
+  cost frames on integrated graphics. `src/Sadk.Analyzers` warns of each allocation in a hot path (SADK1004 to SADK1011,
+  `docs/development.md` "Code", "Hot paths"); a warning kept stands with its written reason.
 
 ### 6.6 The faithful look plus a toggle
 
@@ -838,6 +846,7 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
   | `Repository/ModApiBaselineTests` | every change of the marked surface seen against `src/Sdk/api/modapi.txt`, breaks named in `breaking.md` (§4.7) |
   | `Repository/ModReferenceTests` | the shipped mods on the marked surface, today's exceptions on a list that only shrinks (§4.7) |
   | `src/Sadk.Analyzers` (SADK1001) | a ported method of core.game's simulation open to mods, or closed with a written reason (§4.7) |
+  | `src/Sadk.Analyzers` (SADK1004 to SADK1012) | no allocation in a hot path without a written reason (§6.5) |
   | `Repository/BaseSystemListTests` | the SDK reference's list of base systems in tick order (§4.3) |
   | `Repository/SimulationNamespaceTests` | one namespace per folder (§7.3) |
   | `Repository/PathCaseTests` | no case-only path differences (§7.3) |

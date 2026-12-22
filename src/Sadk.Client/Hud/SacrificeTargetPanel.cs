@@ -4,6 +4,7 @@ using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -77,7 +78,7 @@ public sealed partial class SacrificeTargetPanel : Control
         var result = new List<int>();
         if (!players.IsActive(local)) return result;
         var me = players.PlayerOf(local);
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
         {
             if (!slotUsed(i) || !players.IsActive(i)) continue;
             var p = players.PlayerOf(i);
@@ -101,7 +102,7 @@ public sealed partial class SacrificeTargetPanel : Control
     {
         var result = new List<int>();
         if (!players.IsActive(local)) return result;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < players.Slots; i++)
         {
             if (!slotUsed(i) || !players.IsActive(i)) continue;
             var p = players.Of(i);
@@ -167,7 +168,7 @@ public sealed partial class SacrificeTargetPanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!Visible || !e.IsActionPressed("ui_cancel")) return;
+        if (!Visible || !e.IsActionPressed(InputActions.Name("ui_cancel"))) return;
         GetViewport().SetInputAsHandled();
         Close();
     }

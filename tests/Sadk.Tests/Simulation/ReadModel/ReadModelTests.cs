@@ -6,9 +6,9 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation.ReadModel;
 
 /// <summary>
-/// The read model (sim-boundary.md §4.4): the three frames in rotation, the fence on a snapshot kept across frames, publications
-/// without garbage once the frames exist, the facade's routing per view, standing and one-shot queries and their fences, posted
-/// commands, and the publication at the handoff of the simulation thread (a frame of the live world's tick).
+/// The read model (sim-boundary.md §4.4): the three frames in rotation, a frame's tick and session values, publications without
+/// garbage once the frames exist, the facade's live reads without the simulation thread, standing and one-shot queries and their
+/// fences, posted commands, and the publication at the handoff of the simulation thread (a frame of the live world's tick).
 /// </summary>
 public sealed class ReadModelTests
 {
@@ -25,15 +25,27 @@ public sealed class ReadModelTests
     [Fact]
     public void APublicationShowsTheWorldAtItsTick()
     {
-        var (world, host, _) = SimKit.Offline();
+        var (world, host, transport) = SimKit.Offline();
+        transport.Submit(0, new Core.Game.SetGameSpeed(3));
         host.Step(5);
         var frame = host.PublishNow();
         Assert.Equal(world.Tick, frame.Tick);
         Assert.Equal(1, frame.Generation);
-        Assert.True(frame.Publishes(typeof(IPlayerContactsView)));
-        // the buildings come with the tick records and are asked through questions: no frame holds a copy
-        Assert.False(frame.Publishes(typeof(IBuildingView)));
-        Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
+        Assert.Equal(3, world.Session.GameSpeed);
+        Assert.Equal((world.Session.GameSpeed, world.Session.NetTickLength, world.Session.TicksPerNetTick),
+            (frame.Session.GameSpeed, frame.Session.NetTickLength, frame.Session.TicksPerNetTick));
+        // the frame keeps the session values of its tick
+        transport.Submit(0, new Core.Game.SetGameSpeed(2));
+        host.Step();
+        Assert.Equal(2, world.Session.GameSpeed);
+        Assert.Equal(3, frame.Session.GameSpeed);
+        // the match's fixed values are the live world's; a frame holds no view (the drawing takes the tick records, the
+        // interface asks questions)
+        Assert.Same(world.Setup, frame.Setup);
+        Assert.Same(world.Registry, frame.Registry);
+        Assert.Null(frame.View<IPlayerContactsView>());
+        Assert.False(frame.TryGet<IBuildingView>(new EntityId(1), out _));
+        Assert.Null(frame.Map);
     }
 
     [Fact]
@@ -60,19 +72,6 @@ public sealed class ReadModelTests
     }
 
     [Fact]
-    public void ASnapshotReadAfterItsFrameWasRecycledThrows()
-    {
-        var (_, host, _) = SimKit.Offline();
-        var contacts = host.PublishNow().View<IPlayerContactsView>()!;
-        Assert.IsAssignableFrom<FrameSnapshot>(contacts);
-        Assert.True(contacts.Slots > 0);
-        host.Step();
-        host.PublishNow();
-        var e = Assert.Throws<InvalidOperationException>(() => contacts.Slots);
-        Assert.Contains("read model fence", e.Message);
-    }
-
-    [Fact]
     public void PublishingAllocatesNothingOnceTheFramesExist()
     {
         var (_, host, _) = SimKit.Offline();
@@ -90,37 +89,32 @@ public sealed class ReadModelTests
             host.Step();
             long before = GC.GetAllocatedBytesForCurrentThread();
             var frame = host.PublishNow();
-            var contacts = frame.View<IPlayerContactsView>()!;
-            bool active = contacts.IsActive(0) && contacts.HasSpotted(0, 0) | true;
+            int speed = frame.Session.GameSpeed;
             frame.TryAnswer(standing, out int tick);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (bytes != 0) allocating.Add(bytes);
-            Assert.True(active);
+            Assert.Equal(1, speed);
             Assert.Equal(frame.Tick, tick);
         }
         Assert.True(allocating.Count <= 1, $"{allocating.Count} of 50 publications allocated: {string.Join(", ", allocating)} bytes");
     }
 
     [Fact]
-    public void TheFacadeReadsTheFrameOnlyForTheViewsSwitchedOver()
+    public void WithoutTheSimulationThreadTheFacadeReadsTheLiveWorld()
     {
         var (world, host, _) = SimKit.Offline();
         var shown = host.Shown;
-        Assert.Same(shown, ((ISimHost)host).World);
-        Assert.Same(world.View<IPlayerContactsView>(), shown.View<IPlayerContactsView>());
-        shown.SwitchOver(typeof(IPlayerContactsView));
-        // no frame shown: live
+        Assert.Same(shown, ((IMatchHost)host).World);
         Assert.Same(world.View<IPlayerContactsView>(), shown.View<IPlayerContactsView>());
         host.Step(2);
         var frame = host.PublishNow();
-        Assert.IsType<PlayerContactsViewSnapshot>(shown.View<IPlayerContactsView>());
-        // no simulation thread: the tick and the session are the live world's; the frame keeps its own
+        Assert.Same(frame, shown.Frame);
+        // a frame shown changes no read: the views, the tick and the session are the live world's; the frame keeps its own
+        Assert.Same(world.View<IPlayerContactsView>(), shown.View<IPlayerContactsView>());
         host.Step(3);
         Assert.Equal(world.Tick, shown.Tick);
         Assert.NotEqual(world.Tick, frame.Tick);
         Assert.Same(world.Session, shown.Session);
-        shown.SwitchBack(typeof(IPlayerContactsView));
-        Assert.Same(world.View<IPlayerContactsView>(), shown.View<IPlayerContactsView>());
     }
 
     [Fact]
@@ -154,8 +148,7 @@ public sealed class ReadModelTests
     }
 
     /// <summary>
-    /// Until a view or kind is switched over or a standing query is watched, nothing reads a frame, so the simulation thread
-    /// publishes none: a publication walks every published view of the live world.
+    /// Until a standing query is watched, nothing reads a frame, so the simulation thread publishes none.
     /// </summary>
     [Fact]
     public void NothingIsPublishedUntilSomethingReadsAFrame()
@@ -165,10 +158,12 @@ public sealed class ReadModelTests
         for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.Equal(0, host.Publication.Count);
         Assert.Null(host.Shown.Frame);
-        host.Shown.SwitchOver(typeof(IPlayerContactsView));
+        var standing = host.Watch(new TickQuery());
         for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.True(host.Publication.Count > 0);
         Assert.NotNull(host.Shown.Frame);
+        Assert.True(host.Shown.TryAnswer(standing, out int tick));
+        Assert.Equal(host.Shown.Frame!.Tick, tick);
         host.StopThread();
     }
 
@@ -176,9 +171,8 @@ public sealed class ReadModelTests
     public void TheFrameTheSimulationThreadPublishesIsOfTheWorldsTick()
     {
         var (world, host, clock) = SimKit.Clocked();
-        // a frame holds the views that are switched over: here every publisher's
-        foreach (var publisher in host.Publication.Publishers.Systems.Concat(host.Publication.Publishers.Entities))
-            host.Shown.SwitchOver(publisher.View);
+        // a frame is published while something reads it: a standing query, here over the players' contacts
+        var contacts = host.Watch(new ContactsQuery());
         host.StartThread();
         QueryTicket<int>? ticket = null;
         CommandTicket? posted = null;
@@ -192,7 +186,15 @@ public sealed class ReadModelTests
             var frame = host.Shown.Frame;
             Assert.NotNull(frame);
             Assert.Equal(world.Tick, frame.Tick);
-            if (i % 10 == 0) Assert.Empty(SimKit.OnSimulation(host, w => FrameDiff.Compare(w, frame, host.Publication.Publishers)));
+            if (i % 10 == 0)
+            {
+                // the frame's answer and session values are the live world's, read on the simulation thread as a question
+                Assert.True(frame.TryAnswer(contacts, out string? answered));
+                int shownSpeed = frame.Session.GameSpeed;
+                var (live, speed) = SimKit.OnSimulation(host, w => (new ContactsQuery().Answer(w), w.Session.GameSpeed));
+                Assert.Equal(live, answered);
+                Assert.Equal(speed, shownSpeed);
+            }
             if (i == 20)
             {
                 ticket = host.Ask(new TickQuery());

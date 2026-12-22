@@ -12,7 +12,7 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// core.game's building layer (docs/remake/renderer.md §13; sadk-resurrected docs/sim/rendering.md §3.9): every building
 /// and ruin is a node tree of its own (<see cref="BuildingNode"/>) under <c>Buildings</c>, made, changed and freed through
-/// <see cref="IBuildingSink"/> by the layer's <see cref="Source"/> (the simulation's adapter in a match, the building
+/// <see cref="IBuildingSink"/> by the layer's sources (<see cref="AddSource"/>: the simulation's adapter in a match, the building
 /// gallery now). What it draws comes from data: <c>buildings.xml</c> (models, frames, clips), the registry (gfx and tribe
 /// names), core.game's <c>visuals/buildings.xml</c> (shaders, military flags).
 /// <list type="bullet">
@@ -69,9 +69,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     VariationSlots slots = new();
     MapRenderer? renderer;
     // the shown renderer's clock (WorldRenderer.Clock): the clips' and the door's presentation time
-    PresentationClock clock = new();
+    IPresentationClock clock = new PresentationClock();
     // the services the buildings' effects and fog go to (renderer.md §2.2), resolved when a map is shown
     IParticles? particles;
+    // what the clips' events are made with, for the map shown
+    ClipEventContext? clipContext;
     FogOfWar.IFogOfWar? fog;
     // the buildings' visibility notifiers (renderer.md §4.7) and ground decals (HouseDecalRenderer)
     NotifierSet<Record>? notifiers;
@@ -82,8 +84,14 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     BuildingDescriptors? descriptors;
     BuildingLooks? looks;
     BuildingVisuals? visuals;
-    IBuildingSource? source;
-    IDisposable? connection;
+    // the layer's sources in the order they came (AddSource), each with its connection while a map is shown
+    readonly List<SourceLink> sources = new();
+
+    sealed class SourceLink(IBuildingSource source)
+    {
+        public readonly IBuildingSource Source = source;
+        public IDisposable? Connection;
+    }
     double tick = 0.1;
     BuildingLodMode lodMode = BuildingLodMode.Part0, settingLod = BuildingLodMode.Part0;
     float objectDetails;
@@ -125,19 +133,31 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public BuildMode.PlotLookSet? Looks { get; set; }
 
     /// <summary>
-    /// What feeds the layer. Set before or after a map is shown; the layer connects while a map is shown.
+    /// Adds a source the layer draws buildings from (docs/remake/mod-api.md §5.5): in a match the match's
+    /// <see cref="IBuildingSource"/> (core.game's feed of the tick records, or what a mod's match service put over it), and any
+    /// of a mod's own beside it, each with ids of its own. Added before or after a map is shown; the layer connects to every
+    /// source while a map is shown, in the order they came. Disposing the result disconnects the source and takes it away (the
+    /// buildings it handed stay until the map is closed or the source's own removals take them).
     /// </summary>
-    public IBuildingSource? Source
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public IDisposable AddSource(IBuildingSource source)
     {
-        get => source;
-        set
+        ArgumentNullException.ThrowIfNull(source);
+        var link = new SourceLink(source);
+        sources.Add(link);
+        if (map is not null) link.Connection = source.Connect(this);
+        return new Undo(() =>
         {
-            if (source == value) return;
-            Disconnect();
-            source = value;
-            if (map is not null) Connect();
-        }
+            link.Connection?.Dispose();
+            link.Connection = null;
+            sources.Remove(link);
+        });
     }
+
+    /// <summary>
+    /// The sources the layer draws from now, in their order.
+    /// </summary>
+    public IReadOnlyList<IBuildingSource> Sources => sources.ConvertAll(l => l.Source);
 
     /// <summary>
     /// How the LOD parts switch: the setting <c>&lt;Buildings lod&gt;</c> when a map is shown and whenever the setting
@@ -300,6 +320,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         renderer.Animated.AddChild(Root);
         occlusion = renderer.Services.Get<IGroundOcclusion>();
         particles = renderer.Services.Get<IParticles>();
+        clipContext = new ClipEventContext(Sounds, particles, renderer.Services, Report);
         fog = renderer.Services.Get<FogOfWar.IFogOfWar>();
         if (fog is not null)
         {
@@ -328,6 +349,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         notifiers?.Clear();
         notifiers = null;
         particles = null;
+        clipContext = null;
         fog = null;
         if (ownSounds)
         {
@@ -438,7 +460,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.Node.ColourOffset = r.Parts.ColourOffset;
         r.Construction.Frame = FrameNode(r.Node, v, "Frame");
         r.Clips = new BuildingClips(r.Node, r.Parts, v, animationSpeed,
-            clip => ClipEventRunner.Of(clip.Events, Sounds, particles, r.Clips!.Places));
+            clip => clipContext is { } c ? ClipEventRunner.Of(clip.Events, c, r.Clips!, r.Id) : null);
         r.Construction.Begin(spawn.State);
         Apply(r, spawn.State, clock.Game);
         added++;
@@ -515,7 +537,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // Building::TriggerWorkCycle S 006aa640: the close time moves out; the door opens only when no cycle is pending, and only
         // its clip and sound wait for a finished building (the cycle is pending under construction too)
         if (r.Clips is not { } clips || !clips.Door.Trigger(LogicNow()) || r.State.UnderConstruction) return true;
-        clips.PlayDoor("DoorOpen", clock.Game);
+        clips.PlayDoor(BuildingClip.DoorOpen, clock.Game);
         // unless the building is hidden (vftable slot 1, S 006ab260; Hidden)
         if (!Hidden(r)) Sounds?.Play(WorldSounds.DoorOpen, WorldPosition(r));
         TraceDoor(r, "opens");
@@ -565,6 +587,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         return true;
     }
 
+    /// <inheritdoc/>
+    public bool PlayClip(long id, string clip, float duration, float speed = 1)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Demolition >= 0 || r.Clips is not { } clips
+            || r.Visual.Descriptor.Clip(clip) is not { } c) return false;
+        if (c.Door) clips.PlayDoor(clip, clock.Game);
+        else clips.StartWork(clock.Game, duration, 0, speed, r.State.UnderConstruction, clip);
+        return true;
+    }
+
     // ── building nodes ──────────────────────────────────────────────────────────────────────────────────────────
 
     Record Make(long id, BuildingVisual v, Sadk.Formats.Map.Cell cell, float? heading, string type, string tribe)
@@ -593,13 +625,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The visuals of every building type <paramref name="tribes"/> can build (their tribe lists, with the types their
-    /// upgrades lead to) and of those types' ruins, built now: models, LOD parts, construction frames, animation clips,
-    /// shaders and ground decals (their meshes split), then the military flag meshes. Without it a type is
+    /// upgrades lead to) and of those types' ruins, built now: models, LOD parts, construction frames with their stages'
+    /// materials, animation clips, shaders and ground decals (their meshes split), then the military flag meshes. Without it a type is
     /// built the first time one is placed, reading and decoding its files in the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
     /// S 006821b0 registers each <c>&lt;Building&gt;</c> of <c>buildings.xml</c> under "Loading building configs"
     /// (<c>RegisterBuildingType</c> S 006a2860 → <c>BuildingDesc::LoadFromXml</c> S 006d3880, which loads its animation files
     /// through <c>LoadAnimation</c> S 004de400) [known]. The remake prepares the match's tribes' types only, the ones a match
-    /// can show. Yields each descriptor name as it is prepared, so the load can draw its progress between them.
+    /// can show. Yields each descriptor name as it is prepared, so the load can draw its progress between them. The upgrades
+    /// followed are the types' own; a type a mod's <c>village.upgradeTarget</c> answers outside the tribes' lists and those
+    /// chains is built when its first upgrade starts (the upgrade drawn is the one <see cref="Sadk.Engine.Simulation.UpgradeStarted"/>
+    /// names).
     /// </summary>
     public IEnumerable<string> Prepare(IEnumerable<RegistryEntry> tribes)
     {
@@ -631,16 +666,19 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         visuals.PrepareFlags();
     }
 
-    // a prepared type's ground decal mesh, split now (HouseDecalSet.Prepare)
+    // a prepared type's ground decal mesh, split now (HouseDecalSet.Prepare), and its construction frame's stage materials
     void PrepareDecal(BuildingVisual? visual, string name)
     {
         if (visual?.Decal is { } decal) decals?.Prepare(decal, name);
+        visual?.PrepareFrames();
     }
 
     // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
     // building +0x34), "_", BuildingProperty.gfxName (+0x20, bp_setGfxName S 0054d160), compared exactly
     // (BuildingRenderer::AddBuilding S 006a2bf0; ruins the same with the remains' gfx name, AddRuin S 006a19b0); a miss
-    // leaves the building undrawn and is reported once
+    // leaves the building undrawn in the original; here it is drawn with the default look of visuals/buildings.xml
+    // (<Default building ruin>, the same tribe's descriptor of that gfx name) and reported once, and left undrawn only
+    // without one
     string? DescriptorName(string kind, string key, string tribeKey)
     {
         var registry = map!.Registry;
@@ -657,7 +695,15 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             _ => null,
         };
         if (gfx is null) { Report($"{kind} {key} has no gfx name: not drawn"); return null; }
-        return $"{tribe.Name}_{gfx}";
+        var name = $"{tribe.Name}_{gfx}";
+        if (visuals is null || visuals.Describes(name)) return name;
+        var stand = kind == BaseKinds.Remains ? visuals.Looks.DefaultRuin : visuals.Looks.DefaultBuilding;
+        if (stand is not null && $"{tribe.Name}_{stand}" is var standIn && visuals.Describes(standIn))
+        {
+            Report($"{name}: no <Building> in buildings.xml: drawn as {standIn} (visuals/buildings.xml <Default>)");
+            return standIn;
+        }
+        return name;
     }
 
     MeshInstance3D? FrameNode(Node3D holder, BuildingVisual v, string name)
@@ -763,7 +809,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // closing clip and its sound, neither under construction)
         if (clips.Door.Close(LogicNow()) && !s.UnderConstruction)
         {
-            clips.PlayDoor("DoorClose", now);
+            clips.PlayDoor(BuildingClip.DoorClose, now);
             // unless the building is hidden (vftable slot 1, S 006ab260; Hidden)
             if (!Hidden(r)) Sounds?.Play(WorldSounds.DoorClose, WorldPosition(r));
             TraceDoor(r, "closes");
@@ -1002,14 +1048,17 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     void Connect()
     {
-        if (source is null || connection is not null) return;
-        connection = source.Connect(this);
+        // a source may add another while it connects: the list is walked by index
+        for (int i = 0; i < sources.Count; i++) sources[i].Connection ??= sources[i].Source.Connect(this);
     }
 
     void Disconnect()
     {
-        connection?.Dispose();
-        connection = null;
+        foreach (var link in sources)
+        {
+            link.Connection?.Dispose();
+            link.Connection = null;
+        }
     }
 
     internal static void Free(Node3D? n)

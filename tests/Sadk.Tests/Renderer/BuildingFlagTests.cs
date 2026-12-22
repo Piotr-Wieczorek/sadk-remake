@@ -18,7 +18,7 @@ public sealed class BuildingFlagTests
     {
         public bool HasFlag(BuildingDef type) => type.Entry?.Key == "watchTowerBav";
 
-        public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) => new(true, 0, true, false, 0);
+        public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) => new(true, 0, 1, false, 0);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class BuildingFlagTests
         {
             Assert.True(BuildingFlags.HasFlag(watchtower));
             var flag = BuildingFlags.FlagOf(watchtower, towerInputs)!;
-            Assert.Equal(12, BuildingRules.FlagMesh(flag));
+            Assert.Equal(12, BuildingRules.FlagMesh(flag, TestPaths.BaseBuildingLooks));
             // the original's flags stay its own
             Assert.NotNull(BuildingRules.FlagOf(castle.Definition, castleInputs));
             Assert.Equal(BuildingRules.FlagOf(castle.Definition, castleInputs), BuildingFlags.FlagOf(castle.Definition, castleInputs));

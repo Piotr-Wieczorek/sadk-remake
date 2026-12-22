@@ -24,9 +24,18 @@ public sealed class HudWidgetTests : IDisposable
         ("btSettings", 150), ("btTutorial", 160), ("miniMap", 200), ("miniMapBorder", 210), ("btInfoMap1", 220),
         ("btInfoMap2", 230), ("btInfoMap3", 240), ("btSpeed", 250), ("btOptions", 260), ("messages", 300),
         ("btStatistics", 310), ("goodInfoPanel", 320), ("cbMessages", 330), ("cbMenu", 340), ("sacrificetargetpanel", 350),
-        ("sacrificePanel", 360), ("sacrificestartedeffect", 370), ("questlog", 400), ("btQuests", 410), ("questInfo", 420),
-        ("chat", 430), ("tutorial", 440),
+        ("sacrificePanel", 360), ("sacrificestartedeffect", 370), ("questlog", 400), ("btQuests", 410),
+        ("worldComponents", 520), ("questInfo", 420), ("chat", 430), ("tutorial", 440), ("playerComponents", 500), ("btComponents", 510),
     };
+
+    /// <summary>
+    /// The base widgets of the remake's own elements (the components' panels, docs/remake/mod-api.md §5.6), which core.game's
+    /// <c>patches/component-panels.xml</c> adds to <c>menuingame.xml</c> (the original has no such element).
+    /// </summary>
+    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+
+    static readonly string[] RemakeOwn = { "playerComponents", "btComponents", "worldComponents" };
 
     [Fact]
     public void TheBaseWidgetsComeInTheOrderOfSetupHudAndGoWithTheirRegistrations()
@@ -59,8 +68,15 @@ public sealed class HudWidgetTests : IDisposable
     {
         if (MatchKit.Conversion is not { } c || !File.Exists(Path.Combine(c, "data", UiLayout.IngameFile))) return;
         var root = XDocument.Load(Path.Combine(c, "data", UiLayout.IngameFile)).Root!;
-        foreach (var (element, _) in Base)
+        foreach (var (element, _) in Base.Where(b => !RemakeOwn.Contains(b.Element)))
             Assert.True(root.Element(element) is not null || root.Descendants(element).Any(), $"menuingame.xml has no {element}");
+        // the remake's own come from core.game's patch, which names elements the original's layout lacks
+        var patch = XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.game", "patches", "component-panels.xml")).Root!;
+        foreach (var element in RemakeOwn)
+        {
+            Assert.True(patch.Descendants(element).Any(), $"component-panels.xml adds no {element}");
+            Assert.False(root.Descendants(element).Any(), $"menuingame.xml has {element} of its own");
+        }
     }
 
     [Fact]

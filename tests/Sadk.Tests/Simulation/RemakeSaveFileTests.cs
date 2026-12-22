@@ -9,7 +9,7 @@ namespace Sadk.Tests.Simulation;
 /// from before <c>core.game.village.remakestate</c> keeps that state at its end, <see cref="VillageSystem"/>'s load), and a
 /// save of a match whose mods are off now either loads and names them (<see cref="World.MissingMods"/>) or fails with a
 /// message that names them. The saves are every <c>*.aav</c> and <c>*.aavx</c> of the folder <c>SADK_REMAKE_SAVES</c> names, or
-/// of <c>~/sadk_saves_remake</c>; without such a folder the test has no cases.
+/// of <c>~/sadk_saves_remake</c>; without such a folder its one case returns at once.
 /// </summary>
 public class RemakeSaveFileTests
 {
@@ -21,7 +21,7 @@ public class RemakeSaveFileTests
         Folder is { } folder && Directory.Exists(folder)
             ? SaveGame.FileExtensions.SelectMany(e => Directory.GetFiles(folder, "*" + e)).Where(SaveGame.IsSaveFile)
                 .OrderBy(f => f, StringComparer.Ordinal).Select(f => new object[] { Path.GetFileName(f) })
-            : Array.Empty<object[]>();
+            : new[] { new object[] { "(no saves folder)" } };
 
     [Heavy]
     [Theory]

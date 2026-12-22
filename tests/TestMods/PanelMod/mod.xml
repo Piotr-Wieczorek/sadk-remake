@@ -1,0 +1,9 @@
+<Mod id="panelmod" version="1.0.0">
+  <Title>Component panel test mod</Title>
+  <Description>The components on screen (docs/remake/mod-api.md §5.6): a treasury on every player with a row kind of its own and a button, a season on the world. It changes the simulation: every player of a match needs it.</Description>
+  <Dependencies><Requires id="core.game" version="^0.4"/></Dependencies>
+  <Assemblies>
+    <Simulation>bin/PanelMod.dll</Simulation>
+    <Client>bin/PanelMod.Client.dll</Client>
+  </Assemblies>
+</Mod>

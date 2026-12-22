@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The statistics' player rows seven and eight, a remake addition (docs/ui-coverage.md "Player listings"): the original's panel
+     has six rows (playerInfo0 .. playerInfo5, 140 pixels apart in contPlayerInfo, 850 wide), one per player slot; a match has
+     eight slots. The two rows continue the original's (the shared playerInfo, the same 140 pixels on), so they stand right of
+     the container; a match whose players need no more than six shows the original's six as before, one of seven or eight shows
+     all eight, scrolled a row at a time by playerScroll (the templates' slider2 "slider", right of the headline on its line),
+     each window of six standing where the original's six stand (Core.Game.Rendering.Panels.PlayerCardStrip). -->
+<Patches>
+  <Patch file="game/ui/layout/menuStatistics.xml">
+    <Add xpath="/*">
+      <playerInfo6><deployment offset="490 10"/></playerInfo6>
+      <playerInfo7><deployment offset="630 10"/></playerInfo7>
+    </Add>
+    <Add xpath="/*/contPlayerInfo">
+      <playerScroll controltype="slider2" template="slider" value="0" visible="false">
+        <deployment alignx="right" aligny="top" offset="-30 10"/>
+      </playerScroll>
+    </Add>
+  </Patch>
+</Patches>

@@ -96,6 +96,7 @@ public sealed class PresentationDocuments
     /// <summary>
     /// The merged and patched document at a logical path, or null when no layer has it.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public XDocument? Get(string logicalPath) =>
         cache.GetOrAdd(LogicalPath.Key(logicalPath), key => new Lazy<XDocument?>(() => Build(key))).Value;
 

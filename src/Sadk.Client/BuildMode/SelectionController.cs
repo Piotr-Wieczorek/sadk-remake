@@ -17,7 +17,7 @@ public sealed class SelectionController
 {
     readonly Node owner;
     readonly MenuSelection selection;
-    readonly ISimHost host;
+    readonly IMatchHost host;
     readonly int local;
     readonly SelectionLayout layout;
     readonly InfoBoxView box;
@@ -37,7 +37,7 @@ public sealed class SelectionController
     /// <param name="fadeIn">the boxes' <c>fadeInTime</c></param>
     /// <param name="probe">the world hover tooltip's probe (<see cref="WorldPointer.Probe"/>)</param>
     /// <param name="tribe">the local player's tribe (the match's roster)</param>
-    public SelectionController(Node owner, Control ui, MenuSelection selection, SelectionLayout layout, MapRenderer renderer, ISimHost host,
+    public SelectionController(Node owner, Control ui, MenuSelection selection, SelectionLayout layout, MapRenderer renderer, IMatchHost host,
                                IntentEmitter intents, int local, Panels.IconConfig iconConfig, UiBuilder boxUi, System.Xml.Linq.XElement? frame,
                                float fadeIn, Func<HoverTip?> probe, Func<TribeDef?> tribe)
     {

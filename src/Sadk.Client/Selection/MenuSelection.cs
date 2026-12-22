@@ -54,6 +54,8 @@ public sealed class MenuSelection
 
         public abstract (bool Available, int Code) Availability(MenuSelection reader, string action);
 
+        public abstract string? Failure(MenuSelection reader, string action);
+
         public abstract string? Shown(MenuSelection reader, string? action);
 
         public abstract uint FlagsAt(MapPos c, int local);
@@ -71,6 +73,8 @@ public sealed class MenuSelection
         public override (bool Available, int Code) Availability(MenuSelection reader, string action) =>
             SelectionActions.Find(action) is { } a ? a.AvailableFor(reader) : (false, -1);
 
+        public override string? Failure(MenuSelection reader, string action) => SelectionReads.Fact(reader, action, action).Failure;
+
         public override string? Shown(MenuSelection reader, string? action) => SelectionReads.Button(reader, action).Shown;
 
         public override uint FlagsAt(MapPos c, int local) => Live.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0;
@@ -85,7 +89,7 @@ public sealed class MenuSelection
     /// <param name="decisions">the mod set's decisions of the box and the actions (<see cref="SelectionDecisions.From"/>), null:
     /// the base game's</param>
     public MenuSelection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit,
-                         Func<ISimHost?>? host = null, SelectionDecisions? decisions = null)
+                         Func<IMatchHost?>? host = null, SelectionDecisions? decisions = null)
     {
         this.world = world;
         Local = local;
@@ -249,6 +253,7 @@ public sealed class MenuSelection
     /// before <c>MenuSelection_MakeUniqueFromState</c> S 00615a10 resolves a ship to its route or site): the clicked ship stays
     /// marked as a ship though the box shows its route. None after a reset (<c>ResetSelection</c> clears the scene's cell).
     /// </summary>
+    [ModApi(Since = "0.4")]
     public SelectionTarget SceneTarget { get; private set; } = SelectionTarget.None;
 
     /// <summary>
@@ -446,7 +451,7 @@ public sealed class MenuSelection
     /// kind 6 binds the attack slider to the selected building, updates its labels and shows it) and its actions on the buttons
     /// from button 1 on without gaps (the original fills its four so); the box changes with the kind; with
     /// <paramref name="refreshPanel"/> the panel opens. The actions mods added to the box follow the box's own
-    /// (<see cref="SelectionActions.Add"/>, <see cref="SelectionActions.AddToBox"/>), on the buttons past the original's four as well [the remake's own: the original
+    /// (<see cref="SelectionActions.Add"/>), on the buttons past the original's four as well [the remake's own: the original
     /// has four buttons; a fifth action is shown on the growing half circle, <see cref="ActionPanelRules.Geometry"/>].
     /// </summary>
     public void SetKind(string? kind, bool refreshPanel)
@@ -757,6 +762,27 @@ public sealed class MenuSelection
         ActionFact now = default;
         questions.Ask(new SelectionAvailabilityQuery(State(), action, Decisions), fact => now = fact);
         return (now.Available, now.Code);
+    }
+
+    /// <summary>
+    /// The failure text of an unavailable action's code that the layout's texts lack (<see cref="SelectionAction.FailureOf"/>: a
+    /// mod's check code with its text), as the thread that holds the world found it with <see cref="Availability"/>; null for
+    /// none or an available action.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? FailureText(string? action)
+    {
+        if (action is null) return null;
+        if (reading is { } live) return live.Failure(this, action);
+        if (answers.Host is { Threaded: true })
+        {
+            foreach (var b in buttons)
+                if (b.Shown == action) return b.Failure;
+            return null;
+        }
+        ActionFact now = default;
+        questions.Ask(new SelectionAvailabilityQuery(State(), action, Decisions), fact => now = fact);
+        return now.Failure;
     }
 
     /// <summary>

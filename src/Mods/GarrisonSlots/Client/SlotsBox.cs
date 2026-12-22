@@ -202,7 +202,8 @@ public sealed class SlotsBox : InfoBoxExtension
         if (ReferenceEquals(list, drawnOn) && drawn.SequenceEqual(groups)) return;
         drawnOn = list;
         drawn = groups.ToList();
-        var empty = view.Picture(view.Goods.Of(GoodIcons.EmptyGood));
+        // the list's own empty button picture (the box built it with the icon config's empty good)
+        var empty = list.EmptyIcon;
         for (int i = 0; i < list.Items.Count; i++)
         {
             var button = list.Items[i];

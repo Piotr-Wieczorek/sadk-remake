@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- the components on screen (docs/remake/mod-api.md §5.6): a player's and the world's component, the simulation part -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="mod.xml" />
+    <!-- the client part is its own assembly (Client/, with Godot) -->
+    <Compile Remove="Client/**" />
+    <None Remove="Client/**" />
+  </ItemGroup>
+</Project>

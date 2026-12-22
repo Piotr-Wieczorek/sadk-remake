@@ -26,11 +26,13 @@ public static class Locale
     /// <summary>
     /// The player's language (the base language before the service exists: empty).
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static string Language => Current?.Language ?? "";
 
     /// <summary>
     /// A game-scope text (<see cref="TextService.Fetch"/>): the player's language, the installation's, else the key.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static string Fetch(string key) => Current?.Fetch(key) ?? key;
 
     /// <summary>
@@ -42,6 +44,7 @@ public static class Locale
     /// ]]></code>
     /// A table text whose braces do not fit the values is shown unformatted rather than failing.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static string Format(string key, params object?[] values)
     {
         var text = Fetch(key);
@@ -59,11 +62,13 @@ public static class Locale
     /// <summary>
     /// A text for a map's script or briefing (<see cref="TextService.FetchMap"/>).
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static string FetchMap(string key) => Current?.FetchMap(key) ?? key;
 
     /// <summary>
     /// A layout's text: a <c>!KEY</c> is looked up, other text stays as it is.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static string Localize(string text) => Current?.Localize(text) ?? text;
 
     /// <summary>

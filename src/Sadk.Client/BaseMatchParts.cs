@@ -19,8 +19,8 @@ namespace Core.Game.Rendering;
 /// <see cref="MatchSession"/>, the build mode its <see cref="BuildMode.BuildController"/>, the HUD its <see cref="MatchHud"/>,
 /// the network info its dialog, the end of the game its <see cref="IMatchOutcome"/>.
 /// <list type="table">
-/// <item><term>100 <see cref="Feeds"/></term><description>the renderer's feeds of the world's records (<see cref="WorldFeeds"/>)
-/// and their record consumers (<see cref="BaseRecordConsumers.MapChanges"/>, <see cref="BaseRecordConsumers.Feeds"/>)</description></item>
+/// <item><term>100 <see cref="Feeds"/></term><description>the renderer's feeds of the world's records (<see cref="WorldFeeds"/>),
+/// their record consumers (<see cref="BaseRecordConsumers.MapChanges"/>, <see cref="BaseFeeds"/>) and services</description></item>
 /// <item><term>110 <see cref="Effects"/></term><description>the feeds' scene effects</description></item>
 /// <item><term>200 <see cref="Audio"/></term><description>the game screen's audio (<c>GameMusic_Init</c> at the end of
 /// <c>BuildWorld</c> S 00784d40)</description></item>
@@ -114,26 +114,30 @@ public static class BaseMatchParts
 
     /// <summary>
     /// The renderer's feeds (<see cref="WorldFeeds.Install(MatchContext)"/>) with their record consumers: the map's changes
-    /// first of all, the entities' events at <see cref="BaseRecordConsumers.Order.Feeds"/>, and the map's changes drawn after a
-    /// frame's ticks. Its undo takes the feeds down.
+    /// first of all (<see cref="BaseRecordConsumers.MapChanges"/>), the feeds' own in their order (<see cref="BaseFeeds"/>), and
+    /// the map's changes drawn after a frame's ticks; the services they keep (<see cref="WorldFeeds.Offer"/>:
+    /// <see cref="IBuildingInputs"/>, <see cref="ISettlerInputs"/>, <see cref="IShipInputs"/> and the layers' sources, which the
+    /// layers take once the mods' match services are over them). Its undo takes the consumers and services away and the feeds
+    /// down.
     /// </summary>
     public static IDisposable? InstallFeeds(MatchContext c)
     {
         if (c.Feeds is not { } feeds) return null;
         feeds.Install(c);
-        c.Events.OnRecord(BaseRecordConsumers.MapChanges, feeds.NoteMapChanges, "core.game", BaseRecordConsumers.Order.MapChanges);
-        c.Events.OnRecord(BaseRecordConsumers.Feeds, feeds.Apply, "core.game", BaseRecordConsumers.Order.Feeds);
-        c.Events.OnFrame(BaseRecordConsumers.MapChanges, _ => feeds.Flush(), "core.game", BaseRecordConsumers.FrameOrder.MapChanges);
-        return feeds;
+        var notes = c.Events.OnRecord(BaseRecordConsumers.MapChanges, feeds.NoteMapChanges, "core.game", BaseRecordConsumers.Order.MapChanges);
+        var offered = feeds.Offer(c.Events, c.Services);
+        var flush = c.Events.OnFrame(BaseRecordConsumers.MapChanges, _ => feeds.Flush(), "core.game", BaseRecordConsumers.FrameOrder.MapChanges);
+        return Undo.All(flush, offered, notes, feeds);
     }
 
     /// <summary>
-    /// The feeds' scene effects (<see cref="WorldFeeds.InstallEffects"/>); they go with the feeds.
+    /// The feeds' scene effects (<see cref="WorldFeeds.InstallEffects"/>) and their record consumer
+    /// (<see cref="BaseFeeds.Effects"/>); its undo takes the consumer away.
     /// </summary>
     public static IDisposable? InstallEffects(MatchContext c)
     {
-        c.Feeds?.InstallEffects(c);
-        return null;
+        if (c.Feeds?.InstallEffects(c) is not { } effects) return null;
+        return c.Events.OnRecord(effects.Name, effects.Apply, "core.game", effects.Order);
     }
 
     /// <summary>
@@ -199,7 +203,9 @@ public static class BaseMatchParts
     /// </summary>
     public static IDisposable? InstallAutosave(MatchContext c)
     {
-        c.View.AddChild(new Autosave(c.Host, c.Match, c.Messages, c.Local, (name, gate) => c.Match.SaveNow(name, gate)));
+        // the driver's service is the session part's, installed after this one: asked for when a save is due
+        var services = c.Services;
+        c.View.AddChild(new Autosave(c.Host, () => services.Get<IMatchDriver>(), c.Match, c.Messages, c.Local, (name, gate) => c.Match.SaveNow(name, gate)));
         return null;
     }
 
@@ -216,13 +222,16 @@ public static class BaseMatchParts
     /// The match's clock: the tick driver (<see cref="MatchSession"/>), whose records and frames go to the match's events
     /// (<see cref="MatchEvents.Publish"/>, <see cref="MatchEvents.PublishFrame"/>) and through them to the consumers in their
     /// order, and the debug panel that shows the session (its close button hides it, the match runs on), with the session's
-    /// node right after the panel under the HUD's root. Offered as the match's <see cref="MatchSession"/>, and in a network match
-    /// the session's messages as its <see cref="Sadk.Session.Net.ISessionMessages"/>. Its undo stops the driver.
+    /// node right after the panel under the HUD's root. Offered as the match's <see cref="MatchSession"/> and as its
+    /// <see cref="IMatchDriver"/> (the saves, the local time scale, the command log), and in a network match the session's
+    /// messages as its <see cref="Sadk.Session.Net.ISessionMessages"/>. Nothing without the match's driver (a context a mod made).
+    /// Its undo stops the driver.
     /// </summary>
     public static IDisposable? InstallSession(MatchContext c)
     {
+        if (c.Driver is not { } host) return null;
         var intents = c.Intents;
-        var running = new MatchSession(c.Host, c.Match, intents, c.Params.Ticks, c.Params.Log, c.HotkeyClick);
+        var running = new MatchSession(host, c.Match, intents, c.Params.Ticks, c.Params.Log, c.HotkeyClick);
         var events = c.Events;
         running.Driver.Published += events.Publish;
         running.Driver.Advanced += events.PublishFrame;
@@ -232,11 +241,13 @@ public static class BaseMatchParts
         c.Ui.AddChild(debug);
         c.Ui.AddChild(running);
         var offered = c.Services.Provide(running);
+        var driver = c.Services.Provide<IMatchDriver>(running.Service);
         // a network match's session messages for the mods' parts (docs/remake/multiplayer.md §5 "Session messages")
         var messages = c.Network is { } net ? c.Services.Provide<Sadk.Session.Net.ISessionMessages>(net.Messages) : null;
         return new Undo(() =>
         {
             messages?.Dispose();
+            driver.Dispose();
             offered.Dispose();
             running.Driver.Published -= events.Publish;
             running.Driver.Advanced -= events.PublishFrame;

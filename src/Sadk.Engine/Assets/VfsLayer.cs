@@ -5,8 +5,16 @@ namespace Sadk.Engine.Assets;
 /// <summary>
 /// One file of a layer.
 /// </summary>
+/// <param name="Layer">The layer that holds the file.</param>
+/// <param name="Path">The file's logical path (docs/remake/assets.md §5).</param>
+/// <param name="Size">The file's length in bytes.</param>
+/// <param name="ModifiedUtc">When the file was last written, in UTC.</param>
+[ModApi(Since = "0.4")]
 public sealed record VfsEntry(VfsLayer Layer, string Path, long Size, DateTime ModifiedUtc)
 {
+    /// <summary>
+    /// The logical path as the file system compares it (<see cref="LogicalPath.Key"/>: canonical and lower case).
+    /// </summary>
     public string Key => LogicalPath.Key(Path);
     public override string ToString() => $"{Layer.Name}:{Path}";
 }

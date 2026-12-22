@@ -16,6 +16,7 @@ public readonly record struct GoodBalance(int Amount, int Delta);
 /// transport's needs; hud-panels.md §3.2.2).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IPlayerStockView
 {
     /// <summary>

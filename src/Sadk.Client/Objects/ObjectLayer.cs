@@ -4,6 +4,8 @@ using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Godot;
+using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Objects;
 
@@ -179,6 +181,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     /// The global shader parameter of <see cref="NearFade"/>, read by every map object shader (<c>objects/common.gdshaderinc</c>).
     /// </summary>
     public const string NearFadeGlobal = "sadk_objects_near_fade";
+
+    /// <summary>
+    /// The map objects' own globals (<see cref="NearFadeGlobal"/>), declared by core.game when it loads; their far pictures'
+    /// are <see cref="ObjectImpostors.Globals"/>.
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[] { new(NearFadeGlobal, GlobalType.Float, 0f) };
 
     /// <summary>
     /// The distance from the camera within which the map objects fade out (the remake's own, in world units; 0, the default,

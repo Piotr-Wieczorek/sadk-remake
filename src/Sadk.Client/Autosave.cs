@@ -71,7 +71,8 @@ public sealed partial class Autosave : Node
         foreach (var file in old) File.Delete(file);
     }
 
-    readonly SimHost? host;
+    readonly IMatchHost? host;
+    readonly Func<IMatchDriver?> driver = null!;
     readonly CurrentMatch match = null!;
     readonly Messages.MessageStore messages = null!;
     readonly int local;
@@ -82,15 +83,17 @@ public sealed partial class Autosave : Node
 
     public Autosave() { }
 
-    /// <param name="host">the match's session</param>
+    /// <param name="host">the match's host</param>
+    /// <param name="driver">the match's driver service (<see cref="IMatchDriver.SaveDue"/>), asked for when the autosave looks</param>
     /// <param name="match">the match (whether a cinematic runs)</param>
     /// <param name="messages">the local player's message list</param>
     /// <param name="local">the local player</param>
     /// <param name="save">asks for the save of the name; with a tick, the save every game of a network match takes after that
-    /// tick (<see cref="SimHost.SaveDue"/>)</param>
-    public Autosave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, int local, Action<string, int?> save)
+    /// tick (<see cref="IMatchDriver.SaveDue"/>)</param>
+    public Autosave(IMatchHost? host, Func<IMatchDriver?> driver, CurrentMatch match, Messages.MessageStore messages, int local, Action<string, int?> save)
     {
         this.host = host;
+        this.driver = driver;
         this.match = match;
         this.messages = messages;
         this.local = local;
@@ -106,10 +109,10 @@ public sealed partial class Autosave : Node
         if (!host.Local)
         {
             // the world stands after the tick until its save is captured (the save's gate lets the ticks go on)
-            if (host.SaveDue is not int due || due == asked) return;
+            if (driver()?.SaveDue is not int due || due == asked) return;
             asked = due;
             messages.Post(new MessagePosted(local, MessageKey, MessageType, MapPos.None));
-            save(NetworkName(match.MapName, due, host.Options.TickInterval), due);
+            save(NetworkName(match.MapName, due, host.Clock.TickInterval), due);
             return;
         }
         if (match.CinematicOpen) return;

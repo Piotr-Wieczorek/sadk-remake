@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The diplomacy's player rows seven and eight in the in-game settings (MilitaryPanel), a remake addition (docs/ui-coverage.md
+     "Player listings"): the original's panel has six rows (player0 .. player5, 134 pixels apart in contPlayers, 783 wide), one per
+     player slot; a match has eight slots. The two rows are the original's row (its frame, avatar, ally and enemy shapes, name,
+     state and empty text from the same t_ templates), continuing at the same 134 pixels, so they stand right of the container;
+     a match whose players need no more than six shows the original's six as before, one of seven or eight shows all eight,
+     scrolled a row at a time by playerScroll (the templates' slider2 "slider", at the top right of contDiplomacy, above the
+     rows' names), each window of six standing where the original's six stand (Core.Game.Rendering.Panels.PlayerCardStrip). -->
+<Patches>
+  <Patch file="game/ui/layout/menuIngameSettings.xml">
+    <Add xpath="//contDiplomacy/contPlayers">
+      <player6 controltype="picture">
+        <deployment pos="804 0" size="113 111"/>
+        <shape mapping="436 3 113 111" texture="ui_ingame5"/>
+        <avatar controltype="avatar" template="t_avatar"/>
+        <shapeAlly controltype="picture" template="t_shapeAlly">
+          <picAlly controltype="picture" template="t_picAlly"/>
+        </shapeAlly>
+        <shapeEnemy controltype="picture" template="t_shapeEnemy">
+          <picEnemy controltype="picture" template="t_picEnemy"/>
+        </shapeEnemy>
+        <lbName controltype="label" template="t_playername"/>
+        <lbState controltype="label" template="t_playerstate"/>
+        <lbEmpty controltype="label" template="t_empty"/>
+      </player6>
+      <player7 controltype="picture">
+        <deployment pos="938 0" size="113 111"/>
+        <shape mapping="436 3 113 111" texture="ui_ingame5"/>
+        <avatar controltype="avatar" template="t_avatar"/>
+        <shapeAlly controltype="picture" template="t_shapeAlly">
+          <picAlly controltype="picture" template="t_picAlly"/>
+        </shapeAlly>
+        <shapeEnemy controltype="picture" template="t_shapeEnemy">
+          <picEnemy controltype="picture" template="t_picEnemy"/>
+        </shapeEnemy>
+        <lbName controltype="label" template="t_playername"/>
+        <lbState controltype="label" template="t_playerstate"/>
+        <lbEmpty controltype="label" template="t_empty"/>
+      </player7>
+    </Add>
+    <Add xpath="//contDiplomacyBright/contDiplomacy">
+      <playerScroll controltype="slider2" template="slider" value="0" visible="false">
+        <deployment alignx="right" aligny="top" offset="-30 6"/>
+      </playerScroll>
+    </Add>
+  </Patch>
+</Patches>

@@ -75,14 +75,17 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         Assert.True(BuildingRules.HasMilitaryFlag(castle));
         Assert.False(BuildingRules.HasMilitaryFlag(wood));
         // the mesh (S 006d2a13): 0 the inactive pole, 1 + n swords, 12 + n bows, n capped at 10
-        Assert.Equal(0, BuildingRules.FlagMesh(new MilitaryFlagState(false, 3, false, true, 0)));
-        Assert.Equal(1, BuildingRules.FlagMesh(new MilitaryFlagState(true, 0, false, true, 0)));
-        Assert.Equal(3, BuildingRules.FlagMesh(new MilitaryFlagState(true, 2, false, true, 0)));
-        Assert.Equal(12 + 10, BuildingRules.FlagMesh(new MilitaryFlagState(true, 14, true, true, 1)));
+        var looks = TestPaths.BaseBuildingLooks;
+        Assert.Equal(0, BuildingRules.FlagMesh(new MilitaryFlagState(false, 3, 0, true, 0), looks));
+        Assert.Equal(1, BuildingRules.FlagMesh(new MilitaryFlagState(true, 0, 0, true, 0), looks));
+        Assert.Equal(3, BuildingRules.FlagMesh(new MilitaryFlagState(true, 2, 0, true, 0), looks));
+        Assert.Equal(12 + 10, BuildingRules.FlagMesh(new MilitaryFlagState(true, 14, 1, true, 1), looks));
+        // a kind the base document gives no flag shows the default kind's (0, the swords'), not the bowmen's
+        Assert.Equal(1 + 4, BuildingRules.FlagMesh(new MilitaryFlagState(true, 4, 2, true, 1), looks));
         // the texture (S 006d2ec0): the zone of a military building, 0 for the headquarters
-        Assert.Equal(2, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, false, true, 2)));
-        Assert.Equal(0, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, false, true, -1)));
-        Assert.Equal(0, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, false, false, 2)));
+        Assert.Equal(2, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, 0, true, 2)));
+        Assert.Equal(0, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, 0, true, -1)));
+        Assert.Equal(0, BuildingRules.FlagTexture(new MilitaryFlagState(true, 1, 0, false, 2)));
     }
 
     [Fact]
@@ -123,7 +126,7 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
             {
                 finished = world.Tick;
                 Assert.False(s.Flag!.Active);
-                Assert.Equal(0, BuildingRules.FlagMesh(s.Flag));
+                Assert.Equal(0, BuildingRules.FlagMesh(s.Flag, TestPaths.BaseBuildingLooks));
             }
             if (s.Flag is { Active: true }) occupied = world.Tick;
         }
@@ -131,9 +134,9 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         Assert.True(finished > 0 && occupied >= finished);
         Assert.True(site.TerritoryActive);
         var flag = r.Feed.StateOf(id)!.Flag!;
-        Assert.False(flag.Bow);
+        Assert.Equal(0, flag.SoldierKind);
         Assert.True(flag.Military);
-        Assert.Equal(1 + flag.Soldiers, BuildingRules.FlagMesh(flag));
+        Assert.Equal(1 + flag.Soldiers, BuildingRules.FlagMesh(flag, TestPaths.BaseBuildingLooks));
         Assert.Equal(Garrisons.ProximityZoneA(site), flag.Zone);
 
         // the military box (kind 3): the slots of the HP-scaled capacity, the garrison's soldiers, the border icon's zone
@@ -160,8 +163,8 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         r.Tick(1);
         if (r.Feed.StateOf(id)!.Flag is { Active: true } bowFlag)
         {
-            Assert.True(bowFlag.Bow);
-            Assert.Equal(12 + bowFlag.Soldiers, BuildingRules.FlagMesh(bowFlag));
+            Assert.Equal(1, bowFlag.SoldierKind);
+            Assert.Equal(12 + bowFlag.Soldiers, BuildingRules.FlagMesh(bowFlag, TestPaths.BaseBuildingLooks));
         }
         // selected again, button 3 offers 13 "set to swordsmen" (SetSelectionKind reads the kind at selection)
         r.Selection.Reset();

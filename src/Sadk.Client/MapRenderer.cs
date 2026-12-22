@@ -33,6 +33,7 @@ public interface IMapLayer : IWorldLayer
 /// simulation's rectangle grown by the surface's reach, <see cref="MapData.HeightsChanged"/>), for every other layer the
 /// cells, as announced. The map's grids already hold the new values when a layer hears of it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct MapChange(MapLayer Layer, GridRect Rect, int Player = -1);
 
 /// <summary>
@@ -40,6 +41,7 @@ public readonly record struct MapChange(MapLayer Layer, GridRect Rect, int Playe
 /// changes once, after the map's grids and surface took them (<see cref="MapRenderer.ApplyMapChanges"/>). A layer updates
 /// only what the rectangles touch.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IMapChangeListener
 {
     /// <summary>
@@ -50,20 +52,32 @@ public interface IMapChangeListener
 
 /// <summary>
 /// The layers every map renderer is made with (<see cref="WorldLayers"/> for the world kind <see cref="MapRenderer.Kind"/>,
-/// mods.md §14.5). core.game registers its own (environment 100, terrain 200, water 300, map objects 400, …) when it loads;
-/// any other mod adds one the same way (a grid for a map editor, a heat map), or replaces one by its name; it goes with the
-/// mod:
+/// mods.md §14.5). core.game registers its own when it loads (<see cref="RendererMod.RegisterLayers"/>: the fog of war 50,
+/// environment 100, terrain 200, water 300, map objects 400, …), each with what it has to come after or before as a
+/// constraint (the occlusion after the terrain and before the map objects, the goods after the characters, …); any other mod
+/// adds one the same way (a grid for a map editor, a heat map), placed after or before a named layer rather than by a number,
+/// or replaces one by its name; it goes with the mod:
 /// <code><![CDATA[
-/// ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), order: 500);
+/// ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), after: MapLayers.Terrain);
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.4")]
 public static class MapLayers
 {
     /// <summary>
-    /// The map layer factories by name; a lower order is shown, updated and reported first.
+    /// The map layer factories by name; a lower order is shown, updated and reported first, a layer's constraints
+    /// (<c>after:</c>, <c>before:</c>) kept (<see cref="RegistryAnchors.Constraints"/>).
     /// </summary>
     public static RegistryKey<Func<IWorldLayer>> Registry => WorldLayers.Of(MapRenderer.Kind);
+
+    /// <summary>
+    /// core.game's map layers by name, in their order: what a mod's layer names to come after or before one, or replaces.
+    /// </summary>
+    public const string Fog = "core.game.fogofwar", Environment = "core.game.environment", Weather = "core.game.weather",
+        Terrain = "core.game.terrain", Occlusion = "core.game.occlusion", Water = "core.game.water", Objects = "core.game.objects",
+        PlotCover = "core.game.plotcover", Streets = "core.game.streets", Borders = "core.game.borders",
+        Particles = "core.game.particles", Buildings = "core.game.buildings", Characters = "core.game.characters",
+        Items = "core.game.items", BuildOverlay = "core.game.buildoverlay";
 }
 
 /// <summary>
@@ -109,6 +123,7 @@ public static class MapServices
 /// tree, <see cref="Show"/> a map, and move <see cref="WorldRenderer.Camera"/> (an <see cref="OrbitCamera"/> does that from
 /// the input actions) with <see cref="WorldRenderer.SetView"/> telling the renderer where the camera looks.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed partial class MapRenderer : WorldRenderer
 {
     /// <summary>

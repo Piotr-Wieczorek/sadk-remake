@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The team emblems of the set-ups' team buttons beyond the original's six (Core.Game.Rendering.TeamEmblems), a presentation
+     document: a mod patches it to give a team an emblem or to replace one.
+     The original has six emblems, one per team 0..5, and one for no team: the room's table S 0087a7c8 (t_freegamebuttoniconcaro,
+     heart, moon, pik, star, cross; none), which the free game's layout repeats as PlayerTeam's children team1..team6 (team0 for
+     none). They are templates of game/ui/layout/templates.xml, whose shape is the picture.
+     <Team id template>: id the team (0 is the first; shown as id + 1), template a template of templates.xml (a mod adds its own by
+     a patch of that file); an id below 6 replaces the original's emblem. The root's attribute none replaces the emblem of no team.
+     A team without an emblem shows its number in the button's text, in the free game and in a room alike: core.game gives the
+     remake's seventh and eighth team none, so they show 7 and 8.
+     Example of a mod's patch:
+       <Patch file="visuals/team-emblems.xml"><Add xpath="/TeamEmblems"><Team id="6" template="mymod_teamtower"/></Add></Patch> -->
+<TeamEmblems/>

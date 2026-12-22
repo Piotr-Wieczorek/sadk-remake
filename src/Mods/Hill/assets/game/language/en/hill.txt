@@ -1,4 +1,4 @@
-// the hill's texts (key TAB text, as the original's tables): the quest, the banner and its weaver, and on the Options screen the section and the labels of its settings
+// the hill's texts (key TAB text, as the original's tables): the quest, the banner and its weaver, and on the Options screen the section and the labels of its settings, and the statistics screen's title of its series
 HILL_QUEST	Hold the hill
 hill.banner	Banner
 hill.bannerWeaver	Banner Weaver
@@ -8,3 +8,4 @@ hill.bannerWeaver	Banner Weaver
 !hill.hillRadius	The hill's radius in cells
 !hill.hillX	The hill's column (-1: the map's middle)
 !hill.hillY	The hill's row (-1: the map's middle)
+!hill.held	Hill held (ticks)

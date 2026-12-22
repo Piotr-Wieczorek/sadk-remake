@@ -224,6 +224,20 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// </summary>
     public ISacrificeResearchRule ResearchRule => researchRule ??= World.Rules.TryGet<ISacrificeResearchRule>(out var r) ? r : new CoreGameSacrificeResearch();
 
+    /// <summary>
+    /// The text key the check's rule names for a refusal code of a mod's own (above 100: <see cref="ISacrificeOrderRule.RefusalText"/>
+    /// and its siblings), null for the original's codes, whatever a layer answers for them, and for a code its rule names none
+    /// for. The commands refuse with it (<see cref="Sadk.Engine.Simulation.CommandResult.Text"/>) and the interface shows it
+    /// (<see cref="ISacrificesView.RefusalText"/>), so both say the same.
+    /// </summary>
+    public string? RefusalText(SacrificeCheck check, int code) => code <= 100 ? null : check switch
+    {
+        SacrificeCheck.Order => OrderRule.RefusalText(code),
+        SacrificeCheck.Start => StartRule.RefusalText(code),
+        SacrificeCheck.Abort => AbortRule.RefusalText(code),
+        _ => ResearchRule.RefusalText(code),
+    };
+
     // ---- the modifier queries (properties-data.md §3.9): every reader indexes the table of the acting unit's or building's owner
 
     /// <summary>

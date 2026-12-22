@@ -120,13 +120,12 @@ and each is written on the supported surface. The game ships these (`mods\`; the
 | `Salzfeld` | `salzfeld` | the Bavarians' salt works by the shore |
 | `ScotsRoads` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
 | `WarehouseBan` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
-| `SadkMcp` | `sadk-mcp` | an MCP server through which an AI agent plays a free game |
 | `Tools.AssetBrowser` | `tools.assetbrowser` | the asset browser |
 
 Each is off until you tick it on the Mods screen (the tool is on by default). Maps are viewed and edited in the built-in
 map editor (`core.mapeditor`, *MAP EDITOR* in the main menu). The gameplay mods ship as source mods
 (below: plain `.cs` files in `mods\<id>\src\`), so you can read their code and change it without a build; the tool,
-`navalcombatfix`, `builderprofession`, `salzfeld` and `sadk-mcp` ship built. The source repository's
+`navalcombatfix`, `builderprofession` and `salzfeld` ship built. The source repository's
 `tests/TestMods/` shows one technique each: `ComponentMod` (a building component with its own state, info box section and
 command), `XmlDefsMod` (a data-only mod: a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match
 settings), `MatchPieceMod` (a named piece switched per match), `DemoMod` and `CombatDemoMod` (scripted demonstrations of
@@ -156,7 +155,8 @@ the shipped mods above); the rest of the folder are fixtures of the tests.
   mods loaded;
 - the source generators (Godot's, so you can write your own node types; the slots', which writes the layer class of a rule
   of your own; the read model's) and the game's analyzers (`SADK1003`: simulation code reads no setting by its name;
-  `SADK0005` and the other `[Obsolete]` ids of the marked surface);
+  `SADK1004` to `SADK1012`: what allocates in a hot path, [Your own node types](#your-own-node-types); `SADK0005` and the
+  other `[Obsolete]` ids of the marked surface);
 - after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\`, `defs\`, `data\`, `scripts\` and your dll (with its
   `.pdb` and documentation file) copied into `mods\<id>\`; a file your mod no longer has is removed from that copy. A
   project that lies in a folder of the game's `mods\` (beside a source mod's files, for the editor) copies nothing.
@@ -672,7 +672,8 @@ match. The match saves, logs and checksums the values (`World.MatchSettings`), s
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
-and replay record which implementations ran. `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
+and replay record which implementations ran wherever a rule goes beyond the base game (your layer with the base game's
+below it, or one a match setting decides; a rule of the base game's layers alone is not recorded, `RuleSet.Record`). `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
 buildings a goods distribution group serves); core.game implements both, with the original's bugs fixed
 (`CoreGameProductAmount`, `CoreGameGroupMembership`). A mod may declare rules of its own
@@ -715,6 +716,9 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   upgraded to, null for none; core.game answers its type's `upgrade` (`UpgradeTargetQuery.Upgrade`). The block reason (1:
   none), the upgrade's start and the read model's `UpgradeTargetOf` ask it, so a layer upgrades one building of a type and
   not another, or skips a step of a chain (`base.Target(q)`'s own `upgrade`); `village.UpgradeTargetOf(b)` answers it;
+  the computer players and the interface ask it too (a building with a target gets the upgrade on its menu, a territory
+  building without one shows it disabled with block reason 1), and the building layer draws the target the upgrade's
+  start names; only the building gallery, which has no match, shows the types' own `upgrade`;
 - `production.mustEat` (`IMustEatRule`, base `CoreGameMustEat`, layer `MustEatLayer`; since 0.4): whether a mine must eat
   for its cycle (`MustEatQuery`: the mine, its type and owner, the owner's `MinesNeedFood` and sacrifice flag 7); core.game's
   is the original's (the flag is not 1 and the mines need food). A mine that must eat starts only with its food in stock
@@ -923,11 +927,28 @@ has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shi
 placement class is the computer players' mine where its layer says so) and `ai.profile` (`Core.Game.AI.IAiProfileRule`, since
 0.4: which AI profile a computer slot of a new match plays, by its key; the query carries the slot, its level, the tribe, the
 map type, the level's profile and the set-up's choice for the slot (`Chosen`: core.game's slot setting `core.game.aiProfile`,
-which the free game's and a room's rows offer for a computer with every profile the data defines); the base game plays the
-choice, else the level's profile; a per-slot choice of your own is a slot setting of the layer, the set-up's value for each
-slot; a key no profile has plays the level's, with a warning). A profile of your data is offered by its `Title` (a text key),
-else its level's text, else its `ai_setName` name; `Offered="false"` keeps a helper profile your map scripts start out of the
-rows. Four pure rules carry the original's formulas
+which a computer row's difficulty list sets); the base game plays the choice, else the level's profile; a per-slot choice of
+your own is a slot setting of the layer, the set-up's value for each slot; a key no profile has plays the level's, with a
+warning). A computer row of the free game and of a room has one difficulty list: the levels, then every profile of the data
+that is no level, by its `Title` (a text key), else its `ai_setName` name. Choosing a level sets the seat's level and no
+profile; choosing your profile sets it and the level its `Level` where that is a level the set-ups offer (0, the default, is
+the lowest), else the seat keeps its level. Your profile is listed without anything else; `Offered="false"` keeps a helper
+profile your map scripts start out of the list (core.game does so for the campaign's three), and `logic.ai_enable` still
+starts it. A copy of a level's profile (`parent="ai_strong"`) gives `LevelText=""` so that it stays no level even where the
+parent already has its text:
+
+```xml
+<Defs>
+  <AiProfile key="builders.builder" parent="ai_strong" Name="Builder" Level="2" LevelText="" Title="!builders.builder">
+    <Periods MilitaryCreation="400"/>
+  </AiProfile>
+  <AiProfile key="builders.scripted" parent="ai_weak" Name="Scripted" LevelText=""/>
+  <Update kind="aiProfile" key="builders.scripted" Offered="false"/>
+</Defs>
+```
+
+The list shows "Builder" (your text table's `!builders.builder`) after Hard; a seat that chooses it plays your profile
+on Hard's level. Four pure rules carry the original's formulas
 (since 0.4, each asked only while a mod layers it, the base class's `Original` the formula the base game runs):
 `ai.constructionScore` (`Core.Game.AI.Needs.IAiConstructionScoreRule`: how much a computer player wants another producer of
 a good, S 00593190), `ai.militaryRanking` (`Core.Game.AI.Expansion.IAiMilitaryRankingRule`: which building types are its
@@ -1030,8 +1051,8 @@ what is delivered, a sacrifice aimed at enemies against a random one. A sacrific
 **Computer levels** (since 0.3.1) are AI profiles too. A profile whose `LevelText` names it is offered as level `Level`
 wherever a computer player is chosen (the free game's rows, a multiplayer room, the map editor's start positions), in the
 order of the levels; a player slot stores the level's number and plays its profile (`Sadk.Engine.Content.AiLevels`).
-core.game's data gives the original's three their levels (`ai_weak` 0 `!CPU Easy`, `ai_normal` 1 `!CPU Medium`,
-`ai_strong` 2 `!CPU Hard`), so a new level is data alone: a profile with the next free level, its text, and its players'
+core.game's data gives the original's three their levels (`ai_weak` 0 `!core.game.ai.easy`, `ai_normal` 1
+`!core.game.ai.medium`, `ai_strong` 2 `!core.game.ai.hard`: "Easy", "Medium", "Hard"), so a new level is data alone: a profile with the next free level, its text, and its players'
 names and avatars as the original's levels have them (the text keys `<tribe>_AI_<level>_<slot>` for slots 0 to 7, the
 avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
 
@@ -1045,7 +1066,8 @@ avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
 </Defs>
 ```
 
-Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level. A level
+Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level (the
+profile is then listed after the levels as any other; `Offered="false"` beside it takes it out of the list too). A level
 that a save or a map names and no loaded mod offers plays the lowest level's profile, as the original plays its weakest for
 any level it does not know. Code that gives something to every level from Hard up asks `AiLevels.Of(ctx.Registry)` in its data
 stage's `Updates`, where every mod's profiles are defined, rather than a profile's name:
@@ -1559,6 +1581,26 @@ public sealed class TiredWorker(SettlerInit init) : Worker(init)
 }
 ```
 
+What the figure faces and follows is a member every class answers (since 0.4): `WorkTarget`, `WorkDeposit`,
+`WorksAtDeposit`, `WorkAnimSpeed`, `SiteTarget`, `CarrierStreet`, `OpponentPosition` and `PresentInBuilding` (the base answers
+none; the worker, builder, carrier and soldier answer theirs), read by `ISettlerWorkView` and by the settler's render inputs.
+Override what your class's figure shows, call `MarkRenderInputs()` where you write what an answer reads, and say in
+`RenderInputsFollowMovement` (with `base.RenderInputsFollowMovement ||`) when an answer follows something that moves on its
+own; with `World.CheckRenderInputMarks` on, a test of yours finds a write without its mark:
+
+```csharp
+public sealed class Surveyor(SettlerInit init) : NamedSettler(init)
+{
+    [Saved] public MapPos Surveyed = MapPos.None;
+
+    public void Survey(MapPos cell) { Surveyed = cell; MarkRenderInputs(); }
+
+    public override FinePos? WorkTarget => Surveyed.IsNone ? null : new FinePos(Surveyed.X * 64, Surveyed.Y * 64);
+
+    protected override void UpdateState(int state) { }
+}
+```
+
 ### Animals
 
 What an animal does each tick is a named piece of core.game (`Core.Game.Entities`, since 0.4): `animal.wild` (`WildAnimal`,
@@ -1670,8 +1712,11 @@ along it, takes flags (a flag on it splits it; `net.streetSplit` keeps the kind 
 when it is busy (`net.streetUpgrade` asks only for a kind that has an upgrade), the factor on its carriers' speed, and the
 search it is built with: one of `net.streetSearch` (`IStreetSearchRule`, the base game's land, water and sea searches, or
 your own over `StreetSearch`'s parameters). Build one with `net.BuildStreet(player, path, (StreetType)4)` or the planner's
-`BuildStreet(cell, (StreetType)4)`; the player's street command builds land and water streets only, and the presentation
-draws a street of your kind as a land street.
+`BuildStreet(cell, (StreetType)4)`; the player's street command builds land and water streets only. The presentation draws
+a street of your kind by its look in `visuals/streets.xml` under the kind's name (a patch:
+`<Add xpath="/StreetLooks"><Look kind="causeways.streetKind.causeway" paved="true" texture="causeways/causeway.dds"/></Add>`;
+the flags are `drawn`, `strip`, `paved`, `texture`, `normal`, `buoys`, `atSeaLevel` and `boat`), without one by the
+document's `<Default>`, a land street.
 
 ### Sacrifice effects
 
@@ -1742,8 +1787,14 @@ original's test reads, read before the rule is asked: `sacrifice.order` (`Sacrif
 `Paid`, `CoolingDown`, `RunsOne`, `HasEnemy`, `Locked`; S 00560f20), `sacrifice.abort` (`SacrificeAbortQuery`: `Running`,
 `Ordered`, `Abortable`, `Spent`, `Automatic`; S 00560ed0) and `sacrifice.research` (`SacrificeResearchQuery`:
 `ResearchRunning`, `Researched`; S 005610c0). Each answers 0 for yes or the original's first reason (the codes in the
-interface's doc comment); a layer refuses with a code of its own above 100 (the commands refuse it as `sacrifice-refused`)
-or asks the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)`
+interface's doc comment); a layer refuses with a code of its own above 100 and names its text key in `RefusalText(code)`
+(`base.RefusalText(code)` for the others): the commands refuse such a code as `sacrifice-refused` with that key as
+`CommandResult.Text`, and the interface shows the same key, through `ISacrificesView.RefusalText(check, code)`, as the
+sacrifice bar's tooltip (start), the action buttons' failure text (start, abort: `SelectionAction.FailureOf`, after the
+layout's `<Name>_<code>`) and the temple box's sacrifice button tooltip (order). The original's codes keep the layouts'
+texts whatever a layer names for them; a code without a text shows what it did before (the bar's icon only, the action's
+own tooltip), and a key without a translation shows as the key, as every text does. A layer may also
+ask the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)`
 with `base.CanStart(q with { Paid = true })` starts an order without its cost. Every caller asks through the sacrifice
 system (`CheckCanOrder`, `CheckCanStart`, `AbortOrCancelBlockReason`, `ResearchState`): the commands, the automatic start
 of an ordered olympic flame, the computer players, the map scripts and the interface's buttons.
@@ -2315,6 +2366,13 @@ which a system may as well do in its `Start`.
 `ICinematicPause`, the entity lookup `IEntityProvider`), and throws for an interface without the mark. Your system takes
 part by implementing it; declare your own with `[Capability]` on an interface of yours.
 
+**When the world goes (since 0.4).** `OnWorldDropped` runs once when the world your system belongs to is let go: the match
+closes, a resync or a load replaces the world, a replay or the debug world ends, or the world's build failed after your
+system was made. It runs after the simulation's thread stopped, on the thread that drops the world, in the reverse of the
+tick order; a world that is kept (saved, paused, its thread stopped and started) is never told. Let go there of what your
+system holds outside the world (a native buffer, a subscription to something that outlives the match); it is no tick, so
+it changes nothing of the game.
+
 ## Events, operations and commands
 
 The game tells what happens as **events** (`SimEvent` records), a mod acts on the world by the **operations** of the
@@ -2413,6 +2471,12 @@ plain records, as the screen reads them; `World.Building(e.Id)` finds the buildi
   of your own (a `SimEvent` record) and react to it on the main thread with the match's `c.Events.On<T>` (the next
   section): that handler runs with the frame that takes the tick's record, where nodes are safe to use; what it needs of
   the world it takes from the event or asks ("What a part reads of the world").
+- **What you may keep:** an event is an immutable record made for its moment, never reused: keep it, in the tick or on
+  the main thread, for as long as you like (both get the same object); what it carries are values and lists made for it,
+  never a live object, so what it is about you read from the world as it is now. A tick record and its `Events` are kept
+  as they came too. A record's `Motion` samples and `Grids` patches are the host's arrays, valid through the frame that
+  receives the record and the next one, then reused: copy them to keep them longer. (0.4.0 keeps these lifetimes; events
+  are not pooled.)
 
 What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (by system in
 [surface.md](surface.md#operations)) are meant for it, each with a friendly form on the object it acts on (below), for example
@@ -2491,7 +2555,7 @@ public sealed record Raid(int TargetPlayer) : IGameCommand
 ```
 
 The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
-match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event. The simulation runs on a thread
+match (`c.Submit(new Raid(2))` from a match part's context); the result comes back as a `CommandResolved` event. The simulation runs on a thread
 of its own (above, "Reacting to the game", "Which thread"), so the command does not run inside `Submit`: it is posted, runs between two ticks a
 moment later, and what it changed shows with a later frame. `Submit` tells at once only whether the session would drop it
 (a hang, a watcher).
@@ -2690,7 +2754,8 @@ World.Components.Attach(ComponentHolder.Player(2), "mymod.score");        // a p
   what belongs to the match as a whole in `[Saved]` members of your system (or on `ComponentHolder.World`).
 - **What `Attach` needs.** `Attach(EntityId, name)` finds the entity's kind and returns null when the world has no such
   entity; `Detach` takes only a component an operation attached (one from a definition or a kind stays). `ComponentAttached`
-  and `ComponentDetached` announce both. A component's button (`ComponentButton`) sends `ComponentAction` for any entity.
+  and `ComponentDetached` announce both. A component's button (`ComponentButton`) sends `ComponentAction` for its holder,
+  whatever its kind (`ComponentAction.Of(holder, component, action)`; the three-field form means an entity's).
 - **A kind with a system of its own** may own its components (`ComponentStore.Claim`), as core.game's village owns the
   buildings': it then ticks and saves them itself, and you still reach them through the store.
 
@@ -2698,12 +2763,40 @@ A mod's victory condition, a per-player score or a per-ship timer is such a comp
 (`src/Mods/Archery` the settlers' wounds, `Guild` a sawmill's planks, `WarehouseBan` a depot's forbidden goods,
 `NavalCombatFix` a ship's waits, `BuilderProfession` a builder's promise, `Hill` the ticks each player held the hill).
 
-A state that implements `IInspectable` shows a **section** in the building's info box, below the original's members:
-its title, then rows of text (`ComponentText`), a value with its maximum as a bar (`ComponentBar`), a good with a count
-(`ComponentGood`) and buttons (`ComponentButton`), whose action the base game sends as the command `ComponentAction` and
-your type validates and executes. The look is the template `componentSection` that core.game patches into
-`templates.xml` (`patches/component-sections.xml` of `base/core.game`); patch it to restyle the sections.
-`tests/TestMods/ComponentMod` is a complete example.
+A state that implements `IInspectable` shows a **section** wherever its holder is shown: an entity's in its info box,
+below the original's members (a building's, a ship's, a flag's, a street's), a player's in the panel that the top bar's
+button opens (the button shows while the local player has one), the world's beside the quest log while it is open. A
+section is its title, then rows of text (`ComponentText`), a value with its maximum as a bar (`ComponentBar`), a good with
+a count (`ComponentGood`) and buttons (`ComponentButton`), whose action the base game sends as the command
+`ComponentAction` for the holder shown and your type validates and executes (`command.Sender` is the player who pressed
+it: check it for a player's component). The look is the template `componentSection` that core.game patches into
+`templates.xml` (`patches/component-sections.xml` of `base/core.game`; the panels' elements are
+`patches/component-panels.xml`); patch it to restyle the sections. `tests/TestMods/ComponentMod` is a complete example of
+a building's, `tests/TestMods/PanelMod` of a player's and the world's.
+
+A row of your own is a record deriving from `ComponentRow` that your state describes; your client part registers the
+kind that draws it in core.game's row kinds (`ComponentRows.Registry`, by the record's type; a row without a kind stands
+as an empty line). The kind builds the row's nodes at its place and returns what writes each frame's row into them:
+
+<!-- excerpt: tests/TestMods/PanelMod/Client/StarsRow.cs -->
+```csharp
+public sealed class StarsRow() : ComponentRowKind(typeof(ComponentStars))
+{
+    public override Action<ComponentRow> Build(ComponentRowPlace place, ComponentRow row)
+    {
+        var text = place.Label("text", 0, place.Rect.Size.X, HorizontalAlignment.Left);
+        return r =>
+        {
+            var s = (ComponentStars)r;
+            text.Text = new string('*', s.Count) + new string('-', Math.Max(0, s.Of - s.Count));
+        };
+    }
+}
+```
+
+A box or panel asks for its holder's sections only while it is open, on the simulation thread; the player's panel,
+closed, asks once after the world's build and after each `ComponentAttached` or `ComponentDetached` of the player
+whether there is anything to show (`ComponentPanelModel`, which a panel of your own may use the same way).
 
 The section can also be **written as data** instead of `IInspectable`: a `<ComponentSection>` whose key is the component's
 name, its rows elements named by their kind, their attributes bound to the state with `{Name}`:
@@ -2925,15 +3018,15 @@ A property of a game rule, a named piece, a system or a component's state takes 
 world is made: it is an `IReadOnlyList<T>` of the setting's type. A slot setting is no switch and stands in no options
 section; a match records its values (in the identity and the checksum) only where a slot holds one that is not the default,
 so a match without them keeps the bytes it had. The free game's and a room's player rows show your slot setting as a control
-under the row's kind and tribe (the slot column, `Core.Game.Rendering.FreeGame.SlotColumn`): a bool and a list as a combo
+below the row's kind, tribe and a computer's difficulty (the slot column, `Core.Game.Rendering.FreeGame.SlotColumn`): a bool and a list as a combo
 box, a number with a range as a combo box of its steps, any other as an edit field, its label as the control's tip; in a
 room the host sets any slot's value and a player its own, which the host takes only as your declaration accepts it. A
 string setting may offer the entries of a registry kind (`Entries = BaseKinds.AiProfile`, its default empty for none): its
 rows list the entries the data offers (`Sadk.Engine.Registry.ISetupChoice` on the kind's definition, `SetupChoices`), and a
 key no entry has is warned when the match starts and the slot keeps the default. `ComputerOnly = true` shows it in a
 computer's row alone, no player sets it for their own slot, and a slot that stops being a computer's drops it (a match
-never holds it for a slot that is no computer's). Three controls fit a row; a row with more holds two and an
-opener of the rest in the third, which shows them in a panel below it. Declare it `Unlisted = true` to leave it out of the
+never holds it for a slot that is no computer's). Two controls fit a row; a row with more holds one and an
+opener of the rest in the second, which shows them in a panel below it. Declare it `Unlisted = true` to leave it out of the
 rows (a screen of your own sets it), or register a control kind of your own for it, tried before the base kinds:
 
 ```csharp
@@ -3005,6 +3098,33 @@ range (a slider with its typed value) or a free text, chosen by what the setting
 layout's templates, `Bind(control, item, value)` binds the built control) registered on `OptionsControlKinds.Registry` is
 tried before them: `ctx.Register(OptionsControlKinds.Registry, "vikings.runes", new RuneControl())`. The engine's sections
 an options item names (`RenderSettings.Shadows`) are registered in `EngineOptions.Sections` (`SettingsSections`).
+
+A **settings section of your own** holds preferences of the player's that your client code reads (a look, a sound, a
+panel's layout), typed properties instead of names, as the engine's graphics are. Register it in `OnLoad`; it goes when
+your mod unloads:
+
+```csharp
+[SettingsSection("Mist", "!vikings.mist", Tab = "graphics")]    // its element, its texts' prefix (the group's title), its tab
+public sealed class MistSettings : SettingsSection
+{
+    [Setting("density", Min = 0, Max = 1)] public float Density { get; set; } = 0.5f;
+    [Setting("Colour", "warm")] public bool Warm { get; set; }    // a child element: <Colour warm="true"/>
+}
+
+var mist = (MistSettings)ctx.AddSettingsSection(new MistSettings()).Section;
+mist.Changed += () => ApplyMist(mist);                             // a change in the options, at once
+```
+
+The game keeps it in `settings.xml` under `<Mod id="vikings"><Mist .../></Mod>`, also while your mod is not loaded, and the
+options show it as a group on the tab named (none, or one no loaded mod adds: a tab of your mod's own), its items
+`vikings/Mist.Density`. Labels are `!vikings.mist.density`, `!vikings.mist.Colour.warm`. It is never part of a match: a value
+the simulation reads is a match or slot setting.
+
+**What the game stores** of your settings: the values the player chose, a choice equal to today's default too, and nothing
+else. A setting the player never touched has no value in `settings.xml` or the profile, so a new default of your next version
+reaches it; a value chosen once stays. A control of the options marks its setting chosen (`SettingInfo.Set`); your own code
+that sets a property on a player's choice calls `section.Choose(nameof(MistSettings.Density))`, and `SettingInfo.Reset` puts
+one back to untouched.
 
 ## The interface
 
@@ -3154,55 +3274,59 @@ Emitting another mod's intents needs that mod in your `<Dependencies>`.
 The simulation runs on a thread of its own, on its own clock, and the main thread never reads its live world while it
 runs: `MatchContext.World.View<T>()`, `TryGet` and `Query` throw and name what to use. The interface reads the game three
 ways, which "What a part reads of the world" below shows in full: the **tick records** (`MatchContext.Events`: every event
-of a tick, handed over with a frame), **questions** (`MatchContext.Ask`, a standing question with `ISimHost.Watch`,
+of a tick, handed over with a frame), **questions** (`MatchContext.Ask`, a standing question with `MatchContext.Watch`,
 answered by the thread that holds the world between two ticks) and the **grid mirror** (`World.Map`: the map's grids and
 your grid layers, kept current by the records' patches). A frame carries the standing questions' answers and the session's
 view of its tick; it carries no views of the world.
 
-**Published views** (the read model's generator, `analyzers/Sadk.ReadModel.Generator.dll`, run for built and source mods
-alike) are built but not in use: `[Published]` on a view interface of your simulation part makes the generator write its
-snapshot class and its publisher, and the frames carry them, but the game switches no view's reads over to the frames
-(of its own views only `IPlayerContactsView` and `ISessionView` carry the attribute; docs/remake/mod-api.md §5), so the
-main thread cannot read a published view while the simulation runs either. Ask a question for what your interface shows.
-What the generator takes, should you publish a view now:
+**Streaming your values.** What your interface shows of an entity every frame (a mark over a building, a figure's look)
+comes as a change stream: a `readonly partial record struct` marked `[Stream]` with the values, and the system that computes
+them as its source. The read model's generator (`analyzers/Sadk.ReadModel.Generator.dll`, run for built and source mods
+alike) writes the struct's stream members and its change event; the game's announcer compares each entity's values after
+every tick with what it announced last and puts the event into the tick's record where they differ, and a
+`StreamStore<T>` keeps them by id on the main thread. From the stream test mod (`tests/TestMods/StreamMod`):
 
 ```csharp
 using Sadk.Engine.Simulation.ReadModel;
 
-[Published]                          // a system view: what World.View<IAlchemyView>() returns
-public interface IAlchemyView
-{
-    int Slots { get; }
-    int Brewed { get; }
-    ViewList<RegistryEntry> Recipes { get; }                          // lists: walked without garbage
-    int StockOf([PublishedOver(nameof(Slots))] int slot);              // a table over 0 .. Slots - 1
-}
+[Stream("streammod.wear", Kind = "building")]      // the values the main thread keeps per building
+public readonly partial record struct WearShown(int Level, bool Worn);   // the event: WearShownChanged(Entity, Values)
 
-[Published("alchemy.cauldron")]      // an entity view, published for every entity of that kind
-public interface ICauldronView : IEntityView { float Heat { get; } }
+[SimSystem("streammod.wear")]
+public sealed class WearSystem : SimSystem, IStreamSource<WearShown>
+{
+    StreamAnnouncer<WearShown> stream = null!;
+    public override void Start(MatchSetup setup) => stream = World.Stream<WearShown>();
+
+    public bool MarksChanges => true;                // the announcer compares only what was marked after a tick
+    public bool TryValuesOf(EntityId building, out WearShown values) { ... }   // false: no longer followed
+    public void ListStreamed(List<EntityId> into) { ... }                      // every building followed, in a fixed order
+    // where a value's source is written (the component's Tick, an attach, a detach): stream.Mark(building);
+}
 ```
 
-The generator writes `AlchemyViewSnapshot` (it implements `IAlchemyView` and copies every member in place, without garbage
-once it exists) and `AlchemyViewPublisher`, which the game finds in your assembly as it finds your systems. What a snapshot
-may hold: values and structs of plain data, strings, types marked `[SharedWithFrames]` (registry entries and definitions
-are), lists (`ViewList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`; prefer `ViewList<T>`: a caller's `foreach` takes no
-enumerator object), other `[Published]` interfaces, and methods whose `int` parameters are marked `[PublishedOver]`. Anything
-else is a compile error with its reason (`SADKRM001` to `SADKRM005`): a method with other parameters, a setter, an event, a
-live object. Two ways out: a question that is no state becomes a query (`IWorldQuery<T>`, a record with a pure
-`Answer(IWorldView live)`, asked with `host.Ask` once or `host.Watch` at every frame), or you implement the member yourself in
-the snapshot's partial class and copy what it needs:
+On the main thread, in your match part:
 
 ```csharp
-public sealed partial class RouteViewSnapshot
-{
-    int origin;
-    public int CostTo(int x, int y) { CheckFrame(); return origin + x + y; }
-    partial void CopyMore(IRouteView live) => origin = live.CostTo(0, 0);
-}
+var wear = new StreamStore<WearShown> { Changed = (building, w) => ShowWear(building, w) };
+c.Events.OnRecord(r => wear.Apply(r.Events.Span));
+// wear.Get(id): the values of a building, the start's (default) for one never announced
 ```
 
-A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
-snapshot read after its frame moved on throws).
+What the store holds: the values from an entity's first change event until its `EntityRemoved` (of the stream's `Kind`);
+a world's build clears it (a loaded save, a resync) and its record announces what the new world holds. An entity at its
+start values (`default`, or the static member named by `Start`) costs no event. The struct holds values only: numbers,
+enums, strings, structs of them and `[SharedWithFrames]` types (registry entries, definitions); a member that would share a
+live object is a compile error (`SADKRM205`; `SADKRM201` to `SADKRM204` name the other mistakes). Without `MarksChanges` the
+announcer compares every entity `ListStreamed` lists after every tick: correct without marks, at a cost per entity; with it,
+mark every change, or a test run with `World.CheckRenderInputMarks` throws and names the entity. A test of your stream compares
+a store fed from the records with the source after every tick (`StreamDifferential.Differences(store, source)`; the mod's own
+in `tests/Sadk.Tests/Mods/StreamModTests.cs`).
+
+**No published views.** Frames carry the standing questions' answers and the session values, nothing else: what the main
+thread shows of your simulation comes with the records (your events, a change stream above) or is asked (below). The
+attributes of the retired view publication, `[Published]` and `[PublishedOver]`, still compile in 0.4 with the warning
+SADK0008 and do nothing; take them off (docs/remake/mod-api.md §5.3).
 
 **Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
 nearest X) is a query: a record with a pure `Answer(IWorldView live)` that draws no random number, takes no id and fills no
@@ -3229,6 +3353,21 @@ stands). Their records need value equality: a record whose terms include an arra
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
+
+**Hot paths (since 0.4).** `_Process`, `_PhysicsProcess`, `_Draw` and the input handlers (`_Input`, `_UnhandledInput`,
+`_UnhandledKeyInput`, `_ShortcutInput`, `_GuiInput`) run every frame, and what they allocate is garbage the game pays for in
+its frames. The game's analyzers warn of it there and in every method or property you mark `[HotPath]` (`Sadk.Engine`; a
+method your `_Process` calls every frame carries the mark itself, the analyzers do not follow calls): `SADK1004` a string
+made a Godot `StringName` or `NodePath` (`GetNode("Rows/Header")` each frame: keep the node once found, in `_Ready` or when
+you build it, and look it up again only when it was freed, `GodotObject.IsInstanceValid`; an input action by
+`InputActions.Name("mymod.key")`, which keeps its name), `SADK1005` LINQ, `SADK1006` a
+lambda that captures or an instance method made a delegate, `SADK1007` `new` of a class or an array, `SADK1008` boxing,
+`SADK1009` a string made (`ToString()`, `+`, `$"…"`: set a label's text when its value changed), `SADK1010` a `foreach`
+over an interface such as `IReadOnlyList<T>` (its enumerator is boxed: loop by index), `SADK1011` reflection. Code on a
+throw path and under `#if DEBUG` is not checked. A warning you accept where it stands is suppressed with the reason:
+`[SuppressMessage("Sadk.HotPath", "SADK1009", Justification = "…")]` on the member, or
+`#pragma warning disable SADK1009 // …` with the reason after it on the line; a suppression without one is the warning
+`SADK1012`. They are warnings: your build does not fail on them.
 
 ### Layouts and widget kinds (since 0.4)
 
@@ -3275,13 +3414,17 @@ public void OnLoad(ModContext ctx)
 ```
 
 - An entry has a name (your own start with your mod's id), an order (lower first; without one the registry's default)
-  and an owner, your mod. `after: "name"` or `before: "name"` puts it next to another entry.
+  and an owner, your mod. `after: "name"` or `before: "name"` puts it next to another entry; in the world layers'
+  registries (`MapLayers.Registry`) they are constraints of the order: the layer comes after (or before) the named one,
+  right beside it without an order of its own, at its order where that keeps the constraint. A name nobody registers, a
+  cycle of constraints, and a registration the registry refuses (a shader global of another type) are reported in the log
+  (`mods: registry …`) and the renderer's report, with the owners.
 - An entry under a name already registered covers that entry while yours stands; `ctx.Wrap` gets the value below and
   returns the one in effect, so several mods' wrappers stack.
 - Your entries go with your mod: you keep no handle and need no `OnUnload` for them. `Register` returns a handle for
   the rare part that takes its entry away earlier.
 - A class that is one entry can say so itself: `[HudWidget("mymod.btHello", Order = 1000)]`, `[MapLayer("mymod.grid",
-  Order = 500)]`, `[WorldLayer(world, name)]`. It is registered when the set loads and made with constructor injection.
+  After = MapLayers.Terrain)]`, `[WorldLayer(world, name)]`. It is registered when the set loads and made with constructor injection.
 - A helper that registers several entries takes `ctx.Registrar`: `SelectionActions.Add(ctx.Registrar, action, boxes…)`,
   `EditorOverlays.RegisterKind(ctx.Registrar, …)`, `MapDataLayers.Register(ctx.Registrar, …)`,
   `EditObjectKinds.Register(ctx.Registrar, kind)`. The map editor's entries carry their id and order themselves:
@@ -3297,8 +3440,78 @@ public void OnLoad(ModContext ctx)
   fog) => new RevealAll(fog)))`; `HudServices.Registry` and `MatchServices.Registry` take
   `ScopeService<HudFrame>.Of<T>(…)` and `ScopeService<MatchContext>.Of<T>(…)`. Return null to leave the one in place.
 
-`docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
-action, an event subscription) is still handed to `ctx.Own`.
+`docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (an input action, an event
+subscription) is still handed to `ctx.Own`.
+
+### Render classes and clip events (since 0.4)
+
+How a figure or a clip's moment is drawn is an entry by name too (`Core.Game.Rendering.Characters`,
+`Core.Game.Rendering.Clips`), and the renderer branches on no family's or element's name:
+
+- A **character family** is its render class in `CharacterFamilies.Registry`: `Resolve(library, type)` makes a type's
+  visual, and the class's flags say how its figures are treated (`FollowsGround`, `Pick`: none, by the sphere, by the
+  hull; `RadiusShare` for the pick and the evasion; `ProfessionOf` for the animation tables; `Prepared`: the types a match
+  makes before it starts). The base game's four are `CoreGameSettlerClass`, `CoreGameOxClass`, `CoreGameAnimalClass` and
+  `CoreGameShipClass`; derive from one to change a flag, register under its name to replace it, or under your own to add
+  a family. A feed names the family in the `CharacterSpec` it adds a figure with.
+- A **clip event** is a child element of a clip (an `<Animation>` of the character settings, a building's `<Working>`,
+  `<DoorOpen>`, …), made into an event by the kind of its element's name in `ClipEventKinds.Registry`: the base game's
+  `Sound` and `Particle`; your kind reads the element's own attributes from `AnimationEvent.Attributes` and returns a
+  `ClipEvent` (`Begin`, `Update`, `Destroy` on the clip's time). An event that has a place keeps the `places`, `owner` and
+  `slot` that `Make` got and asks `places.PlaceOf(owner, slot)` when it needs it (null once the model is gone). An element without a kind is left out and reported once.
+- A **building's clips** are its descriptor's children with a `file`, by their element's name (`BuildingClip`): the door's
+  `DoorOpen` and `DoorClose`, the work slot's `Working`, and any of yours (`slot="door"` puts one on the door). Play one
+  with `renderer.Services.Get<IBuildingPlaces>()?.PlayClip(id, "Celebrate", seconds)`.
+
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(ClipEventKinds.Registry, "Flash", new FlashKind());                        // <Flash start colour/>
+    ctx.Wrap(ClipEventKinds.Registry, ClipEventKinds.Sound, below => new QuietSounds(below));  // over the base game's
+    ctx.Register(CharacterFamilies.Registry, "mymod.golem", new GolemClass());               // a family of your own
+}
+```
+
+`tests/TestMods/RenderMod` is the whole example; a mod's own descriptor patches `game/settings/buildings.xml` with its
+clips and their events.
+
+How a kind of thing looks is a presentation document, keyed by the kind's name, which a mod patches (`patches/*.xml`)
+or merges its own into: `visuals/streets.xml` (a street kind's look, above), `visuals/borders.xml` (the land and water
+border posts: model, shader, `atSeaLevel`), `visuals/map-objects.xml` (a landscape element type's render kind),
+`visuals/buildings.xml` (the building passes' shaders, the military flags) and `shaders/terrain/types.xml` (the ground
+looks, "Ground looks" below). A kind without a look of its own is drawn with the document's `<Default>` and reported once,
+never left out: a building type of yours without a `<Building>` in `buildings.xml` as the same tribe's
+`<Default building>` (the depot), a texture whose look is missing as `<Default type>` (plain). The debug panel's report
+names each one.
+
+### Shader globals, the layers' order and the map's environment (since 0.4)
+
+- A **shader global** your shaders read (`global uniform vec4 mymod_tint;`) is an entry of `RenderGlobals.Registry` by its
+  name, with its type and the value it has before you set one. It is declared on Godot's rendering server while your mod
+  set loads, before a map's shaders compile, and goes with your mod unless another mod declares it too; set it with
+  `RenderGlobals.Set` whenever it changes. A second declaration of a name with another type is left out and reported with
+  both mods' names, the first one standing; declare the base game's globals (`sadk_fow_on`, …) only to read them.
+- A **map layer** of yours names the layer it comes after or before (`MapLayers.Terrain`, `MapLayers.Objects`, … are the
+  base game's fifteen, in their order); without an order of its own it stands right beside it. The base game's own
+  constraints are the reasons its layers stand where they do: the fog of war before the map objects (the first that reads
+  the exploration), the weather after the environment, the ground's occlusion between the terrain and the map objects, the
+  plots' cover before the streets, the particles before the buildings, the goods after the characters.
+- The map's **environment** is the map's service `IMapEnvironment`: the light and the additions blended at the focus
+  (`Current`, `Extras`), the hour, the clock the day runs on, the weather's seed, and what the map editor steers (`ShowAll`,
+  `Probe`, `NoFog`, `Preview`, `HourShown`, `Refresh()`). Wrap it in `MapServices.Registry` to change what the layers and the
+  editor's controls get, or serve your own from a layer that replaces `core.game.environment`.
+
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(RenderGlobals.Registry, "mymod_glow", new ShaderGlobal(RenderingServer.GlobalShaderParameterType.Float, 0f));
+    ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), after: MapLayers.Terrain);
+    ctx.Register(MapServices.Registry, "mymod.fastDay",
+        MapServices.Of<IMapEnvironment>((renderer, below) => below is null ? null : new FastDay(below)));
+}
+```
+
+`tests/TestMods/RenderMod` has all three (its `FastDay` runs the map's day twice as fast).
 
 ### Military flags
 
@@ -3315,9 +3528,53 @@ public sealed class ArcheryFlag : IMilitaryFlagProvider
 {
     public bool HasFlag(BuildingDef type) => type.Entry?.Key.StartsWith("archery.tower", StringComparison.Ordinal) == true;
     public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) =>
-        new(Active: !inputs.UnderConstruction, Soldiers: 0, Bow: true, Military: false, Zone: 0);
+        new(Active: !inputs.UnderConstruction, Soldiers: 0, SoldierKind: 1, Military: false, Zone: 0);
 }
 ```
+
+The flag's meshes come from the soldier kind (`MilitaryFlagState.SoldierKind`) through `visuals/buildings.xml`: the
+original's layout gives kind 0 (swords) meshes 1 to 11 and kind 1 (bows) 12 to 22, one a soldier count from 0 to 10; a mod
+that adds a soldier kind gives it a flag by a patch, and a kind without one shows the flag of `<Default kind>` (the
+swords'):
+
+```xml
+<Patch file="visuals/buildings.xml">
+  <Add xpath="/BuildingLooks/MilitaryFlags">
+    <Kind number="2"><Mesh file="mymod/flag_axe00.kex"/> ... </Kind>
+  </Add>
+</Patch>
+```
+
+### The minimap's parts and the exploration source (since 0.4)
+
+The minimap draws the entries of `MinimapContributors.Registry` (`core.game.minimapContributors`) in their order, each an
+`IMinimapContributor` that builds a control over the parts before it: the base game's picture (100), exploration mask
+(200), territory (300), buildings (400), ships and fights (500), view frame (600) and list symbols (700). A part hears the
+tick records' events (`Note`), the minimap's captures (`Capture`, once the dirty flag is set and every part is `Ready`),
+the frames (`Flush` after the ticks, `Process`) and the zoom (`SourceChanged`); its `MinimapContext` gives the world, the
+local player, the exploration, the symbols, the round shape's masks (`PictureMask`, `SymbolMask`) and a cell's place
+(`CellToLocal`, `DrawSymbol`). Add one by its order, replace or wrap one by its name:
+
+```csharp
+ctx.Register(MinimapContributors.Registry, "mymod.beacons", () => new Beacons(), 650);   // over the view frame
+ctx.Wrap(MinimapContributors.Registry, MinimapContributors.Territory, below => () => new MyTerritory(below()));
+```
+
+A symbol of your own is a `<symbol>` of `game/ui/layout/mapSymbols.xml` without a `type`, added by a patch; the list
+numbers it after the document's largest, and your code finds it by its name (`minimap.Symbols.TypeOf("mymod.beacon")`,
+`Symbols.Add("mymod.beacon", x, y)`).
+
+What the local player is shown explored is one service of the map, `IExplorationSource` (`IsExplored(x, y)`,
+`Follows(player)`): the fog of war builds its textures from it, the minimap paints its mask by it, the hover tip and the
+harbour's effect test it. Wrap it to show more, for example allies' exploration (follow the allies, and the shown map takes
+their changes as yours):
+
+```csharp
+ctx.Register(MapServices.Registry, "mymod.sharedVision",
+    MapServices.Of<IExplorationSource>((renderer, own) => new SharedVision(own, renderer)));
+```
+
+The test mod `tests/TestMods/RenderMod` adds a part with a symbol of its own and wraps the exploration source.
 
 ### Info boxes and action buttons
 
@@ -3534,6 +3791,7 @@ dispose to give back what you took:
 | `CursorMode.Request("mymod", CursorState.Captured)` | the mouse pointer hidden or captured (`Sadk.Presentation.Ui`); the strongest standing request wins, so nobody undoes another's; never set `Input.MouseMode` yourself |
 | `UiCursors.Select(3)` | the mouse pointer's picture: an index of `ui/layout/cursors.xml` (`Sadk.Presentation.Ui`; the original's 0 main, 1 busy, 2 over an own object, 3 the house, which its code never selects); bring your own pictures by patching that file in your mod's layer; `UiCursors.BusyWhile()` shows the clock around slow work |
 | `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
+| `e.IsActionPressed(InputActions.Name("mymod.key"))` | the action tested in an input handler by the name the registry keeps (a string there makes a Godot `StringName` per event, `SADK1004`) |
 
 A camera that moves by its own rule but stays the original's (the HUD, the jumps and the camera setting keep working) is a
 **camera mode** (`Core.Game.Rendering.Camera`): a `CameraModeKind` in `CameraModes.Registry` (`core.game.cameraModes`) steps
@@ -3578,12 +3836,32 @@ ctx.Register(MatchParts.Registry, "guild.blessing", c => c.Events.On<GuildHallBl
 `c.Events.OnRecord(r => …)` hands over each tick record whole (its events, motion samples, tick), and `c.Events.Tick` is
 the tick of the record being handed out. The base game's own consumers of a record are named entries in the same line
 (`MatchEvents.Records`, `BaseRecordConsumers`: the map's changes 100, the messages 200, the quests 300, the HUD 400, the
-map script's requests 500, the renderer's feeds 600, the outcome 700, the debug commands 800, the build mode 900); yours
+map script's requests 500, the renderer's feeds 600 to 665, the outcome 700, the debug commands 800, the build mode 900); yours
 come after them unless you name a place. From your part, put a consumer between two of theirs, wrap one, or replace one:
 
 ```csharp
 c.Events.OnRecord("mymod.tally", r => Tally(r), "mymod", after: BaseRecordConsumers.Messages);
 c.Registries.Wrap(MatchEvents.Records, BaseRecordConsumers.Messages, below => r => { if (!muted) below(r); }, "mymod");
+```
+
+The renderer's feeds are such consumers each (`BaseFeeds`, in the original's order: the map objects 600, the buoys' routes
+605, the buildings 610, the streets 615, the building layer's logic tick 620, the deposits 625, the animals 630, the doors
+635, the settlers 640, the ships 645, the goods 650, the scene's effects 655, and once a frame the deposits' objects 660 and
+the buoys' fires 665), each timed under its name in the frame profile. What they keep of the records is the match's: a
+building's, settler's or ship's render inputs as the records last said them (`IBuildingInputs`, `ISettlerInputs`,
+`IShipInputs` in `c.Services`), so a mod that draws on them keeps no copy. The building and street layers draw from the
+match's `IBuildingSource` and `IStreetSource`, which a match service of yours wraps (the layers take them once the services
+stand), and take sources of your own beside them (`BuildingLayer.AddSource`, `StreetLayer.AddSource`). A stream of your own
+("Streaming your values", above) is installed the same way, `MatchStreams.Install<T>(c, "mymod")`, and read by any part as
+`c.Services.Get<IStreamStore<T>>()`. A test mod that does both:
+
+<!-- excerpt: tests/TestMods/FeedMod/FeedMod.cs -->
+```csharp
+ctx.Register(MatchParts.Registry, Part, c => Install(c.Events, id));
+ctx.Register(MatchServices.Registry, Wrapped,
+    ScopeService<MatchContext>.Of<IBuildingSource>((_, below) => below is null ? null : new Counted(below)));
+// …
+events.OnRecord(Between, r => Calls.Add($"between {r.Tick}"), owner, after: BaseFeeds.Buildings);
 ```
 
 Some moments happen thousands of times a second late in a match (a good delivered, a need served, a stroke on a site:
@@ -3653,7 +3931,7 @@ What the interface shows all the time is asked as a standing question instead of
 #### What a part reads of the world
 
 The main thread of a match reads no live world (docs/remake/sim-boundary.md §4.4): the simulation runs on its own thread, and
-a read beside it would see half a tick. `c.World` (and `ISimHost.World`) on the main thread is what that thread has:
+a read beside it would see half a tick. `c.World` (and `c.Host.World`) on the main thread is what that thread has:
 
 | You need | Take it from |
 |---|---|
@@ -3663,7 +3941,7 @@ a read beside it would see half a tick. `c.World` (and `ISimHost.World`) on the 
 | the map's name, type and starts | `c.MapInfo` |
 | what happened | `c.Events` (the tick records' events, with what each carries) |
 | anything else, once (a click, a panel that opens) | `c.Ask(world => …, answer => …)`, or a query type `c.Ask(new MyQuery(…), answer => …)`; from a selection action `selection.Ask` |
-| anything else, while it is shown | a standing question: `WatchedAnswer<TQuery, TResult>` / `ISimHost.Watch` |
+| anything else, while it is shown | a standing question: `c.Watch(new MyQuery(…))` (its answer with each frame, `c.Host.TryAnswer`), or `WatchedAnswer<TQuery, TResult>` |
 | an info box's content | the box's `BoxContent.Read`, which already runs on the simulation's thread |
 
 Any other read of `c.World` there (`View<T>()`, `TryGet`, `Query`) throws and names this table. The function you hand to
@@ -3679,11 +3957,17 @@ if (c.World.Map is { } map && map.ObjectAt(cell, EntityKind.Building) is { IsVal
     c.Ask(world => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : -1, owner => label.Text = OwnerName(owner));
 ```
 
+What a part does to the match goes through its context too: `c.Submit(command)` sends a command, `c.Clock` is the shown
+clock (tick, interval, time scale), and the match's service `IMatchDriver` (`c.Services.Get<IMatchDriver>()`) saves
+(`Save(path)`, `SaveExtension`), writes the command log and sets the local time scale, as the base game's autosave and
+cinematic do. The tick driver's own host (`SimDriver.Host`, `ISimHost`: advancing the ticks, the pause, the hold) and the
+read model's wiring are the game's: a mod pauses through the game's pause (the intent `core.game.pause`), and a tool that
+holds the match between its calls sets the driver node's `Hold` (`SimDriver.Hold`).
+
 The shipped mods keep this rule under a test (`ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld`): outside the
 types of the simulation's side (a system, a rule's layer, a piece, a command, a component's state), which run on the
 simulation's thread anyway, a mod's code reads the live world only in a question, in a `[ReadsWorld]` function or in a
-function that is handed the world. `src/Mods/SadkMcp` shows the pattern for a tool that waits for its answer
-(`PlayerTools.Seen`), `src/Mods/Fleet` a box content and a selection action.
+function that is handed the world. `src/Mods/Fleet` shows the pattern for a box content and a selection action.
 
 ### Sounds and music
 
@@ -3816,7 +4100,8 @@ meet. Add it with a patch (or with a `types.xml` of your own, which is merged in
 </Patterns></terrain_static_data>
 ```
 
-`mirror="true"` makes the look read the planar mirror (as the ice; add `<Reflection mode="ScreenSpace" solid="…" blend="…"/>`
+A texture whose look is missing (its mod not loaded, a typo) is drawn with the look `<Default type="plain"/>` names and
+reported. `mirror="true"` makes the look read the planar mirror (as the ice; add `<Reflection mode="ScreenSpace" solid="…" blend="…"/>`
 for the screen-space reflection), `environmentCube="true"` gives it the sky's cube map as `env_cube` with `has_env_cube` (as
 the swamp). A `<Type id="2" …>` replaces a base look for every texture that has it.
 
@@ -4128,7 +4413,11 @@ public sealed class HeldTicksStatistic : StatisticSeriesKind
 }
 ```
 
-The statistics screen draws the original's eight; a mod's series is in the simulation and its view, not yet on the screen.
+The statistics screen's player graph lists a match's series after the original's eight in its filter, in the order of
+their ids (`IStatisticsView.ModSeries`, `StatisticsSeriesFilter`), each titled by the text `!<name>` of your text tables
+(`!hill.held	Hill held (ticks)`; a missing text reads as the key), and draws its samples per player as it draws the
+original's. A series without samples yet draws no curve; when your mod is off, its series is no entry (a save loaded
+without it leaves its samples out). `core.game.statistics?series=8` opens the panel on series 8.
 
 ## The session and the network
 
@@ -4187,9 +4476,14 @@ c.Services.Get<ISessionMessages>()?.Send(new PauseVote(true));
 
 **Links and transports.** A session runs on a link (`INetLink`: the host in the middle, every message stamped with the
 connection it came on). The engine's are `NetLinks.Udp` and `NetLinks.Tcp`; yours (another platform's relay, a test
-network) is a `NetLinkKind` in `NetLinks.Registry`. Registered under `engine.udp`, it carries the LAN's rooms; under a name
-of its own, the headless runner opens it with `--transport=<name>`. Implement `IListeningLink` to name your port and
-`IRejoinLink` to give your matches the reconnect and the host change.
+network) is a `NetLinkKind` in `NetLinks.Registry`. Registered under `engine.udp`, it carries the LAN's rooms: their
+announcement (from a socket of its own, with the port your link names), the join and the fetch of a map or mod a player lacks;
+under a name of its own, the headless runner opens it with `--transport=<name>`, its fetch included. Implement
+`IListeningLink` to name your port and `IRejoinLink` (with `IHostLink` for the new host's tries) to give your matches the
+reconnect and the host change; such a link binds its ways back to the session's match (`Match`): a return or a try names it,
+and a host of another match neither takes nor answers it. The lobby's rooms stay on the engine's UDP link: its connection
+ladder speaks to the lobby's rendezvous from that link's own socket (the game says so in its log when a mod's link is
+registered under `engine.udp`).
 
 ```csharp
 ctx.Register(NetLinks.Registry, NetLinks.Udp, new NetLinkKind(
@@ -4268,7 +4562,8 @@ dotnet run -- --trace-intents
   attribute (systems, commands, rules, named pieces, intents), your Harmony patches made through `ctx.Harmony`, your
   `On<T>` subscriptions (they end with the match), your entries of the open registries (`ctx.Register`, `ctx.Wrap`:
   "The open registries" below) and everything you handed to `ctx.Own`. The rest is yours:
-  - hand what is not a registry entry to `ctx.Own` where you make it (a shader global: `ctx.Own(RenderGlobals.Declare(…))`).
+  - hand what is not a registry entry to `ctx.Own` where you make it (an event subscription, a service you offer to a
+    container that is not yours).
     A handle you drop stays in the game for good;
   - undo every `+=` on the engine's or another mod's events in `OnUnload`;
   - keep nothing of yours in static fields of other code, connect no signal to a node you do not own, leave no thread
@@ -4343,8 +4638,12 @@ replacements and a virtual on its layer class for wrappers (above, "Game rules")
 DiagnosticId = "SADKnnnn")]`: your build warns with that id and the message names the replacement. Move to the
 replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0005</NoWarn>`) only while you do. A later
 release removes the member, which is a break, so it raises the minor; `api/breaking.md` names each one with its
-replacement. The members 0.3 deprecated (SADK0001 to SADK0004) are gone in 0.4. Deprecated in 0.4, SADK0005: the slots'
-old attribute names. `[GameRule]` and `[NamedContract]` are `[Slot]` (a piece registry with `Pieces = true`); `[Rule]`,
+replacement. The members 0.3 deprecated (SADK0001 to SADK0004) are gone in 0.4. Deprecated in 0.4: SADK0006, the rule
+`construction.builderFinished` (`IBuilderFinishedRule`, `BuilderFinishedQuery`, `BuilderFinishedLayer`): derive from the
+piece `construction.builder` (`CoreGameConstructionBuilder`, override `Finished`), and a layer of the old rule is still asked
+in its place; SADK0007, `AiAttackQuery`'s building as the simulation's class (its 0.3 constructor, `Target` and deconstruction):
+read `TargetId` and `TargetView`; SADK0008, the view publication's `[Published]` and `[PublishedOver]`, which do nothing:
+take them off. SADK0005: the slots' old attribute names. `[GameRule]` and `[NamedContract]` are `[Slot]` (a piece registry with `Pieces = true`); `[Rule]`,
 `[Named]` and the attributes derived from it (`[WorkBehaviour]`, `[PlacementRule]`, `[SacrificeEffect]`, `[AiTask]`,
 `[VictoryCondition]`, `[CommandHandler]`, `[ComponentType]` and the others) are `[SlotImplementation]`; what two of them
 carried beside the name stands in an attribute of its own (`[AiTaskAfter("ai.economy")]`, `[VictoryConditionTitle("!KEY")]`).

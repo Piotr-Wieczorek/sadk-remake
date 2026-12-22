@@ -84,12 +84,15 @@ public sealed partial class NetSession
     /// <summary>
     /// <c>HandlePlayerLeft</c> S 00410720: in a running match a player who leaves for the first time is no longer expected to
     /// send checksums; the notice once; the host tells everyone (0x3000b, which it applies itself, so it queues 0x2002B) and
-    /// marks the slot left (<c>RemovePlayerById</c> S 00409750), then sends the description.
+    /// marks the slot left (<c>RemovePlayerById</c> S 00409750), then sends the description. A client finds the leaver's slot
+    /// whether or not it is connected (the remake's): a player the host removes after its 60 s is dropped in every description, and
+    /// a lookup of connected slots alone left the others counting its checks, its last one compared with the match's next as a
+    /// desync (<c>RejoinTests.APlayerNotBackInItsTimeLeavesEveryMachinesCount</c>).
     /// </summary>
     void HandlePlayerLeft(NetGuid guid, uint netId, int playerIndex)
     {
         if (!guid.IsValid) return;
-        int slot = description.FindSlotByGuid(guid);
+        int slot = description.FindSlotByGuid(guid, connectedOnly: IsHost);
         if (slot < 0) return;
         if (joined && state > NetSessionState.GameStarting)
         {

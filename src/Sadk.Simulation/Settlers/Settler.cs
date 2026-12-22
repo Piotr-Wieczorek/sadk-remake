@@ -190,15 +190,17 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     internal MotionSample? LastSample { get; set; }
 
     /// <summary>
-    /// The render inputs announced last (<see cref="SettlerSystem.AnnounceRenderInputs"/>), to announce only what changed.
+    /// The render inputs the stream announced last (<see cref="SettlerSystem.AnnounceRenderInputs"/>, docs/remake/mod-api.md
+    /// §5.3), to announce only what changed: presentation bookkeeping, neither saved nor hashed; a new settler's
+    /// (<c>default</c>) holds the start, <see cref="SettlerRenderInputs.None"/>.
     /// </summary>
-    internal SettlerRenderInputs LastInputs { get; set; } = SettlerRenderInputs.None;
+    internal Sadk.Engine.Simulation.ReadModel.StreamSlot<SettlerRenderInputs> InputsSlot;
 
     /// <summary>
     /// The settler waits in its system's marked list for the next collection (<see cref="SettlerSystem.MarkMotion"/>); its render
     /// inputs are compared there too (<see cref="SettlerSystem.MarkRenderInputs"/>); it is compared after every tick
     /// (<see cref="SettlerSystem.CollectMotion"/>: it moves), its inputs too (one of them follows something that moves on its
-    /// own): bookkeeping as <see cref="LastInputs"/>.
+    /// own): bookkeeping as <see cref="InputsSlot"/>.
     /// </summary>
     internal bool RenderMarked { get; set; }
 
@@ -216,7 +218,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
 
     /// <summary>
     /// The numbers of the collections that compared the settler's sample and its render inputs last, so one collection compares
-    /// each once: bookkeeping as <see cref="LastInputs"/>.
+    /// each once: bookkeeping as <see cref="InputsSlot"/>.
     /// </summary>
     internal int CollectedIn { get; set; }
 

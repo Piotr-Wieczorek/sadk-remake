@@ -24,7 +24,7 @@ public sealed class SettingsDumpTests
     static readonly (string Id, string Assembly)[] ShippedMods =
     {
         ("archery", "ArcheryMod"), ("builderprofession", "BuilderProfession"), ("fleet", "FleetMod"), ("highestfirst", "HighestFirstMod"),
-        ("hill", "HillMod"), ("navalcombatfix", "NavalCombatFix"), ("sadk-mcp", "SadkMcp"),
+        ("hill", "HillMod"), ("navalcombatfix", "NavalCombatFix"),
     };
 
     static string F(object? v) => v switch
@@ -64,6 +64,9 @@ public sealed class SettingsDumpTests
     static IReadOnlyList<string> Dump()
     {
         var lines = new List<string> { "[engine sections]" };
+        // each registered section's key (its options items' first part and its place in settings.xml), owner and control prefix
+        foreach (var e in EngineOptions.Sections.Entries)
+            lines.Add($"section {e.Key} owner={e.Owner} element={e.Schema.Element} prefix={e.ControlPrefix} tab={e.Schema.Tab ?? "-"}");
         foreach (var type in EngineOptions.Sections.Entries.Select(e => e.Type).Append(typeof(InputSettings)))
         {
             var schema = SettingsSchema.Of(type);

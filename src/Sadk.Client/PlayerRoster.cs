@@ -61,7 +61,7 @@ public sealed class PlayerRoster : IDisposable
     /// Takes the rows of the frame shown now (once per frame, after the host's advance): the standing question's answer,
     /// copied, since an answer belongs to its frame.
     /// </summary>
-    public void Take(ISimHost? host, IWorldView world)
+    public void Take(IMatchHost? host, IWorldView world)
     {
         if (!watched.TryAnswer(host, world, Question, out var now) || now.Length == 0) return;
         if (rows.Length != now.Length) rows = new PlayerRow[now.Length];

@@ -61,7 +61,7 @@ public sealed class CarrierDecisionTests(ITestOutputHelper output)
         var record = c.Named.Record!;
         Assert.Contains(($"{TransportNames.FlagAdmissionRegistry}:{TransportNames.FlagAdmission}", $"test:{typeof(NoPlanksOnStreetFlags).FullName}"), record);
         Assert.Contains(($"{TransportNames.CarrierBehaviourRegistry}:{TransportNames.StreetCarrier}", $"test:{typeof(RestingCarrier).FullName}"), record);
-        Assert.Contains(($"{TransportNames.NextHopRegistry}:{TransportNames.NextHop}", $"core.game:{typeof(NetNextHop).FullName}"), record);
+        Assert.DoesNotContain(record, r => r.Name == $"{TransportNames.NextHopRegistry}:{TransportNames.NextHop}");   // core.game's alone
         // two mod sets that replace different decisions are told apart by their named implementations
         var admissionOnly = MatchIdentity.Of(SimKit.Catalog(SimKit.CoreGame, Mod(typeof(NoPlanksOnStreetFlags))), null);
         var carrierOnly = MatchIdentity.Of(SimKit.Catalog(SimKit.CoreGame, Mod(typeof(RestingCarrier))), null);

@@ -51,7 +51,7 @@ public sealed class SacrificeTargetsWidget : IHudWidget, ISacrificeTargetsHud
     public void Build(HudWidgetContext hud)
     {
         var c = hud.Match;
-        ISimHost host = c.Host;
+        IMatchHost host = c.Host;
         var setup = c.Setup;
         var colours = c.Colours;
         var frame = hud.Frame;

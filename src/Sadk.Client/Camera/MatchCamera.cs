@@ -339,20 +339,20 @@ public sealed partial class MatchCamera : Node
         if (e is InputEventKey { Keycode: Key.Shift } k) shift = k.Pressed && GetViewport().GuiGetFocusOwner() is null;
         foreach (var a in HoldActions)
         {
-            if (e.IsActionPressed(a))
+            if (e.IsActionPressed(ActionName(a)))
             {
                 if (StartsHold(a, e is InputEventMouseButton { DoubleClick: true })) held.Add(a);
             }
-            else if (e.IsActionReleased(a)) held.Remove(a);
+            else if (e.IsActionReleased(ActionName(a))) held.Remove(a);
         }
-        if (e.IsActionPressed(ZoomIn)) Rules.WheelUp(lastDt, shift);
-        else if (e.IsActionPressed(ZoomOut)) Rules.WheelDown(lastDt, shift);
-        else if (e.IsActionPressed(TurnRight)) Rules.TurnDelete();
-        else if (e.IsActionPressed(TurnLeft)) Rules.TurnInsert();
+        if (e.IsActionPressed(ActionName(ZoomIn))) Rules.WheelUp(lastDt, shift);
+        else if (e.IsActionPressed(ActionName(ZoomOut))) Rules.WheelDown(lastDt, shift);
+        else if (e.IsActionPressed(ActionName(TurnRight))) Rules.TurnDelete();
+        else if (e.IsActionPressed(ActionName(TurnLeft))) Rules.TurnInsert();
         // 'h' (nMenu::Game::OnChar S 005eb180): home, in the standard mode
-        else if (e.IsActionPressed(Home) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
+        else if (e.IsActionPressed(ActionName(Home)) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
         // the remake's: the start orientation again, the zoom and the focus kept (the engine's action, as the free camera's)
-        else if (e.IsActionPressed(CameraActions.ResetOrientation)) Rules.ResetOrientation();
+        else if (e.IsActionPressed(ActionName(CameraActions.ResetOrientation))) Rules.ResetOrientation();
     }
 
     /// <summary>
@@ -367,15 +367,9 @@ public sealed partial class MatchCamera : Node
     static bool? headless;
     static bool Headless => headless ??= DisplayServer.GetName() == "headless";
 
-    // the held actions' names as Godot's StringName, made once per name (main thread): a string passed where Godot takes a
-    // StringName makes a new one per call, a tracked object with a finalizer, and a held action is tested every frame
-    static readonly Dictionary<string, StringName> actionNames = new(StringComparer.Ordinal);
-
-    static StringName ActionName(string action)
-    {
-        if (!actionNames.TryGetValue(action, out var name)) actionNames[action] = name = new StringName(action);
-        return name;
-    }
+    // an action's name as Godot's StringName, kept by the actions' registry: a string passed where Godot takes a StringName
+    // makes a new one per call, a tracked object with a finalizer, and the camera's actions are tested per event and frame
+    static StringName ActionName(string action) => InputActions.Name(action);
 
     public override void _Process(double delta)
     {

@@ -238,9 +238,10 @@ public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPa
     }
 
     /// <summary>
-    /// <c>IsFullForGood</c> S 0066b6f0: all six stacks <see cref="PackageStack{TPackage}.IsFullOrRejectsType"/>. What
-    /// suppliers and the spill code ask.
+    /// <c>IsFullForGood</c> S 0066b6f0: all six stacks <see cref="PackageStack{TPackage}.IsFullOrRejectsType"/>, so the flag
+    /// takes no further package of the good. What suppliers and the spill code ask.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public bool IsFullForGood(RegistryEntry good)
     {
         foreach (var s in stacks)

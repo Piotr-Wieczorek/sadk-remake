@@ -36,6 +36,7 @@ public sealed partial class MilitarySettings : IMilitarySettingsView
     /// <summary>
     /// Whether this player's buildings ignore the distance to player <c>other</c> (+0x14 + other).
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public bool IgnoresDistanceTo(int other) => ignoreDistance[other];
 
     public void SetIgnoreDistance(int other, bool value) => ignoreDistance[other] = value;

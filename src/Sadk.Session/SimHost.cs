@@ -6,25 +6,32 @@ using Sadk.Engine.Simulation.ReadModel;
 namespace Sadk.Session;
 
 /// <summary>
-/// What the presentation sees of the tick driver (docs/remake/sim-boundary.md §4.1): the clock, the world as it is shown
-/// (the published frame, the grid mirror and the answers to its questions), the way in for the local player's commands and
-/// requests, and the advance per frame.
+/// What a match part sees of the match's tick driver (docs/remake/mod-api.md §5.2; sim-boundary.md §4.1, §4.4): the clock of
+/// the ticks shown, the world as the main thread may read it, whether the session is local, its net tick, the match's
+/// commands and pieces, the way in for the local player's commands, and the world's questions. Nothing here advances, pauses
+/// or holds the ticks: that is the driver's (<see cref="ISimHost"/>, the game screen's node). What a part needs beyond it (a
+/// save, the local time scale, the command log) is the match's service <c>IMatchDriver</c> (core.game's
+/// <c>MatchContext.Services</c>).
 /// </summary>
-public interface ISimHost
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface IMatchHost
 {
+    /// <summary>
+    /// The clock of the ticks the presentation shows (<see cref="SimClock"/>): the tick, the tick interval, the time scale,
+    /// the game speed and the hang.
+    /// </summary>
     SimClock Clock { get; }
 
     /// <summary>
-    /// The world's views as the presentation reads them (<see cref="ShownWorld"/>, sim-boundary.md §4.4): the published frame
-    /// for the views switched over while one is shown, else the live world, which is valid between two calls of
-    /// <see cref="Advance"/> only; when the ticks run on a thread of their own it refuses every read of the live world
-    /// (sim-boundary.md §4.3).
+    /// The world as the main thread may read it (<see cref="ShownWorld"/>, sim-boundary.md §4.4): while the ticks run on a
+    /// thread of their own it answers the match's fixed values, the grid mirror (<c>Map</c>), the shown tick and session
+    /// values and refuses every read of the live world; without that thread it is the live world between two advances.
     /// </summary>
     IWorldView World { get; }
 
     /// <summary>
     /// A query answered with every publication of the read model (sim-boundary.md §4.4); read it with
-    /// <see cref="ShownWorld.Answer{TResult}"/>, dispose it to stop.
+    /// <see cref="TryAnswer{TResult}"/>, dispose it to stop.
     /// </summary>
     StandingQuery<TResult> Watch<TResult>(IWorldQuery<TResult> query);
 
@@ -46,16 +53,8 @@ public interface ISimHost
     bool Threaded => false;
 
     /// <summary>
-    /// The milliseconds the read model's publications took, summed (the <c>stats=true</c> line's <c>publish</c>).
+    /// The net tick state after the last tick shown (the net tick, the sub-tick, the ticks per net tick).
     /// </summary>
-    double PublishTotalMs { get; }
-
-    /// <summary>
-    /// The milliseconds the simulation's ticks took on the thread that ran them, summed (the performance display's
-    /// milliseconds per tick).
-    /// </summary>
-    double TickTotalMs { get; }
-
     NetTickState Net { get; }
 
     /// <summary>
@@ -71,14 +70,46 @@ public interface ISimHost
     CommandRegistry Commands { get; }
 
     /// <summary>
-    /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1) unless <c>force</c> is
-    /// set (the session's own commands). A command the transport hands back for the gap between ticks (offline) runs at
-    /// once, inside this call, as the original runs it inside the interface call; its events are published with the next
-    /// advance. With the ticks on a thread of their own the command is posted to that thread, which submits it between two
-    /// ticks (sim-boundary.md §4.3): the result then tells what the main thread knows (the watcher's rule, the hang as last
-    /// shown), and a command the transport itself refuses is told only by <see cref="SimHost.Post"/>'s ticket.
+    /// The match's pieces (<see cref="World.Named"/>, fixed for the match): the kinds the presentation resolves as the
+    /// simulation does (the building buffs' effects, the plots' looks).
     /// </summary>
-    SubmitResult Submit(IGameCommand command, bool force = false);
+    NamedImplementations Named { get; }
+
+    /// <summary>
+    /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1). A command the transport
+    /// hands back for the gap between ticks (offline) runs at once, inside this call, as the original runs it inside the
+    /// interface call; its events reach the match with the next frame. With the ticks on a thread of their own the command is
+    /// posted to that thread, which submits it between two ticks (sim-boundary.md §4.3): the result then tells what the main
+    /// thread knows (the watcher's rule, the hang as last shown).
+    /// </summary>
+    SubmitResult Submit(IGameCommand command);
+}
+
+/// <summary>
+/// The tick driver as the game screen's node drives it (docs/remake/sim-boundary.md §4.1): what a match part sees
+/// (<see cref="IMatchHost"/>) and the advance per frame, the pause, the hold, the session's own forced commands and the
+/// driver's timings. Only the driver's code holds it (the match's view and session, <c>SimDriver</c>); a match part has the
+/// <see cref="IMatchHost"/>.
+/// </summary>
+public interface ISimHost : IMatchHost
+{
+    /// <summary>
+    /// The milliseconds the read model's publications took, summed (the <c>stats=true</c> line's <c>publish</c>).
+    /// </summary>
+    double PublishTotalMs { get; }
+
+    /// <summary>
+    /// The milliseconds the simulation's ticks took on the thread that ran them, summed (the performance display's
+    /// milliseconds per tick).
+    /// </summary>
+    double TickTotalMs { get; }
+
+    /// <summary>
+    /// <see cref="IMatchHost.Submit"/>, and with <c>force</c> also while the session hangs (the session's own commands: a
+    /// loaded cinematic's end). A command the transport itself refuses under the thread is told only by
+    /// <see cref="SimHost.Post"/>'s ticket.
+    /// </summary>
+    SubmitResult Submit(IGameCommand command, bool force);
 
     /// <summary>
     /// One frame: <c>simSeconds</c> is the presentation's scaled step (Godot's process delta, which the game speed scales),
@@ -237,7 +268,7 @@ public sealed record SimHostOptions
 /// caller's frame, with the same results.
 /// </para>
 /// </summary>
-public sealed partial class SimHost : ISimHost
+public sealed partial class SimHost : ISimHost, IDisposable
 {
     readonly World world;
     readonly ICommandTransport transport;
@@ -303,8 +334,8 @@ public sealed partial class SimHost : ISimHost
         check = options.Check ?? ((w, n) => w.ComputeNetTickCheck(n));
         // a world loaded from a save: its log begins there and says so (its replay needs the save)
         Log = new CommandLog(world.Setup) { Identity = world.Identity, StartTick = world.LoadedFromSave ? world.BuiltTick : 0 };
-        shown = new ShownWorld(world);
-        publication = new FramePublication(world, PublisherSet.Of(world.Catalog), options.Fences);
+        shownControl = new ShownWorldControl(world);
+        publication = new FramePublication(world, options.Fences);
         patcher = new GridPatcher(world.GridLayers.Published);
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
@@ -324,8 +355,32 @@ public sealed partial class SimHost : ISimHost
         Fence();
     }
 
+    /// <summary>
+    /// The live world the driver runs: for the driver's code, the simulation and tools between two ticks. A match part reads
+    /// the shown world (<see cref="IMatchHost.World"/>).
+    /// </summary>
     public World World => world;
-    IWorldView ISimHost.World => shown;
+
+    /// <summary>
+    /// The host lets its world go (docs/remake/mod-api.md M4): its simulation thread is stopped (<see cref="StopThread"/>), then
+    /// the world is dropped (<see cref="World.Drop"/>: each system's <see cref="SimSystem.OnWorldDropped"/>, on the calling
+    /// thread, the main thread). A host owns the world it was made with once its constructor has returned (a constructor that
+    /// fails leaves the world with its caller); it is the one place where a driven world is dropped: the match's teardown, a
+    /// world replaced by a resync or a load (its view is closed and a new one made), the debug world, replays and the headless
+    /// commands. The transport is not the host's: its maker ends it. A second call does nothing.
+    /// </summary>
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        StopThread();
+        world.Drop();
+    }
+
+    bool disposed;
+
+    IWorldView IMatchHost.World => shown;
+    SubmitResult IMatchHost.Submit(IGameCommand command) => Submit(command, false);
     public ICommandTransport Transport => transport;
     public SimHostOptions Options => options;
 

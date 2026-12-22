@@ -55,6 +55,12 @@ public static class UiPixelSnap
     /// shape fills the owner unsnapped (the original's deployments are screen fractions with no such transforms; flashes
     /// scale themselves, UiFlash). Setting the same offsets again changes nothing, so the notifications the change raises on
     /// the shape end after one more call.
+    /// <para>
+    /// The shape's own global transform is read at the end: Godot passes a transform change down only to items whose global
+    /// transform is valid (an item already marked out of date is skipped with its children), and nothing else reads a shape's,
+    /// so without the read only the owner's first move after the shape was fitted would reach it (a bar's tip moving with
+    /// its value kept the place of its first value). [inferred: the kept boxes' check, docs/development.md "Game"]
+    /// </para>
     /// </summary>
     public static void FitOwner(Control shape)
     {
@@ -67,6 +73,7 @@ public static class UiPixelSnap
         shape.OffsetTop = top;
         shape.OffsetRight = right;
         shape.OffsetBottom = bottom;
+        shape.GetGlobalTransform();
     }
 
     /// <summary>

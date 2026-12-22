@@ -89,6 +89,7 @@ public sealed record SettlerLookChanged(EntityId Settler, int Owner, RegistryEnt
 /// the ticks left and the duration it was started with (float32, as the simulation keeps them).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(ActionTimerStarted))]
 public interface IActionTimerView
 {
     int ActionKind { get; }
@@ -104,6 +105,8 @@ public interface IActionTimerView
 /// <see cref="MapPos.None"/> when unset), the good in its hands and its last motion sample.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(EntityAdded), typeof(EntityRemoved), typeof(EntityStateChanged), typeof(WorkplaceChanged), typeof(CarriedPackageChanged), typeof(SettlerLookChanged), typeof(SettlerPathChanged), typeof(SettlerRenderInputsChanged), typeof(MotionSample))]
+[ReadModel.Asked]
 public interface ISettlerView : IEntityView, IActionTimerView
 {
     RegistryEntry? Profession { get; }

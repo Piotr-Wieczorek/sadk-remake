@@ -108,6 +108,20 @@ public sealed class AudioTests
     }
 
     [Fact]
+    public void AModsRouteTakesATypeToItsBusWhileItIsRegistered()
+    {
+        using var scope = new Sadk.Engine.Mods.RegistrySet("test");
+        using var used = Sadk.Engine.Mods.RegistrySet.Use(scope);
+        var mod = scope.For("mymod");
+        using (mod.Register(AudioBuses.Routes, nameof(SoundType.Gui), "MyMod.Interface"))
+        {
+            Assert.Equal("MyMod.Interface", AudioBuses.OfType(SoundType.Gui));
+            Assert.Equal(AudioBuses.Effects, AudioBuses.OfType(SoundType.Sound));
+        }
+        Assert.Equal(AudioBuses.Interface, AudioBuses.OfType(SoundType.Gui));
+    }
+
+    [Fact]
     public void EachCategoryHasItsBus()
     {
         // Play3D applies categoryVolume[prop.type] (S 0056d8d0); the original's indices 0..3

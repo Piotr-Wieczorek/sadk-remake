@@ -131,22 +131,53 @@ public sealed partial class VillageSystem : IComponentView
 
 /// <summary>
 /// A button of a component's panel section (mods.md §14.2, <see cref="ComponentButton"/>): the action <c>Action</c> of the
-/// component named <c>Component</c> of the entity <c>Entity</c> (a building, or any other entity with components), validated
-/// and executed by the component's type
-/// (<see cref="IComponentType.Validate"/>, <see cref="IComponentType.Execute"/>). A remake command without an original id.
+/// component named <c>Component</c> of the holder <c>Kind</c> and <c>Entity</c> (<see cref="ComponentHolder"/>: an entity of
+/// that kind by its id, a player by index, the world by 0), validated and executed by the component's type
+/// (<see cref="IComponentType.Validate"/>, <see cref="IComponentType.Execute"/>). A <c>Kind</c> left empty names an entity of
+/// any kind by its id, as version 1 of the command did (a log of version 1 reads so). A remake command without an original id;
+/// version 2 gained <c>Kind</c> (docs/remake/mod-api.md §5.6).
+/// <code><![CDATA[
+/// session.Submit(ComponentAction.Of(ComponentHolder.Player(local), "hill.rally", 1));
+/// ]]></code>
 /// </summary>
 [ModApi]
-[GameCommand("core.game.componentaction")]
-public sealed record ComponentAction(long Entity, string Component, int Action) : IGameCommand
+[GameCommand("core.game.componentaction", Version = 2)]
+public sealed record ComponentAction(long Entity, string Component, int Action, string Kind = "") : IGameCommand
 {
+    /// <summary>
+    /// The action of a component of an entity of any kind, by its id (the command's version 1).
+    /// </summary>
+    public ComponentAction(long Entity, string Component, int Action) : this(Entity, Component, Action, "") { }
+
+    /// <summary>
+    /// The action of a component of <paramref name="holder"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static ComponentAction Of(ComponentHolder holder, string component, int action) => new(holder.Id, component, action, holder.Kind);
+
+    /// <summary>
+    /// The holder the command names (for an empty <see cref="Kind"/>, an entity of any kind by its id).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ComponentHolder Holder => new(Kind, Entity);
+
+    // the components of the holder named: an entity of any kind by id (Kind empty), one of the kind named, a player, the world
+    ComponentSet? Components(World world)
+    {
+        if (Kind.Length == 0) return world.Components.Of(new EntityId(Entity));
+        var holder = new ComponentHolder(Kind, Entity);
+        if (!holder.IsEntity) return world.Components.Of(holder);
+        return world.TryGet<IEntityView>(new EntityId(Entity), out var view) && view.Kind.Name == Kind ? world.Components.Of(holder) : null;
+    }
+
     public CommandResult Validate(CommandContext ctx) =>
-        ctx.World.Components.Of(new EntityId(Entity))?.Get(Component) is not { } found
+        Components(ctx.World)?.Get(Component) is not { } found
             ? CommandResult.Refused("no-such-component")
             : found.Type.Validate(found.State, Action, found.Context(ctx.World), ctx);
 
     public void Execute(CommandContext ctx)
     {
-        if (ctx.World.Components.Of(new EntityId(Entity))?.Get(Component) is { } found)
+        if (Components(ctx.World)?.Get(Component) is { } found)
             found.Type.Execute(found.State, Action, found.Context(ctx.World), ctx);
     }
 }

@@ -39,8 +39,15 @@ public enum ProjectRole
 /// <param name="Name">the project's file name without <c>.csproj</c> (the source mod: its folder's name)</param>
 /// <param name="RelativeDirectory">its folder, relative to the repository and with <c>/</c></param>
 /// <param name="Role">what it is to the audit</param>
-/// <param name="Compilation">its sources and references</param>
-public sealed record AuditProject(string Name, string RelativeDirectory, ProjectRole Role, CSharpCompilation Compilation);
+/// <param name="Compilation">its sources and references, with what the read model's generator writes for it</param>
+public sealed record AuditProject(string Name, string RelativeDirectory, ProjectRole Role, CSharpCompilation Compilation)
+{
+    /// <summary>
+    /// The project's own files (and its usings file): the compilation's trees but the generated ones, whose path is the
+    /// generator's hint, not a file of the repository.
+    /// </summary>
+    public IEnumerable<SyntaxTree> SourceTrees => Compilation.SyntaxTrees.Where(t => Path.IsPathRooted(t.FilePath));
+}
 
 /// <summary>
 /// The repository's projects as Roslyn compilations, built from each project's sources and its restore output
@@ -225,6 +232,16 @@ public sealed class AuditWorkspace
         var nullable = Property(project, "Nullable") is "enable" ? NullableContextOptions.Enable : NullableContextOptions.Disable;
         var compilation = CSharpCompilation.Create(Property(project, "AssemblyName") ?? name, trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: nullable, allowUnsafe: true));
+        // the read model's generator, where the project runs it: its change streams' members and events are what the code
+        // that uses them compiles against
+        if (project.Descendants().Any(e => e.Name.LocalName == "ProjectReference"
+                && (e.Attribute("Include")?.Value ?? "").Replace('\\', '/').EndsWith("/Sadk.ReadModel.Generator.csproj", StringComparison.Ordinal)
+                && e.Attribute("OutputItemType")?.Value == "Analyzer"))
+        {
+            CSharpGeneratorDriver.Create(new[] { new Sadk.ReadModel.Generator.ReadModelGenerator().AsSourceGenerator() }, parseOptions: parse)
+                .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
+            compilation = (CSharpCompilation)generated;
+        }
         var result = new AuditProject(name, Relative(dir), roleByName[name], compilation);
         byName[name] = result;
         projects.Add(result);

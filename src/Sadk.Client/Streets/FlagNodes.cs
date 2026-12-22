@@ -81,10 +81,12 @@ public sealed class FlagNodes
 
     /// <summary>
     /// Attaches a street to the nodes on its first and last cell, made where none is; a street known already changes nothing.
+    /// <paramref name="paved"/>: the street's look takes the paved set (<see cref="StreetLook.Paved"/>, the original's
+    /// upgraded street).
     /// </summary>
-    public void Add(long street, MapPos first, MapPos last, StreetType type)
+    public void Add(long street, MapPos first, MapPos last, bool paved)
     {
-        bool upgraded = type == StreetType.Upgraded;
+        bool upgraded = paved;
         if (!ends.TryAdd(street, (first, last, upgraded))) return;
         Attach(first, street, upgraded);
         Attach(last, street, upgraded);

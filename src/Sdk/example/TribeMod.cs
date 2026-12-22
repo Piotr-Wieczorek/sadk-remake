@@ -13,7 +13,8 @@ namespace Example.Tribe;
 /// Its setting is declared by the attribute on the class: the settings stage runs before the data stage, which may read it
 /// (<c>ctx.Settings.Get&lt;bool&gt;("example.tribe.startWithBoats")</c>). The section puts it on the Game tab of the options,
 /// after the base game's rules; its label is the text key <c>!example.tribe.startWithBoats</c> where a text table has it, else
-/// the description.
+/// the description. The player's profile keeps its value once the player chooses one, even the default; until then it has
+/// none, so a later version's other default reaches it.
 /// </para>
 /// </summary>
 [OptionsSection("exampleTribe", Tab = "game")]

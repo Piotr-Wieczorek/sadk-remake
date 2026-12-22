@@ -91,7 +91,9 @@ public static class GameMods
         foreach (var p in Catalog.Problems) GD.PrintErr($"mods: {p}");
     }
 
-    static IDisposable? globalsBetweenSets;
+    // the shader globals of the old set held until the next set declared its own; the rendering server following the loaded
+    // set's declarations
+    static IDisposable? globalsBetweenSets, globalsOfSet;
 
     // the loaded set's registries (mods.md §14.5): made and made active before the set loads, gone after it is unloaded
     static Sadk.Presentation.PresentationCatalog? catalogOfSet;
@@ -121,6 +123,9 @@ public static class GameMods
                                      }),
         // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,
+        // the options' settings sections: a mod's own go into them (ModContext.AddSettingsSection), the game keeps them in
+        // settings.xml (Boot follows them)
+        SettingsSections = Sadk.Presentation.Settings.EngineOptions.Sections,
         // the run's audio and the player's profile, reachable by every mod of the set (ModContext.Services), the menus and the
         // editor included
         ProvideServices = services =>
@@ -165,12 +170,16 @@ public static class GameMods
         try
         {
             catalogOfSet = new Sadk.Presentation.PresentationCatalog();
+            // the mods' shader globals reach the rendering server as they are declared (renderer.md §7.3)
+            globalsOfSet = Sadk.Presentation.Rendering.RenderGlobals.Server.Follow(catalogOfSet.Registries);
             RegisterConsumers(catalogOfSet.Registries);
             Current = ModSet.Load(Host(), order);
             MapSet = mapSet;
             Warnings = errors.Warnings.ToList();
             foreach (var w in Warnings) GD.PrintErr($"mods: warning: {w}");
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
+            // what the registrations leave unsaid or contradict: a refused declaration, a name nobody registers, a cycle
+            foreach (var p in catalogOfSet.Registries.Problems()) GD.PrintErr($"mods: registry {p}");
             // the host's consumers and the mods' take the set, in their order
             ModSetConsumers.UseAll(catalogOfSet.Registries.Get(ModSetConsumers.Registry), Current);
             return Array.Empty<Diagnostic>();
@@ -179,6 +188,8 @@ public static class GameMods
         {
             catalogOfSet?.Dispose();
             catalogOfSet = null;
+            globalsOfSet?.Dispose();
+            globalsOfSet = null;
             GameText.Reload();
             GameAssets.RebuildTheme();
             return errors.Warnings.Concat(e.Errors).ToList();
@@ -241,6 +252,8 @@ public static class GameMods
         if (consumers is not null) ModSetConsumers.ReleasedAll(consumers);
         catalogOfSet?.Dispose();
         catalogOfSet = null;
+        globalsOfSet?.Dispose();
+        globalsOfSet = null;
         MapSet = "";
         foreach (var id in result.StillLoaded)
             if (!Lingering.Contains(id)) Lingering.Add(id);

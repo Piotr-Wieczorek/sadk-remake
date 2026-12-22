@@ -4,10 +4,18 @@ core.game.camera.lookAround core.game 0
 core.game.camera.freeFlight core.game 0
 core.game.camera.cutscene core.game 0
 [core.game.characterFamilies]
-animal core.game 0
-ox core.game 0
-settler core.game 0
-ship core.game 0
+settler core.game 100
+ox core.game 200
+animal core.game 300
+ship core.game 400
+[core.game.clipEventKinds]
+Sound core.game 100
+Particle core.game 200
+[core.game.componentRows]
+core.game.text core.game 100
+core.game.bar core.game 200
+core.game.good core.game 300
+core.game.button core.game 400
 [core.game.editObjectKinds]
 spawnPoint core.mapeditor 0
 harbour core.mapeditor 0
@@ -49,9 +57,12 @@ sacrificePanel core.game 360
 sacrificestartedeffect core.game 370
 questlog core.game 400
 btQuests core.game 410
+worldComponents core.game 520
 questInfo core.game 420
 chat core.game 430
 tutorial core.game 440
+playerComponents core.game 500
+btComponents core.game 510
 [core.game.infoBoxes]
 core.game.attack core.game 0
 core.game.buildingDefault core.game 0
@@ -100,6 +111,14 @@ core.game.message.navy core.game 0
 core.game.message.none core.game 0
 core.game.message.sacrifice core.game 0
 core.game.message.scholar core.game 0
+[core.game.minimapContributors]
+core.game.minimap.picture core.game 100
+core.game.minimap.exploration core.game 200
+core.game.minimap.territory core.game 300
+core.game.minimap.buildings core.game 400
+core.game.minimap.worldSymbols core.game 500
+core.game.minimap.viewFrame core.game 600
+core.game.minimap.symbols core.game 700
 [core.game.plotLooks]
 placement.class.large core.game 0
 placement.class.medium core.game 0
@@ -448,6 +467,78 @@ core.mapeditor.logic.resources core.mapeditor 200
 [core.mapeditor.tabs]
 core.mapeditor.objects core.mapeditor 100
 core.mapeditor.brushes core.mapeditor 200
+[engine.shaderGlobals]
+sadk_fow_block_tiles core.game 0
+sadk_fow_blocks core.game 0
+sadk_fow_grid core.game 0
+sadk_fow_map core.game 0
+sadk_fow_noise core.game 0
+sadk_fow_on core.game 0
+sadk_fow_tex core.game 0
+sadk_fow_tiles core.game 0
+sadk_ground_occlusion core.game 0
+sadk_ground_occlusion_map core.game 0
+sadk_ground_occlusion_strength core.game 0
+sadk_ground_occlusion_tiles core.game 0
+sadk_impostor_eye core.game 0
+sadk_impostor_range core.game 0
+sadk_marker_0 core.game 0
+sadk_marker_1 core.game 0
+sadk_marker_2 core.game 0
+sadk_marker_3 core.game 0
+sadk_marker_angle core.game 0
+sadk_marker_textures core.game 0
+sadk_objects_near_fade core.game 0
+sadk_player_colors core.game 0
+sadk_plot_cover core.game 0
+sadk_plot_cover_map core.game 0
+sadk_plot_cover_on core.game 0
+sadk_plot_cover_tiles core.game 0
+sadk_terrain_chain core.game 0
+sadk_terrain_debug core.game 0
+sadk_terrain_eye core.game 0
+sadk_terrain_fine_levels core.game 0
+sadk_terrain_level_tiles core.game 0
+sadk_terrain_levels core.game 0
+sadk_terrain_levels_on core.game 0
+sadk_terrain_morph core.game 0
+sadk_terrain_normal_on core.game 0
+sadk_terrain_normal_rect core.game 0
+sadk_terrain_normal_tiles core.game 0
+sadk_terrain_normals core.game 0
+sadk_terrain_parallax core.game 0
+sadk_tg_grid core.game 0
+sadk_tg_heights core.game 0
+sadk_tg_layer_tiles core.game 0
+sadk_tg_layers core.game 0
+sadk_tg_normals core.game 0
+sadk_tg_patterns core.game 0
+sadk_tg_pictures0 core.game 0
+sadk_tg_pictures1 core.game 0
+sadk_tg_pictures10 core.game 0
+sadk_tg_pictures11 core.game 0
+sadk_tg_pictures12 core.game 0
+sadk_tg_pictures13 core.game 0
+sadk_tg_pictures14 core.game 0
+sadk_tg_pictures15 core.game 0
+sadk_tg_pictures2 core.game 0
+sadk_tg_pictures3 core.game 0
+sadk_tg_pictures4 core.game 0
+sadk_tg_pictures5 core.game 0
+sadk_tg_pictures6 core.game 0
+sadk_tg_pictures7 core.game 0
+sadk_tg_pictures8 core.game 0
+sadk_tg_pictures9 core.game 0
+sadk_tg_scale_tiles core.game 0
+sadk_tg_scaled core.game 0
+sadk_tg_scales core.game 0
+sadk_tg_smooth core.game 0
+sadk_tg_tiles core.game 0
+sadk_tg_tint_deep core.game 0
+sadk_tg_tint_shallow core.game 0
+sadk_water_tint core.game 0
+sadk_water_tint_map core.game 0
+sadk_water_tint_on core.game 0
 [engine.uiTips]
 tipBuilding core.game 0
 tipGood core.game 0

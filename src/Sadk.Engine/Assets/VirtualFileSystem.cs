@@ -47,6 +47,7 @@ public sealed class VirtualFileSystem : IDisposable
     /// <summary>
     /// The file with exactly this logical path, top layer first.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public VfsEntry? Find(string path)
     {
         var key = LogicalPath.Key(path);
@@ -61,6 +62,7 @@ public sealed class VirtualFileSystem : IDisposable
     /// every extension the kind accepts; within a layer the kind's order decides, across layers the higher layer wins
     /// whatever its extension. An extension the kind does not know is tried as written after the kind's own.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public VfsEntry? Resolve(string reference, AssetKind kind)
     {
         var path = LogicalPath.Normalize(reference);
@@ -92,6 +94,7 @@ public sealed class VirtualFileSystem : IDisposable
     /// <summary>
     /// Every asset of a kind as the lookup sees it: one entry per stem, the one <c>Resolve</c> picks.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public IEnumerable<VfsEntry> Enumerate(AssetKind kind)
     {
         var stems = new SortedSet<string>(StringComparer.Ordinal);
@@ -106,6 +109,7 @@ public sealed class VirtualFileSystem : IDisposable
     /// <summary>
     /// Every visible file: one per logical path, the top layer's.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public IEnumerable<VfsEntry> EnumerateFiles()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -115,8 +119,16 @@ public sealed class VirtualFileSystem : IDisposable
                 if (seen.Add(e.Key)) yield return e;
     }
 
+    /// <summary>
+    /// The whole content of a file the file system found (<see cref="Find"/>, <see cref="Resolve"/>, <see cref="Enumerate"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public byte[] ReadAllBytes(VfsEntry entry) => entry.Layer.ReadAllBytes(entry);
 
+    /// <summary>
+    /// A file the file system found, opened for reading; the caller disposes the stream.
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public Stream Open(VfsEntry entry) => entry.Layer.Open(entry);
 
     public void Dispose()

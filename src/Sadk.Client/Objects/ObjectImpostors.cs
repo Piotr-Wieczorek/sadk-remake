@@ -67,10 +67,10 @@ public sealed class ObjectImpostors
     /// <summary>
     /// The globals, declared by the renderer mod before any map object shader is compiled.
     /// </summary>
-    public static IReadOnlyList<(string Name, GlobalType Type, Variant Value)> Globals { get; } = new (string, GlobalType, Variant)[]
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
     {
-        (EyeGlobal, GlobalType.Vec3, Vector3.Zero),
-        (RangeGlobal, GlobalType.Vec2, Vector2.Zero),
+        new(EyeGlobal, GlobalType.Vec3, Vector3.Zero),
+        new(RangeGlobal, GlobalType.Vec2, Vector2.Zero),
     };
 
     /// <summary>

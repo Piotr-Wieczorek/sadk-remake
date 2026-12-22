@@ -103,6 +103,27 @@ public sealed class StreetSearch : IAStarStepCost
         ForgetPathCells();
     }
 
+    // the search FindPath runs, made on its first use
+    AStar? search;
+
+    /// <summary>
+    /// The street search from one cell to another with the parameters set (<see cref="SetFrom"/>): <c>NMap::AStar::FindPath</c>
+    /// <c>(from, to, 0)</c> with these costs and, when it finds a route, <c>BuildPath(randomize = false)</c>, as
+    /// <c>StreetPlanner::ExtendTo</c> S 00663bf0 runs them, over a search of its own: no random draw, no id taken, no street
+    /// made. <paramref name="path"/> gets the route's cells <c>[from, …, to]</c>; false and empty when none is found. A remake
+    /// addition: the original's callers hold the search object themselves.
+    /// </summary>
+    public bool FindPath(MapPos from, MapPos to, List<MapPos> path)
+    {
+        path.Clear();
+        search ??= new AStar(Map.Grid);
+        if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), this, 0) != AStarState.Found) return false;
+        var cells = new List<GridCell>();
+        search.BuildPath(cells, false, Net.World.Random);
+        foreach (var c in cells) path.Add(MapGrid.Of(c));
+        return true;
+    }
+
     MapSystem Map => Net.Map;
 
     /// <inheritdoc/>

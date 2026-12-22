@@ -1,16 +1,36 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Sadk.Engine;
 using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// A state clip of a building type (<c>DoorOpen</c>, <c>DoorClose</c>, <c>Working</c>): an animation-only model file
-/// played on the type's skeleton, and its timed events (<c>EffectScriptMgr::LoadAnimEvents</c> S 006867d0,
-/// animation-models.md §3.12: the <c>&lt;Sound start duration name slot&gt;</c> and
-/// <c>&lt;Particle start duration name slot offset&gt;</c> children of the clip's element, on the clip file's own time axis).
+/// A clip of a building type by its name, the name of its element (the original's three: <c>DoorOpen</c>, <c>DoorClose</c>,
+/// <c>Working</c>, <c>BuildingDesc::LoadFromXml</c> S 006d3880; a mod's descriptor adds clips of other names): an
+/// animation-only model file played on the type's skeleton, and its timed events (<c>EffectScriptMgr::LoadAnimEvents</c>
+/// S 006867d0, animation-models.md §3.12: the children of the clip's element, <c>&lt;Sound start duration name slot&gt;</c>,
+/// <c>&lt;Particle start duration name slot offset&gt;</c> or a kind of a mod's, on the clip file's own time axis). A door clip
+/// plays on the door's slot (<see cref="Door"/>), every other on the work slot.
 /// </summary>
-public sealed record BuildingClip(string File, IReadOnlyList<AnimationEvent> Events);
+[ModApi(Since = "0.4")]
+public sealed record BuildingClip(string Name, string File, IReadOnlyList<AnimationEvent> Events)
+{
+    /// <summary>The door's opening (<c>Building::TriggerWorkCycle</c> S 006aa640).</summary>
+    public const string DoorOpen = "DoorOpen";
+
+    /// <summary>The door's closing (the door step of <c>Building::Update</c> S 006abcf0).</summary>
+    public const string DoorClose = "DoorClose";
+
+    /// <summary>The work slot's one-shot (<c>Building::PlayOneShotAnimation</c> S 006aa6f0).</summary>
+    public const string Working = "Working";
+
+    /// <summary>
+    /// Whether the clip plays on the door's slot: the element's <c>slot="door"</c>, else the two door clips of the original
+    /// (<see cref="DoorOpen"/>, <see cref="DoorClose"/>); <c>slot="work"</c> puts any clip on the work slot.
+    /// </summary>
+    public bool Door { get; init; }
+}
 
 /// <summary>
 /// A <c>&lt;Production&gt;</c> child: the animals shown at a farm by productivity (rendering.md §3.9 "Farm props").
@@ -61,9 +81,25 @@ public sealed class BuildingDescriptor
     /// <inheritdoc cref="LodBias"/>
     public float? LodScale { get; init; }
 
-    public BuildingClip? DoorOpen { get; init; }
-    public BuildingClip? DoorClose { get; init; }
-    public BuildingClip? Working { get; init; }
+    /// <summary>
+    /// The type's clips by name (<see cref="BuildingClip"/>), in the order of the elements.
+    /// </summary>
+    public IReadOnlyDictionary<string, BuildingClip> Clips { get; init; } = new Dictionary<string, BuildingClip>(0);
+
+    /// <summary>
+    /// A clip by its name, or null.
+    /// </summary>
+    public BuildingClip? Clip(string name) => Clips.GetValueOrDefault(name);
+
+    /// <summary>The <see cref="BuildingClip.DoorOpen"/> clip, or null.</summary>
+    public BuildingClip? DoorOpen => Clip(BuildingClip.DoorOpen);
+
+    /// <summary>The <see cref="BuildingClip.DoorClose"/> clip, or null.</summary>
+    public BuildingClip? DoorClose => Clip(BuildingClip.DoorClose);
+
+    /// <summary>The <see cref="BuildingClip.Working"/> clip, or null.</summary>
+    public BuildingClip? Working => Clip(BuildingClip.Working);
+
     public BuildingProduction? Production { get; init; }
 
     /// <summary>
@@ -164,25 +200,51 @@ public sealed class BuildingDescriptors
                 LeaveDistance = d.Float(b, "leaveDistance", where) ?? 0,
                 LodBias = d.Float(b, "lodBias", where) ?? d.LodBias,
                 LodScale = d.Float(b, "lodScale", where) ?? d.LodScale,
-                DoorOpen = Clip(b.Element("DoorOpen")), DoorClose = Clip(b.Element("DoorClose")), Working = Clip(b.Element("Working")),
+                Clips = d.ClipsOf(b, where),
                 Production = d.Production(b.Element("Production"), where),
             };
         }
         return d;
+    }
 
-        BuildingClip? Clip(XElement? e)
+    // every child with a file is a clip named by its element (the original's DoorOpen, DoorClose and Working, a mod's own);
+    // the first of a name is used
+    Dictionary<string, BuildingClip> ClipsOf(XElement b, string where)
+    {
+        var clips = new Dictionary<string, BuildingClip>(StringComparer.Ordinal);
+        foreach (var e in b.Elements())
         {
-            if (((string?)e?.Attribute("file"))?.Trim() is not { Length: > 0 } file) return null;
-            var events = new List<AnimationEvent>();
-            foreach (var c in e!.Elements())
+            if (((string?)e.Attribute("file"))?.Trim() is not { Length: > 0 } file) continue;
+            string name = e.Name.LocalName;
+            if (clips.ContainsKey(name))
             {
-                if (c.Name.LocalName is not ("Sound" or "Particle")) continue;
-                string at = $"{e.Name.LocalName} {file}: <{c.Name.LocalName}>";
-                events.Add(new AnimationEvent(c.Name.LocalName, d.Float(c, "start", at) ?? 0, d.Float(c, "duration", at) ?? 0,
-                    ((string?)c.Attribute("name"))?.Trim() ?? "", (string?)c.Attribute("slot"), d.Offset(c, at)));
+                Problems.Add($"buildings.xml: {where} <{name}> twice: the first is used");
+                continue;
             }
-            return new BuildingClip(file, events);
+            var events = new List<AnimationEvent>();
+            foreach (var c in e.Elements())
+            {
+                string at = $"{name} {file}: <{c.Name.LocalName}>";
+                events.Add(new AnimationEvent(c.Name.LocalName, Float(c, "start", at) ?? 0, Float(c, "duration", at) ?? 0,
+                    ((string?)c.Attribute("name"))?.Trim() ?? "", (string?)c.Attribute("slot"), Offset(c, at))
+                    { Attributes = AnimationEvent.AttributesOf(c) });
+            }
+            bool door = ((string?)e.Attribute("slot"))?.Trim() switch
+            {
+                "door" => true,
+                "work" => false,
+                null or "" => name is BuildingClip.DoorOpen or BuildingClip.DoorClose,
+                var other => Unknown(other),
+            };
+            clips[name] = new BuildingClip(name, file, events) { Door = door };
+
+            bool Unknown(string slot)
+            {
+                Problems.Add($"buildings.xml: {where} <{name} slot=\"{slot}\">: no such slot (door, work): the work slot is used");
+                return false;
+            }
         }
+        return clips;
     }
 
     BuildingProduction? Production(XElement? p, string where)

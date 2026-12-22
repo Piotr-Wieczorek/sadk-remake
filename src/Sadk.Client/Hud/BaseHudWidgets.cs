@@ -41,6 +41,12 @@ namespace Core.Game.Rendering.Hud;
 /// <item><term>420 <c>questInfo</c></term><description><see cref="QuestLinesWidget"/>, under the HUD root</description></item>
 /// <item><term>430 <c>chat</c></term><description><see cref="ChatWidget"/>, under the HUD root</description></item>
 /// <item><term>440 <c>tutorial</c></term><description><see cref="TutorialWidget"/>, under the HUD root, hidden</description></item>
+/// <item><term>500 <c>playerComponents</c></term><description><see cref="PlayerComponentsWidget"/>, under the HUD root, hidden:
+/// the local player's components (the remake's own element, core.game's <c>patches/component-panels.xml</c>)</description></item>
+/// <item><term>510 <c>btComponents</c></term><description><see cref="ComponentsButtonWidget"/>, in the top bar: the player's
+/// components (the remake's own)</description></item>
+/// <item><term>520 <c>worldComponents</c></term><description><see cref="WorldComponentsWidget"/>, the quest log's child: the
+/// world's components (the remake's own)</description></item>
 /// </list>
 /// The order is the frame's drawing order: <c>btStatistics</c> is built after the message list, so its panel lies over the
 /// list as before, and stays the fourth child of <c>selectionBorder</c>. What a widget needs built before it it names as its
@@ -87,5 +93,9 @@ public static class BaseHudWidgets
         to.Register(HudWidgets.Registry, QuestLinesWidget.ElementName, () => new QuestLinesWidget(), 420);
         to.Register(HudWidgets.Registry, ChatWidget.ElementName, () => new ChatWidget(), 430);
         to.Register(HudWidgets.Registry, TutorialWidget.ElementName, () => new TutorialWidget(), 440, after: ChatWidget.ElementName);
+        // the remake's own: the components' panels (core.game's patches/component-panels.xml; docs/remake/mod-api.md §5.6)
+        to.Register(HudWidgets.Registry, PlayerComponentsWidget.ElementName, () => new PlayerComponentsWidget(), 500);
+        to.Register(HudWidgets.Registry, ComponentsButtonWidget.ElementName, () => new ComponentsButtonWidget(), 510, after: PlayerComponentsWidget.ElementName);
+        to.Register(HudWidgets.Registry, WorldComponentsWidget.ElementName, () => new WorldComponentsWidget(), 520, after: QuestLogWidget.ElementName);
     }
 }

@@ -7,8 +7,9 @@ namespace Core.Game.Rendering.Hud;
 
 /// <remarks>
 /// <para>
-/// Page 0 (hud-panels.md §3.1.4, §3.1.6): the player rows playerInfo0..5 (nMenu::StatsPlayerInfo) and the player graph
-/// (nMenu::StatsGraphPlayers).
+/// Page 0 (hud-panels.md §3.1.4, §3.1.6): the player rows playerInfo0..5 (nMenu::StatsPlayerInfo), the remake's playerInfo6
+/// and 7 with the slider that scrolls them (core.game's patches/statistics-players.xml, <see cref="Panels.PlayerCardStrip"/>),
+/// and the player graph (nMenu::StatsGraphPlayers).
 /// </para>
 /// </remarks>
 public sealed partial class StatisticsPanel
@@ -21,18 +22,24 @@ public sealed partial class StatisticsPanel
         public Control? Avatar;
         public required string TextFriendly, TextInWar;
         public required Color ColRed, ColGreen;
+        // the name the label shows, as RefreshPlayerRows was given it (null: nothing set yet): the text is set, and a key
+        // translated, only when the name, whether it is a key, or the language changed (_Notification)
+        public string? ShownName;
+        public bool ShownNameIsKey;
     }
 
     readonly List<PlayerRow> playerRows = new();
     readonly List<UiGraph> curves = new();
     readonly List<int> shownPlayers = new();
-    readonly bool[] graphEnabled = Enumerable.Repeat(true, 8).ToArray();
+    bool[] graphEnabled = [];
+    Panels.PlayerCardStrip? cardStrip;
     GraphAxes playerAxes = new();
     UiCombo? filter;
     int category, range = 60;
 
     /// <summary>
-    /// The category shown (0..7, <c>StatsGraphPlayers +0x2b34</c>).
+    /// The category shown (<c>StatsGraphPlayers +0x2b34</c>): the series' id, 0..7 the original's, a mod's from 8
+    /// (<see cref="FilterSeries"/>).
     /// </summary>
     public int Category => category;
 
@@ -52,19 +59,21 @@ public sealed partial class StatisticsPanel
     public IReadOnlyList<UiGraph> Curves => curves;
 
     /// <summary>
-    /// <c>OnXmlLoaded</c> S 006225d0: <c>contPlayerInfo</c> on page 0, and the six rows under it (<c>StatsPlayerInfo::ctor</c>
-    /// S 00645650 with the ids 0..5: the avatar attached first, then <c>name</c>, <c>state</c>, <c>playerButton</c>,
+    /// <c>OnXmlLoaded</c> S 006225d0: <c>contPlayerInfo</c> on page 0, and the rows under it, one per <c>playerInfo&lt;i&gt;</c> of
+    /// the layout from 0 on (the original's six, <c>StatsPlayerInfo::ctor</c> S 00645650 with the ids 0..5, and the two of
+    /// core.game's patch; row <c>i</c> shows slot <c>i</c>): the avatar attached first, then <c>name</c>, <c>state</c>, <c>playerButton</c>,
     /// <c>textEmpty</c>, so the button draws over the avatar), each loaded from the shared <c>playerInfo</c> and then its own
     /// <c>playerInfo&lt;i&gt;</c>
     /// (<c>StatsPlayerInfo::LoadFromXml</c> S 006458a0: the picture, the members <c>name</c>, <c>state</c>, <c>playerButton</c>,
     /// <c>textEmpty</c>, the strings <c>textFriendly</c>, <c>textInWar</c>, the colours <c>colRed</c>, <c>colGreen</c>, and
-    /// <c>avatar</c>).
+    /// <c>avatar</c>). The rows that stand inside <c>contPlayerInfo</c> show at once; a match of more players scrolls them by the
+    /// container's slider <c>playerScroll</c> (<see cref="Panels.PlayerCardStrip"/>).
     /// </summary>
     void BuildPlayers(UiElement root, Control page)
     {
         var cont = ui.Build(root.Child("contPlayerInfo"), page, page.Size, "picture");
         var shared = root.Child("playerInfo");
-        for (int i = 0; i < StatisticsRules.PlayerRows; i++)
+        for (int i = 0; root.Child($"playerInfo{i}").Exists; i++)
         {
             int id = i;
             var e = shared.Then(root.Child($"playerInfo{i}"));
@@ -101,25 +110,40 @@ public sealed partial class StatisticsPanel
             }
             playerRows.Add(row);
         }
+        cardStrip = new Panels.PlayerCardStrip(cont, playerRows.Select(r => r.Root).ToList(),
+            cont.FindChild("playerScroll", true, false) as UiSlider);
     }
 
     /// <summary>
     /// <c>StatisticPanel::OnButtonClick</c> S 00621910, a row's button: <c>graphEnabled[playerId]</c> takes the button's marked
-    /// state and the graph refreshes. Rows exist for the ids 0..5 only, so the curves of players 6 and 7 cannot be switched off.
+    /// state and the graph refreshes.
     /// </summary>
     void PlayerSwitched(int id, bool marked)
     {
+        if (id >= graphEnabled.Length) return;
         graphEnabled[id] = marked;
         RefreshPlayerGraph(Shown());
     }
 
     /// <summary>
-    /// A row's switch as a click on it (unattended runs).
+    /// A row's switch as a click on it (unattended runs); a row out of view is scrolled into it first.
     /// </summary>
     public void ClickPlayerRow(int row)
     {
-        if (row >= 0 && row < playerRows.Count && playerRows[row].Button is { Visible: true } b) b.EmitSignal(BaseButton.SignalName.Pressed);
+        if (row < 0 || row >= playerRows.Count) return;
+        cardStrip?.Reveal(row);
+        if (playerRows[row].Button is { Visible: true } b) b.EmitSignal(BaseButton.SignalName.Pressed);
     }
+
+    /// <summary>
+    /// The player rows shown (the ones that fit, or every row of the layout in a match of more players) and the first in view.
+    /// </summary>
+    public (int Shown, int Fits, int First) PlayerCardsShown => cardStrip is { } s ? (s.Shown, s.Fits, s.First) : (0, 0, 0);
+
+    /// <summary>
+    /// Scrolls the player rows so that row <paramref name="row"/> is in view (unattended runs).
+    /// </summary>
+    public void RevealPlayerRow(int row) => cardStrip?.Reveal(row);
 
     /// <summary>
     /// The switch of player <paramref name="id"/>'s curve (<c>graphEnabled</c>).
@@ -127,18 +151,24 @@ public sealed partial class StatisticsPanel
     public bool CurveEnabled(int id) => id >= 0 && id < graphEnabled.Length && graphEnabled[id];
 
     /// <summary>
-    /// <c>StatsPlayerInfo::Refresh</c> S 00645400 for the six rows (every frame): a row whose player is listed
+    /// <c>StatsPlayerInfo::Refresh</c> S 00645400 for the rows shown (every frame; <see cref="Panels.PlayerCards.Needed"/> says how
+    /// many the match's players need, <see cref="Panels.PlayerCardStrip.Show"/> shows them): a row whose player is listed
     /// (<c>StatisticsRules.Shows</c>) shows the display name (<c>Player_GetDisplayName</c> S 00645da0,
     /// <c>DiplomacyRules.DisplayName</c>) in the player's interface colour (S 0060ee20), the state <c>textInWar</c> in
     /// <c>colRed</c> when the viewer is an enemy of the player (<c>Player::IsEnemyOf</c> S 005be280), else <c>textFriendly</c> in
-    /// <c>colGreen</c>, the switch and the avatar, with <c>textEmpty</c> hidden; any other row only <c>textEmpty</c>.
+    /// <c>colGreen</c>, the switch and the avatar, with <c>textEmpty</c> hidden; any other row only <c>textEmpty</c>. The name's
+    /// text is set when the name or the language changed, so a frame that changes nothing makes no string; what the row shows
+    /// is the same.
     /// </summary>
+    [Sadk.Engine.HotPath]
     void RefreshPlayerRows()
     {
         if (!PlayerTable.IsSlot(local)) return;
         var me = players.Of(local);
         var setup = World.Setup;
-        for (int i = 0; i < playerRows.Count; i++)
+        cardStrip?.Show(Panels.PlayerCards.Needed(players, map));
+        int rows = cardStrip?.Shown ?? playerRows.Count;
+        for (int i = 0; i < rows; i++)
         {
             var row = playerRows[i];
             var p = players.Of(i);
@@ -154,7 +184,13 @@ public sealed partial class StatisticsPanel
             {
                 var (text, isKey) = DiplomacyRules.DisplayName(p, local, map.MapType, setup.Network);
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
-                name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
+                if (text != row.ShownName || isKey != row.ShownNameIsKey)
+                {
+#pragma warning disable SADK1004, SADK1009 // a key is translated only when the name or the language changed
+                    name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
+#pragma warning restore SADK1004, SADK1009
+                    (row.ShownName, row.ShownNameIsKey) = (text, isKey);
+                }
                 var c = CurveColour(uiColours, colours.IndexOf(i));
                 name.SelfModulate = c;
             }
@@ -168,6 +204,16 @@ public sealed partial class StatisticsPanel
         }
     }
 
+    /// <summary>
+    /// A change of the language (<c>TranslationServer.SetLocale</c>, Godot's <c>NOTIFICATION_TRANSLATION_CHANGED</c>) sets the
+    /// player rows' names again at the next refresh, a key translated into the new language.
+    /// </summary>
+    public override void _Notification(int what)
+    {
+        if (what != NotificationTranslationChanged) return;
+        foreach (var row in playerRows) row.ShownName = null;
+    }
+
     static void Show(Control? c, bool visible)
     {
         if (c is not null && c.Visible != visible) c.Visible = visible;
@@ -175,7 +221,8 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>contGraphPlayers</c> and <c>graphPlayers</c> on page 0 with the curves <c>graph0..7</c> (<c>StatsGraphPlayers::LoadFromXml</c>
-    /// S 006435c0), the axis labels, the slider (<c>BindWidgets</c> S 00622380) and the filter.
+    /// S 006435c0; one per <c>graph&lt;i&gt;</c> of the layout, curve <c>i</c> slot <c>i</c>'s), the axis labels, the slider
+    /// (<c>BindWidgets</c> S 00622380) and the filter.
     /// </summary>
     void BuildPlayerGraph(UiElement root, Control page)
     {
@@ -183,12 +230,13 @@ public sealed partial class StatisticsPanel
         var cont = ui.Build(contElement, page, page.Size, "picture");
         var graphElement = root.Child("graphPlayers");
         var graph = ui.Build(graphElement, cont, cont.Size, "picture");
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; graphElement.Child($"graph{i}").Exists; i++)
         {
             var curve = UiGraph.Make(ui, graphElement.Child($"graph{i}"), graph, graph.Size);
             curve.Visible = false;
             curves.Add(curve);
         }
+        graphEnabled = Enumerable.Repeat(true, Math.Max(curves.Count, playerRows.Count)).ToArray();
         playerAxes = AxisLabels(graphElement, graph);
         if (cont.FindChild("timeScaling", true, false) is UiSlider slider)
             slider.ValueChanged += v => SetPlayerRange(StatisticsCurves.TimeRange(v));
@@ -200,7 +248,7 @@ public sealed partial class StatisticsPanel
             place.QueueFree();
             var combo = filter = ui.Build<UiCombo>(contElement.Child("filter"), holder, holder.Size);
             combo.PopupLayer = this;
-            combo.ItemSelected += Choose;
+            FilterBuilt(combo);
         }
     }
 
@@ -218,15 +266,21 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>StatsGraphPlayers::SetStatisticCategory</c> S 00642d60 and the refresh (<c>OnButtonClick</c> S 00621910, a filter entry):
-    /// the eight point lists emptied, the index stored.
+    /// the eight point lists emptied, the index stored. <paramref name="series"/> is the series' id; one no filter entry shows
+    /// (<see cref="FilterSeries"/>) changes nothing.
     /// </summary>
     public void Choose(int series)
     {
-        if (series < 0 || series >= StatisticsCurves.Series) return;
+        if (EntryOf(series) < 0)
+        {
+            // a mod's series before the match's series are known: chosen when they are, if the match has it
+            if (filterListed is null && series >= layoutEntries) wanted = series;
+            return;
+        }
         foreach (var c in curves) c.ClearPoints();
         category = series;
         AskAnew();
-        if (filter is not null && filter.Selected != series) filter.Selected = series;
+        if (filter is not null && filter.Selected != EntryOf(series)) filter.Selected = EntryOf(series);
         RefreshPlayerGraph(Shown());
     }
 
@@ -247,6 +301,8 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void RefreshPlayerGraph(StatisticsShown? answer)
     {
+        // the filter's entries for the match's mod series; a graph whose series is no entry any more chose series 0 and asked anew
+        if (answer is not null && RefreshFilterEntries(answer)) return;
         RefreshTimeLabels(playerAxes, range);
         if (!PlayerTable.IsSlot(local)) return;
         var me = players.Of(local);

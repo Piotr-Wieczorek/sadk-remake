@@ -20,7 +20,7 @@ public sealed class UiAutomation
 {
     readonly Node owner;
     readonly MapRenderer renderer;
-    readonly ISimHost host;
+    readonly IMatchHost host;
     readonly IntentEmitter intents;
     readonly int local;
     readonly Selection.MenuSelection questions;
@@ -33,7 +33,7 @@ public sealed class UiAutomation
     /// <param name="local">the local player</param>
     /// <param name="questions">the selection, through which the world is asked once (<see cref="Selection.MenuSelection.Ask{TResult}(Func{IWorldView, TResult}, Action{TResult})"/>:
     /// whose settler or ship a drawn one is)</param>
-    public UiAutomation(Node owner, MapRenderer renderer, ISimHost host, IntentEmitter intents, int local, Selection.MenuSelection questions)
+    public UiAutomation(Node owner, MapRenderer renderer, IMatchHost host, IntentEmitter intents, int local, Selection.MenuSelection questions)
     {
         this.questions = questions;
         this.owner = owner;
@@ -132,7 +132,7 @@ public sealed class UiAutomation
         }
         var drawn = new List<long>();
         foreach (var r in characters.Records)
-            if (r.Spec.Family == Characters.CharacterFamily.Ship && r.Visual is { } v && v.Look.Levels.Length > 0) drawn.Add(r.Id);
+            if (r.Visual is { Class.Pick: Characters.CharacterPick.Hull } v && v.Look.Levels.Length > 0) drawn.Add(r.Id);
         // the hull's box centre in the world (the ship's drawn place)
         void Point(long id) =>
             then(id >= 0 && owner.GetViewport().GetCamera3D() is { } camera && WorldPicks.ShipBounds(characters, id, renderer.Clock.Game) is { } box

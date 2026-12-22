@@ -184,6 +184,15 @@ public interface IListeningLink : INetLink
 public interface IRejoinLink : INetLink
 {
     /// <summary>
+    /// The match this link's ways back belong to (<see cref="SessionDescription.MatchId"/>; the session sets it once the host's
+    /// description came, and on every link it makes of this one): a connection that comes back to a slot (<see cref="Rejoin"/>)
+    /// names it, and a host whose greeting names another match is no host of this one: the try ends as a host that refused it.
+    /// A link made by <see cref="IHostLink.BecomeClient"/> or <see cref="BecomeHost"/> keeps it. <see cref="Guid.Empty"/>: not bound,
+    /// as a link before its session knows the match.
+    /// </summary>
+    Guid Match { get; set; }
+
+    /// <summary>
     /// The host the link reached last, null before it reached one.
     /// </summary>
     System.Net.IPEndPoint? HostEndPoint { get; }
@@ -220,9 +229,19 @@ public interface IRejoinLink : INetLink
 public interface IHostLink : INetLink
 {
     /// <summary>
-    /// Tries whether a host that takes players back is at <paramref name="host"/>, from the host's own socket: a connection that
-    /// comes back to a slot, closed again once it is answered (<see cref="NetLinkEventKind.HostFound"/>); a try that is not answered
-    /// reports nothing. A try to an address already being tried is left as it is.
+    /// The match this host serves (<see cref="SessionDescription.MatchId"/>, set by the session): it takes back only a connection
+    /// that comes back to a slot of this match (a player's <see cref="IRejoinLink.Rejoin"/>, another host's <see cref="Probe"/>) and
+    /// refuses one that names another, and its greeting names it. A link made by <see cref="BecomeClient"/> or
+    /// <see cref="IRejoinLink.BecomeHost"/> keeps it.
+    /// </summary>
+    Guid Match { get; set; }
+
+    /// <summary>
+    /// Tries whether a host of this link's <see cref="Match"/> that takes players back is at <paramref name="host"/>, from the host's
+    /// own socket: a connection that comes back to a slot of the match, closed again once it is answered
+    /// (<see cref="NetLinkEventKind.HostFound"/>). A try that is not answered, an answer that names another match or none, one that
+    /// does not read, and one that comes after this link stopped trying (it gave way, <see cref="BecomeClient"/>) report nothing. A
+    /// try to an address already being tried is left as it is.
     /// </summary>
     void Probe(System.Net.IPEndPoint host, LinkPath path);
 

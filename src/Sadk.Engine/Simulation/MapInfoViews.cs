@@ -7,6 +7,7 @@ namespace Sadk.Engine.Simulation;
 /// start positions.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IMapInfoView
 {
     /// <summary>
@@ -39,6 +40,7 @@ public interface IMapInfoView
 /// no random draw.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IBuildingPlacementQueries
 {
     /// <summary>

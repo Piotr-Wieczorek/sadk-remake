@@ -272,6 +272,13 @@ loop's user instructions, median of three:
 | with the wild animal's direct path | 94.9 G | −0.7 % |
 | with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0; a series of its own against the before's 95.3 G) | 94.0 G | −1.4 % |
 
+core.game's render inputs on the generated change streams (mod-api.md §5.3, the direct path) against the build before them
+(900c3d5d), alternating, median of three, `--stream --events --gc`, [measured] 2026-12-21: the megagrid 92.92 G to 92.98 G
+(+0.06 %, cycles 57.6 G to 57.4 G), the same events (130,773), 3.6 KB allocated a tick and a mean tick of 0.97 ms in both.
+On `MP_6P_ship_ahoi` the run took 0.95 % more user instructions, all of it in the JIT's compiling (`libclrjit` 42.0 % to 42.4 %
+of the samples; the game's managed code took 2 % fewer); the same events (303,849), 3.0 KB a tick and a mean tick of
+0.36 ms in both.
+
 On `MP_6P_ship_ahoi` (the same set-up) the simulation thread's instructions by method, `perf record -e instructions:u -c
 500009`, the samples of the game's managed code (the headless runner's report left out; the JIT's and the runtime's native
 code is not counted, it is mostly the start-up's compiling), median of three runs per build, the builds of a round run side

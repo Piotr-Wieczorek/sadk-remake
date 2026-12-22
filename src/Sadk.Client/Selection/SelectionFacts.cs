@@ -15,7 +15,15 @@ namespace Core.Game.Rendering.Selection;
 /// (<see cref="SelectionAction.Availability"/>). A hidden button has no action.
 /// </summary>
 [ModApi(Since = "0.3")]
-public readonly record struct ActionFact(string? Action, string? Shown, bool Available, int Code);
+public readonly record struct ActionFact(string? Action, string? Shown, bool Available, int Code)
+{
+    /// <summary>
+    /// The failure text of an unavailable action's code that the layout's texts lack (<see cref="SelectionAction.FailureOf"/>),
+    /// null for none.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? Failure { get; init; }
+}
 
 /// <summary>
 /// What the menu selection becomes for a game selection (<c>RefreshFromGameSelection</c> S 00617800 with
@@ -186,8 +194,18 @@ static class SelectionReads
     {
         if (action is null) return default;
         string shown = SelectionActions.Find(action) is { } a ? a.ShownFor(reader) : action;
-        var (available, code) = SelectionActions.Find(shown) is { } s ? s.AvailableFor(reader) : (false, -1);
-        return new ActionFact(action, shown, available, code);
+        return Fact(reader, action, shown);
+    }
+
+    /// <summary>
+    /// The availability of the action <paramref name="shown"/> on a button of <paramref name="action"/>, with the failure text
+    /// of its own for an unavailable code (<see cref="SelectionAction.FailureOf"/>).
+    /// </summary>
+    public static ActionFact Fact(MenuSelection reader, string? action, string shown)
+    {
+        if (SelectionActions.Find(shown) is not { } s) return new ActionFact(action, shown, false, -1);
+        var (available, code) = s.AvailableFor(reader);
+        return new ActionFact(action, shown, available, code) { Failure = available ? null : s.FailureFor(reader, code) };
     }
 }
 
@@ -317,7 +335,6 @@ sealed record SelectionAvailabilityQuery(SelectionState State, string Action, Se
     {
         var reader = MenuSelection.Reader(Decisions);
         reader.Load(live, State);
-        var (available, code) = SelectionActions.Find(Action) is { } a ? a.AvailableFor(reader) : (false, -1);
-        return new ActionFact(Action, Action, available, code);
+        return SelectionReads.Fact(reader, Action, Action);
     }
 }

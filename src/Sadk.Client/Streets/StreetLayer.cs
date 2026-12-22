@@ -10,6 +10,7 @@ namespace Core.Game.Rendering.Streets;
 /// <summary>
 /// A street as the layer draws it: its id, owner, cell path and type.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record StreetSpawn(long Id, int Owner, IReadOnlyList<MapPos> Path, StreetType Type);
 
 /// <summary>
@@ -17,12 +18,14 @@ public sealed record StreetSpawn(long Id, int Owner, IReadOnlyList<MapPos> Path,
 /// S 006aa7b0): the building's id, its owner, the entrance flag's cell (<c>NNet::Flag +0x28</c> through the building's
 /// <c>entranceFlagRef</c> +0xa0) and the building's anchor cell (<c>NVillage::Building +0x20</c>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record DoorPathSpawn(long Building, int Owner, MapPos Flag, MapPos Anchor);
 
 /// <summary>
 /// The street layer's input (<see cref="StreetLayer"/>), in the simulation's terms only. Calls are made on the main thread
 /// in event order; a call for an unknown id changes nothing.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IStreetSink
 {
     /// <summary>
@@ -62,6 +65,7 @@ public interface IStreetSink
 /// <summary>
 /// What feeds the street layer: the simulation's adapter in a match (<see cref="SimulationStreets"/>), an editor later.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IStreetSource
 {
     /// <summary>
@@ -76,8 +80,11 @@ public interface IStreetSource
 /// after its id), one per flag node (a crossing, named after its cell) and one per building's door path, built on the CPU
 /// when a street is added, removed, upgraded or the terrain under it changes, static otherwise.
 /// <list type="bullet">
-/// <item><description>Streets of type 0 draw with <c>texture0</c>/<c>normal0</c>, upgraded ones (type 1) with set 1: the
-/// upgrade only moves the street to the kind-1 list (<c>StreetRenderer::PromoteStreetToKind1</c> S 006c39f0), with no
+/// <item><description>A street draws by the look of its kind (<see cref="StreetLooks"/>, <c>visuals/streets.xml</c>; by its
+/// number through the match's kinds, <see cref="StreetLookTable"/>): the base game's land street (type 0) with
+/// <c>texture0</c>/<c>normal0</c>, the upgraded one (type 1) with set 1, the water street (type 2) as buoys, the sea street
+/// (type 3) not at all; a kind without a look with the document's default. The upgrade only moves the street to its
+/// kind's upgrade, the kind-1 list for the base game's (<c>StreetRenderer::PromoteStreetToKind1</c> S 006c39f0), with no
 /// transition.</description></item>
 /// <item><description>A flag node, and so a crossing, exists only where a land, upgraded or water street ends [known:
 /// <c>CreateFlagNode</c> S 0069ecc0 is called only by <c>StreetSet::AttachFlagNodes</c> S 0069eeb0, whose only caller is
@@ -147,6 +154,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     readonly List<DoorRecord> leavingDoors = new();
     readonly List<string> log = new();
     readonly ShaderMaterial?[] materials = new ShaderMaterial?[4];
+    // the strips of looks with textures of their own, by their textures and set; the street shader they are made with
+    readonly Dictionary<(string? Texture, string? Normal, bool Paved), ShaderMaterial?> ownMaterials = new();
+    Shader? stripShader;
+    // the looks of the shown map's street kinds (visuals/streets.xml), by street number
+    StreetLookTable? looks;
     ShaderMaterial? buoyMaterial;
     Mesh? buoyMesh;
     MapRenderer? renderer;
@@ -159,8 +171,14 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         ShadowCasters.CastSetting(renderer?.Settings.ShadowQuality ?? ShadowCasters.MaxLevel, ShadowCasters.Buoys);
     MapData? map;
     StreetGfx? gfx;
-    IStreetSource? source;
-    IDisposable? connection;
+    // the layer's sources in the order they came (AddSource), each with its connection while a map is shown
+    readonly List<SourceLink> sources = new();
+
+    sealed class SourceLink(IStreetSource source)
+    {
+        public readonly IStreetSource Source = source;
+        public IDisposable? Connection;
+    }
     // the terrain surface the meshes lie on (MapGeometry.HeightMode when they were built) and the levels they follow
     // (MapGeometry.Lod)
     Terrain.SurfaceMode heightMode;
@@ -217,20 +235,30 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     public Node3D? Root { get; private set; }
 
     /// <summary>
-    /// What feeds the layer; set before or after a map is shown.
+    /// Adds a source the layer draws streets and door paths from (docs/remake/mod-api.md §5.5): in a match the match's
+    /// <see cref="IStreetSource"/> (core.game's feed of the tick records, or what a mod's match service put over it), and any of
+    /// a mod's own beside it, each with ids of its own. Added before or after a map is shown; the layer connects to every source
+    /// while a map is shown, in the order they came. Disposing the result disconnects the source and takes it away.
     /// </summary>
-    public IStreetSource? Source
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public IDisposable AddSource(IStreetSource source)
     {
-        get => source;
-        set
+        ArgumentNullException.ThrowIfNull(source);
+        var link = new SourceLink(source);
+        sources.Add(link);
+        if (map is not null) link.Connection = source.Connect(this);
+        return new Undo(() =>
         {
-            if (source == value) return;
-            connection?.Dispose();
-            connection = null;
-            source = value;
-            if (map is not null && source is not null) connection = source.Connect(this);
-        }
+            link.Connection?.Dispose();
+            link.Connection = null;
+            sources.Remove(link);
+        });
     }
+
+    /// <summary>
+    /// The sources the layer draws from now, in their order.
+    /// </summary>
+    public IReadOnlyList<IStreetSource> Sources => sources.ConvertAll(l => l.Source);
 
     public int Count => streets.Count;
 
@@ -283,6 +311,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         if (fog is not null) fog.Changed += FogChanged;
         var rc = renderer.Context;
         gfx = map.Settings.Street;
+        var lookDocument = StreetLooks.Of(rc);
+        log.AddRange(lookDocument.Problems);
+        looks = new StreetLookTable(lookDocument, map.StreetKinds, log.Add);
         heightMode = map.Geometry.HeightMode;
         lod = map.Geometry.Lod;
         nodes.SetLook(renderer.Settings.StreetCrossings, null);
@@ -299,6 +330,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             else
                 try { shader = rc.Assets.Load<Shader>(path, Sadk.Engine.Assets.AssetKinds.Shader); }
                 catch (Sadk.Engine.Assets.AssetLoadException x) { log.Add($"{path}: {x.Message}"); }
+            stripShader = shader;
             if (shader is not null)
             {
                 // the original's order in pass RenderStreet: kind-1 streets, kind-0 streets, kind-1 crossings, kind-0 crossings,
@@ -312,7 +344,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             }
             LoadBuoy(rc, shaderMap);
         }
-        if (source is not null) connection = source.Connect(this);
+        // a source may add another while it connects: the list is walked by index
+        for (int i = 0; i < sources.Count; i++) sources[i].Connection ??= sources[i].Source.Connect(this);
     }
 
     /// <summary>
@@ -384,8 +417,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     public void Clear()
     {
         if (fog is not null) fog.Changed -= FogChanged;
-        connection?.Dispose();
-        connection = null;
+        foreach (var link in sources)
+        {
+            link.Connection?.Dispose();
+            link.Connection = null;
+        }
         // a running lay finishes unseen: its results are not read, and it keeps the arrays it writes to itself
         if (layWork is not null)
         {
@@ -416,6 +452,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             Root = null;
         }
         Array.Clear(materials);
+        ownMaterials.Clear();
+        stripShader = null;
+        looks = null;
         buoyMaterial = null;
         buoyMesh = null;
         map = null;
@@ -425,7 +464,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
 
     public void Report(List<string> lines)
     {
-        lines.Add($"streets: {streets.Count} ({streets.Values.Count(r => r.Spawn.Type == StreetType.Water)} water), " +
+        lines.Add($"streets: {streets.Count} ({streets.Values.Count(r => LookOf(r.Spawn.Type).Buoys)} with buoys), " +
                   $"crossings: {nodes.Count}, door paths: {doors.Count}");
         lines.Add($"street lays: {laysStarted[(int)LayKind.Street]} streets, {laysStarted[(int)LayKind.Crossing]} crossings, " +
                   $"{laysStarted[(int)LayKind.Door]} door paths");
@@ -535,12 +574,14 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     public void Add(StreetSpawn street)
     {
         if (map is null || Root is null || street.Path.Count < 2 || streets.ContainsKey(street.Id)) return;
-        // a sea street raises no "street added"; one that came anyway has neither a strip nor flag nodes
-        if (street.Type == StreetType.Sea) return;
+        // a sea street raises no "street added"; one that came anyway, or of another kind whose look is not drawn, has
+        // neither a strip nor flag nodes
+        var look = LookOf(street.Type);
+        if (!look.Drawn) return;
         var r = new StreetRecord(street);
         streets[street.Id] = r;
         // StreetSet::AttachFlagNodes S 0069eeb0: the nodes on the first and the last cell and their kinds (FlagNodes.Add)
-        nodes.Add(street.Id, street.Path[0], street.Path[^1], street.Type);
+        nodes.Add(street.Id, street.Path[0], street.Path[^1], look.Paved);
         Rebuild(r);
         RefreshNodes(street.Path[0], street.Path[^1], street.Id);
     }
@@ -558,7 +599,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     public void Upgrade(long id)
     {
         if (!streets.TryGetValue(id, out var r)) return;
-        r.Spawn = r.Spawn with { Type = StreetType.Upgraded };
+        r.Spawn = r.Spawn with { Type = looks?.UpgradeOf(r.Spawn.Type) ?? StreetType.Upgraded };
         Rebuild(r);
         // StreetSet::PromoteStreetToKind1 S 0067f1a0: both flag nodes become kind-1 crossings
         changedKinds.Clear();
@@ -627,16 +668,43 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     void Rebuild(StreetRecord r)
     {
         if (map is null || Root is null || gfx is null) return;
-        if (r.Spawn.Type == StreetType.Water)
+        var look = LookOf(r.Spawn.Type);
+        if (look.Buoys) BuildBuoys(r);
+        if (look.Strip) dirtyStreets.Add(r.Spawn.Id);
+        // an upgrade to a kind of another look takes what the old one drew away
+        if (!look.Buoys && r.Buoys is not null)
         {
-            BuildBuoys(r);
-            return;
+            r.Buoys.QueueFree();
+            r.Buoys = null;
         }
-        dirtyStreets.Add(r.Spawn.Id);
+        if (!look.Strip && r.Node is not null)
+        {
+            r.Node.QueueFree();
+            r.Node = null;
+            r.WorldKnown = false;
+        }
     }
 
-    // a street's strip: what the lay needs is read here, on the main thread (the trims at shared flag nodes, the type; the
-    // spawn holds the path); the spline and the strip on the drawn surface are built on a worker (Build)
+    // the look of a street number (a plain land strip before a map is shown)
+    StreetLook LookOf(StreetType type) => looks?.Of(type) ?? PlainStrip;
+
+    static readonly StreetLook PlainStrip = new("");
+
+    // a look's strip material: the set's, or one of its own textures over the set's place in the pass order
+    ShaderMaterial? StripMaterial(StreetLook look)
+    {
+        if (look.Texture is null && look.Normal is null) return materials[look.Paved ? 1 : 0];
+        var key = (look.Texture, look.Normal, look.Paved);
+        if (ownMaterials.TryGetValue(key, out var made)) return made;
+        made = renderer is null || stripShader is null ? null
+            : Material(renderer.Context, stripShader, look.Texture ?? (look.Paved ? gfx!.Texture1 : gfx!.Texture0),
+                look.Normal ?? (look.Paved ? gfx!.Normal1 : gfx!.Normal0), PassPriority + (look.Paved ? 0 : 1));
+        ownMaterials[key] = made;
+        return made;
+    }
+
+    // a street's strip: what the lay needs is read here, on the main thread (the trims at shared flag nodes, the
+    // look's material; the spawn holds the path); the spline and the strip on the drawn surface are built on a worker (Build)
     Lay StreetLay(StreetRecord r)
     {
         var spawn = r.Spawn;
@@ -648,7 +716,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             Spawn = spawn,
             TrimStart = nodes.TryGet(path[0], out var s) && s.Streets.Count > 1,
             TrimEnd = nodes.TryGet(path[^1], out var e) && e.Streets.Count > 1,
-            Material = materials[spawn.Type == StreetType.Upgraded ? 1 : 0],
+            Material = StripMaterial(LookOf(spawn.Type)),
         };
     }
 
@@ -713,7 +781,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         int mask = 0;
         foreach (var id in node.Streets)
         {
-            if (!streets.TryGetValue(id, out var r) || r.Spawn.Type != StreetType.Water) continue;
+            if (!streets.TryGetValue(id, out var r) || !LookOf(r.Spawn.Type).AtSeaLevel) continue;
             var path = r.Spawn.Path;
             var next = path[0] == cell ? path[1] : path[^2];
             for (int dir = 0; dir < HexGrid.Directions; dir++)
@@ -779,6 +847,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
                 var r = lay.Street!;
                 var spawn = lay.Spawn!;
                 if (!streets.TryGetValue(spawn.Id, out var shown) || shown != r) return;
+                // upgraded while the lay ran to a kind whose look has no strip (Rebuild took the node away)
+                if (!LookOf(r.Spawn.Type).Strip) return;
                 r.Node = Place(r.Node, r.Node is null ? $"Street {spawn.Id}" : null, arrays, lay.Material);
                 r.WorldKnown = false;
                 if (r.Node is not null)
@@ -845,7 +915,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         }
         int n = 0;
         foreach (var id in dirtyStreets)
-            if (streets.TryGetValue(id, out var r) && r.Spawn.Type != StreetType.Water) laying[n++] = StreetLay(r);
+            if (streets.TryGetValue(id, out var r) && LookOf(r.Spawn.Type).Strip) laying[n++] = StreetLay(r);
         foreach (var cell in dirtyCrossings)
             if (nodes.TryGet(cell, out var node)) laying[n++] = CrossingLay(cell, node);
         foreach (var d in dirtyDoors)

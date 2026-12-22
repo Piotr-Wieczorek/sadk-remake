@@ -40,7 +40,10 @@
 !core.game.freegame.tribefixed	The map sets the tribe of this start position.
 !core.game.freegame.maptribe	The map's tribe
 !core.game.aiProfile	AI profile
-!core.game.aiProfile.default	By level
+!core.game.ai	AI
+!core.game.ai.easy	Easy
+!core.game.ai.medium	Medium
+!core.game.ai.hard	Hard
 !core.game.slotcolumn.more	More ({0})
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Camera
@@ -174,3 +177,7 @@
 !core.game.lobby.loadsave.failed	The save does not read: {0}
 !core.game.lobby.loadsave.refused	The save cannot start this room (no human player, or more players than the room has slots)
 !core.game.lobby.savetip	Save {0} on {1}; {2} computer players come with it. A human of the save nobody takes becomes a computer player.
+!core.game.components	REALM
+!core.game.components.tip	What the mods keep of your realm
+!core.game.components.player	Your realm
+!core.game.components.world	The world

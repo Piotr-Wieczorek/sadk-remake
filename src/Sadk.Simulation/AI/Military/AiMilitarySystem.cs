@@ -649,7 +649,7 @@ public sealed partial class AiMilitarySystem
             float ratio = EstimateStrengthRatio(b, Player.GamePlayer.Index, attackers, defenders);
             if (ratio < 0f) continue;
             if (maxRatio < ratio) maxRatio = ratio;
-            var decision = new AiAttackQuery(Player.GamePlayer.Index, b, profile, ratio);
+            var decision = new AiAttackQuery(Player.GamePlayer.Index, b.Id, b, profile, ratio);
             if (AttackRule.TooWeak(decision))
             {
                 fallback = b.Cell;

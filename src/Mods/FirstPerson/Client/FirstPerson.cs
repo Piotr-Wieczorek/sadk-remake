@@ -282,8 +282,8 @@ public sealed partial class FirstPersonView : Node
         }
         if (!Inside) return;
         // the pause key stays the game's
-        if (e.IsAction(CurrentMatch.PauseAction)) return;
-        if (e.IsActionPressed("ui_cancel"))
+        if (e.IsAction(InputActions.Name(CurrentMatch.PauseAction))) return;
+        if (e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             Leave();

@@ -39,7 +39,7 @@ public sealed class EnvironmentView
         tree = c.Marks.IsInsideTree() ? c.Marks.GetTree() : null;
         if (tree is not null) tree.ProcessFrame += Frame;
         // the maker sees what the map makes: its day and weather whatever the options say
-        if (Layer is { } layer) layer.ShowAll = true;
+        if (Served is { } layer) layer.ShowAll = true;
         Show();
         FollowWater();
     }
@@ -127,13 +127,14 @@ public sealed class EnvironmentView
     public event Action? PreviewChanged;
 
     /// <summary>
-    /// The environment layer of the map view, or null.
+    /// The environment of the map view (its renderer's <see cref="IMapEnvironment"/>, core.game's environment layer or a mod's), or
+    /// null while it shows no map.
     /// </summary>
-    public MapEnvironmentLayer? EnvironmentLayer => Layer;
+    public IMapEnvironment? Environment => Served;
 
     void ShowPreview()
     {
-        if (Layer is not { } l) return;
+        if (Served is not { } l) return;
         l.Preview = previewMinute * 60;
         var hours = State.Env.Extras.Day?.Hours;
         l.HourShown = selectedHour >= 0 && hours is not null && selectedHour < hours.Count ? hours[selectedHour].Hour : null;
@@ -148,11 +149,11 @@ public sealed class EnvironmentView
         set
         {
             probe = value;
-            if (!value && Layer is { } l) l.Probe = null;
+            if (!value && Served is { } l) l.Probe = null;
         }
     }
 
-    MapEnvironmentLayer? Layer => GodotObject.IsInstanceValid(c.Renderer) ? c.Renderer.Layer<MapEnvironmentLayer>() : null;
+    IMapEnvironment? Served => GodotObject.IsInstanceValid(c.Renderer) ? c.Renderer.Services.Get<IMapEnvironment>() : null;
 
     // the state into the shown map (a map that had no environment at all is shown unlit until it gets one of its own)
     void Show()
@@ -163,12 +164,12 @@ public sealed class EnvironmentView
         var env = !shownAtFirst && !State.Own ? null : State.Env;
         if (env is null && c.Shown.Environment is null) return;
         c.Shown.Environment = env;
-        Layer?.Refresh();
+        Served?.Refresh();
     }
 
     void Frame()
     {
-        if (!probe || Layer is not { } layer) return;
+        if (!probe || Served is not { } layer) return;
         layer.Probe = c.Hover is { } h ? ZoneSpace.FromGodot(h.Position) : null;
     }
 
@@ -194,7 +195,7 @@ public sealed class EnvironmentView
         c.Session.History.Changed -= FollowWater;
         if (tree is not null && GodotObject.IsInstanceValid(tree)) tree.ProcessFrame -= Frame;
         tree = null;
-        if (Layer is { } l)
+        if (Served is { } l)
         {
             l.Probe = null;
             l.ShowAll = false;

@@ -44,6 +44,7 @@ public sealed record SpawnTriggered(EntityId Id) : SimEvent;
 /// field's model scale and a disappearing deposit's fade follow.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(DepositShown), typeof(DepositGrowthChanged))]
 public interface IGrowthView
 {
     /// <summary>
@@ -81,6 +82,7 @@ public sealed record DepositGrowthChanged(EntityId Deposit, float Growth, float 
 /// An entity that moves on the map: its motion sample of the last tick (sim-boundary.md §6.2).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(MotionSample))]
 public interface IMotionView
 {
     MotionSample Motion { get; }

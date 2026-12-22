@@ -51,11 +51,12 @@ internal sealed class SlotSet
 
     readonly HashSet<(string, string)> boundSlots;
 
-    SlotSet(IReadOnlyList<Layer> layers, IReadOnlyList<Made?> made, MatchSettings values)
+    SlotSet(IReadOnlyList<Layer> layers, IReadOnlyList<Made?> made, MatchSettings values, IReadOnlySet<string> baseOwners)
     {
         Layers = layers;
         this.made = made;
         Values = values;
+        BaseOwners = baseOwners;
         boundSlots = new HashSet<(string, string)>();
         var bound = new HashSet<string>(StringComparer.Ordinal);
         foreach (var l in layers)
@@ -99,7 +100,30 @@ internal sealed class SlotSet
     /// </summary>
     public Made? Top(string registry, string name) => tops.GetValueOrDefault((registry, name));
 
-    public static SlotSet Empty { get; } = new(Array.Empty<Layer>(), Array.Empty<Made?>(), MatchSettings.From(null));
+    /// <summary>
+    /// The owners whose classes are the base game's (the engine and the built-in mods, <see cref="SimulationSource.BuiltIn"/>):
+    /// a slot whose chain holds only their classes, none of them decided by a match setting, is left out of what a match
+    /// records (<see cref="Recorded"/>; docs/remake/mod-api.md U4). Empty when the resolve was given none: then every slot is
+    /// recorded.
+    /// </summary>
+    public IReadOnlySet<string> BaseOwners { get; }
+
+    /// <summary>
+    /// Whether a match records the chain that <paramref name="top"/> reaches (itself and the layers it wraps, down to the first
+    /// replacement): a layer of an owner beyond the base game is in it, or a layer the match decides (its switch or a parameter
+    /// of a match or a slot setting, <see cref="Layer.MatchBound"/>). A chain of the base game's classes alone records nothing,
+    /// so the base game opening a rule or a piece changes no save's or log's bytes.
+    /// </summary>
+    public bool Recorded(Made top)
+    {
+        for (var m = top; m is not null; m = m.Below)
+            if (m.Layer.MatchBound || !BaseOwners.Contains(m.Layer.Owner)) return true;
+        return false;
+    }
+
+    static readonly IReadOnlySet<string> NoOwners = new HashSet<string>();
+
+    public static SlotSet Empty { get; } = new(Array.Empty<Layer>(), Array.Empty<Made?>(), MatchSettings.From(null), NoOwners);
 
     /// <summary>
     /// The set for a world with <paramref name="settings"/>: this one when no class reads a match setting, else one in which
@@ -117,7 +141,7 @@ internal sealed class SlotSet
             stacked[i] = boundSlots.Contains(slot) ? Make(Layers[i], top.GetValueOrDefault(slot), settings) : made[i];
             if (stacked[i] is { } m) top[slot] = m;
         }
-        return new SlotSet(Layers, stacked, settings);
+        return new SlotSet(Layers, stacked, settings, BaseOwners);
     }
 
     /// <summary>
@@ -138,9 +162,10 @@ internal sealed class SlotSet
     /// switched by a match setting is in the set's recipe, and in this set's stacks while the setting's current value (the
     /// profile's) is on (<see cref="ForMatch"/> binds a world's). Its setting properties are set right after its constructor.
     /// What is wrong is added to <paramref name="diagnostics"/> with the owner, in the words of <paramref name="kind"/>.
+    /// <paramref name="baseOwners"/> are the base game's owners (<see cref="BaseOwners"/>), none when not given.
     /// </summary>
     public static SlotSet Resolve(SlotDiscovery kind, IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings,
-        Diagnostics diagnostics, Func<string, string, object?>? baseOf = null)
+        Diagnostics diagnostics, Func<string, string, object?>? baseOf = null, IReadOnlySet<string>? baseOwners = null)
     {
         var values = MatchSettings.From(settings);
         var contracts = new Dictionary<string, Type>(StringComparer.Ordinal);
@@ -224,7 +249,7 @@ internal sealed class SlotSet
                 (below ?? (accepted[layer.Slot] = new List<Layer>())).Add(layer);
                 if (m is not null) top[layer.Slot] = m;
             }
-        return new SlotSet(layers, made, values);
+        return new SlotSet(layers, made, values, baseOwners ?? NoOwners);
     }
 }
 

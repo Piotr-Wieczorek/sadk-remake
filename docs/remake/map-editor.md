@@ -536,14 +536,14 @@ them (§6.1, SDK guide "Shaders for the world").
   or the sun dragged) stay one step. A map without a file of its own shows `local_enviroment.xml`'s default and gets its file with
   its first change; undoing that takes the file away again. Save and test play write it over the files carried over
   (`EditorSession.ReplacedFiles`). The map view follows every change at once (`EnvironmentView`: the shown map's environment
-  replaced, the environment layer told, `MapEnvironmentLayer.Refresh`).
+  replaced, the environment layer told, `IMapEnvironment.Refresh`).
 - **The dialog** (`EnvironmentDialog`, Edit, Environment and the sun's icon; no Apply, every change is made at once): the map and
   its zones as a list, Add zone (at the view's centre) and Remove zone; for the map the sky dome (`graphics.xml`'s), the light's
   heading and elevation, for a zone its centre (the original's world x, z: Godot's x, −z), inner and outer radius and blend; then
   the values (background and fog colour, ambient light, sunlight, shadow intensity, fog start and end), for a zone each with
   **sets** ticked when the zone names it (a value it does not name shows the map's). Take the game's default puts
   `local_enviroment.xml`'s values in place of the map's own (the zones stay). Presets of kind `environment` keep the map's own
-  values. The probe check box lights the view as at the cursor (`MapEnvironmentLayer.Probe`).
+  values. The probe check box lights the view as at the cursor (`IMapEnvironment.Probe`, on whatever serves the map's environment).
 - **On the map** (the mode `core.mapeditor.environment.zones`, which the dialog chooses while it is open, "Zones on the map"):
   each zone two circles (the chosen one yellow) and a cross at its centre, the sun's arrow on the ground at the view's centre
   pointing the way the light falls. Left click on a free place adds a zone (the map's values; the radii of the zone chosen last,

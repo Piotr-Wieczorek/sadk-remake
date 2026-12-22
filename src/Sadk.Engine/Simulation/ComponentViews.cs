@@ -87,6 +87,7 @@ public sealed record ComponentSection(string Component, string Title, IReadOnlyL
 /// ]]></code>
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IComponentStateView<out TView> where TView : class
 {
     /// <summary>
@@ -102,6 +103,7 @@ public interface IComponentStateView<out TView> where TView : class
 /// (<see cref="ComponentStore"/>); core.game's village offers it as a view of the world.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IComponentView
 {
     /// <summary>

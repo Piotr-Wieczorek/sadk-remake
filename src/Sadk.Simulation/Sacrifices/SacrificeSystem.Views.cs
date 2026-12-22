@@ -76,6 +76,8 @@ public sealed partial class SacrificeSystem : ISacrificesView
     int ISacrificesView.ResearchState(EntityId building, RegistryEntry definition) =>
         BuildingOf(building) is { } b && IsSacrificeBuilding(b) && PlayerTable.IsSlot(b.Owner) ? ResearchState(b, definition.Id) : -1;
 
+    string? ISacrificesView.RefusalText(SacrificeCheck check, int code) => RefusalText(check, code);
+
     float ISacrificesView.Effective(int player, int type) => Modifiers(player).Effective(type);
 
     int ISacrificesView.Flag(int player, int type) => Modifiers(player).Flag(type);

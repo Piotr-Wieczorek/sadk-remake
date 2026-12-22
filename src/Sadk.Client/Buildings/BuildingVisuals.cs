@@ -113,6 +113,15 @@ public sealed class BuildingVisual
     }
 
     /// <summary>
+    /// The frame's material of every stage made now (<see cref="FrameAt"/>), so a site reaching a stage first mid-match does
+    /// not copy the material then (<see cref="BuildingLayer.Prepare"/>).
+    /// </summary>
+    internal void PrepareFrames()
+    {
+        for (int stage = 0; stage <= StageCount; stage++) FrameAt(stage);
+    }
+
+    /// <summary>
     /// The ground decal: the <c>GROUND</c> mesh as triangles in model space (positions, texture coordinates and normals, three
     /// per triangle), its texture and material, or null; laid on the terrain per building (<see cref="HouseDecalSet{TKey}"/>).
     /// A mesh without normals has (0, 1, 0), as <c>TriangleList::AddMeshTransformed</c> S 0076e530 takes
@@ -149,8 +158,9 @@ public sealed class BuildingVisual
     public IReadOnlyList<int> FrameTriangles { get; init; } = Array.Empty<int>();
 
     /// <summary>
-    /// The door clips (slot 0) and the work clip (slot 1), each in a library of its own, keyed <c>DoorOpen</c>,
-    /// <c>DoorClose</c>, <c>Working</c>; null where the type has none.
+    /// The door's clips (slot 0) and the work slot's (slot 1), each slot's in a library of its own, keyed by the clip's name
+    /// (<see cref="BuildingClip"/>: <c>DoorOpen</c> and <c>DoorClose</c> on the door, <c>Working</c> and a mod's own clips on
+    /// the work slot); null where the type has none.
     /// </summary>
     public AnimationLibrary? DoorClips { get; init; }
 
@@ -177,7 +187,8 @@ public sealed class BuildingVisual
 /// <summary>
 /// Resolves building types to <see cref="BuildingVisual"/>s (renderer.md §5.3), once per descriptor: models through the
 /// asset cache, their textures, the shaders <c>visuals/buildings.xml</c> names. A miss (no descriptor, no model, a
-/// surface without a texture) is reported once and left out; nothing is invented in its place.
+/// surface without a texture) is reported once and left out; the layer draws a type without a descriptor with the
+/// document's default (<see cref="BuildingLooks.DefaultBuilding"/>).
 /// </summary>
 public sealed class BuildingVisuals
 {
@@ -242,6 +253,16 @@ public sealed class BuildingVisuals
         ColorMap = rc.Texture(descriptors.ColorMap);
         if (ColorMap is null) Report($"colour map {descriptors.ColorMap} does not load: no colour variation");
     }
+
+    /// <summary>
+    /// <c>visuals/buildings.xml</c> as the visuals read it.
+    /// </summary>
+    public BuildingLooks Looks => looks;
+
+    /// <summary>
+    /// <c>buildings.xml</c> has a descriptor of the name.
+    /// </summary>
+    public bool Describes(string name) => descriptors.Find(name) is not null;
 
     /// <summary>
     /// A building type's visual by its <c>buildings.xml</c> name, or null when it cannot be drawn (reported).
@@ -383,8 +404,8 @@ public sealed class BuildingVisuals
 
         var fire = skeleton is null ? new List<string>() : BuildingRules.FireBoneNames(n => skeleton.FindBone(n) >= 0).ToList();
 
-        var door = ruin ? null : Clips(name, skeleton, ("DoorOpen", d.DoorOpen), ("DoorClose", d.DoorClose));
-        var work = ruin ? null : Clips(name, skeleton, ("Working", d.Working));
+        var door = ruin ? null : Clips(name, skeleton, d.Clips.Values.Where(c => c.Door));
+        var work = ruin ? null : Clips(name, skeleton, d.Clips.Values.Where(c => !c.Door));
         // the two slots play at once; where both move a bone, the later player's pose wins (the original averages them)
         var shared = MovedBones(door).Intersect(MovedBones(work)).ToList();
         if (shared.Count > 0) Report($"{name}: the door and work clips both move {string.Join(", ", shared)}");
@@ -638,13 +659,13 @@ public sealed class BuildingVisuals
     /// channels that stay at the bone's rest value, so the door and work clips of one building move disjoint bones
     /// and play together without blending (renderer.md §13).
     /// </summary>
-    AnimationLibrary? Clips(string name, SadkSkeleton? skeleton, params (string Key, BuildingClip? Clip)[] clips)
+    AnimationLibrary? Clips(string name, SadkSkeleton? skeleton, IEnumerable<BuildingClip> clips)
     {
-        if (skeleton is null || clips.All(c => c.Clip is null)) return null;
+        if (skeleton is null) return null;
         var lib = new AnimationLibrary();
-        foreach (var (key, clip) in clips)
+        foreach (var clip in clips)
         {
-            if (clip is null) continue;
+            string key = clip.Name;
             if (LoadModel(clip.File, name) is not { } model) continue;
             var anim = model.Animations.FirstOrDefault(a => a.Name == skeleton.Name) ?? model.Animations.FirstOrDefault();
             if (anim is null) { Report($"{name}: {clip.File} holds no animation"); continue; }

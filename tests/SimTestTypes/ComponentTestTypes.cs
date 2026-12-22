@@ -108,3 +108,85 @@ public sealed class PlainCounterState(int limit) : SavedComponentState
         if (!Full) Count++;
     }
 }
+
+/// <summary>
+/// The counter on every player (<see cref="IComponentType.AttachTo"/>): its section, its action 1 for the player's holder
+/// (ComponentPanelTests, ComponentActionHolderTests).
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class PlayerCounterType : IComponentType
+{
+    public const string Name = "test.counter.player";
+
+    public string? AttachTo => ComponentHolder.PlayerKind;
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new CounterState(1);
+
+    public CommandResult Validate(ComponentState state, int action, in ComponentContext component, CommandContext command) =>
+        action == 1 ? CommandResult.Ok : CommandResult.Refused("component-action");
+
+    public void Execute(ComponentState state, int action, in ComponentContext component, CommandContext command) => ((CounterState)state).Count = 0;
+}
+
+/// <summary>
+/// The counter on the world (<see cref="IComponentType.AttachTo"/>), counting by 2.
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class WorldCounterType : IComponentType
+{
+    public const string Name = "test.counter.world";
+
+    public string? AttachTo => ComponentHolder.WorldKind;
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new CounterState(2);
+
+    public CommandResult Validate(ComponentState state, int action, in ComponentContext component, CommandContext command) =>
+        action == 1 ? CommandResult.Ok : CommandResult.Refused("component-action");
+
+    public void Execute(ComponentState state, int action, in ComponentContext component, CommandContext command) => ((CounterState)state).Count = 0;
+}
+
+/// <summary>
+/// A component whose state counts how often its section is described (<see cref="DescribedState.Described"/>): what a panel
+/// asks of the world (ComponentPanelTests). Attached by an operation.
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class DescribedType : IComponentType
+{
+    public const string Name = "test.described";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new DescribedState();
+}
+
+/// <summary>
+/// The state of <see cref="DescribedType"/>: one text row; every description counted.
+/// </summary>
+public sealed class DescribedState : ComponentState, IInspectable
+{
+    static int described;
+
+    /// <summary>
+    /// The descriptions of every such state so far (in this process).
+    /// </summary>
+    public static int Described => Volatile.Read(ref described);
+
+    public override void Save(SaveWriter w) { }
+
+    public override void Load(SaveReader r, SaveLoad load) { }
+
+    public override void WriteChecksum(ChecksumWriter w) { }
+
+    public string Title => "!DESCRIBED";
+
+    public void Describe(in ComponentContext component, List<ComponentRow> rows)
+    {
+        Interlocked.Increment(ref described);
+        rows.Add(new ComponentText("!DESCRIBED_ROW"));
+    }
+}

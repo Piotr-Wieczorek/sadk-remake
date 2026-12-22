@@ -252,8 +252,8 @@ public static class SlotControlKinds
 /// The column's place is data: core.game's layout patch (<c>patches/slot-settings.xml</c>) adds the templates
 /// <see cref="Template"/>, <see cref="SlotColumnPlace.ComboTemplate"/> and <see cref="SlotColumnPlace.EditTemplate"/> to both
 /// layouts, and <see cref="Into"/> puts a container of <see cref="Template"/> into the row template of a copy of the layout,
-/// one element per setting. The column holds as many controls as its template's height has steps of its spacing (three below
-/// the tribe in the original's rows); a row with more settings to show holds one control less and in its last place the
+/// one element per setting. The column holds as many controls as its template's height has steps of its spacing (two below a
+/// computer's difficulty, <c>PlayerDifficulty</c>, in the set-ups' rows); a row with more settings to show holds one control less and in its last place the
 /// control <see cref="MoreName"/>, which opens the rest in a panel of the row's own frame over the rows below, built from the
 /// same control kinds (<see cref="SlotColumnRow"/>): the original's rows have no more controls than they show, its combo
 /// boxes open their lists over what lies below. A setting for computers only (<see cref="SettingDescriptor.ComputerOnly"/>)
@@ -402,10 +402,10 @@ public sealed class SlotColumn
     static SlotColumnPlace PlaceOf(XElement template) =>
         new(float.TryParse((string?)template.Attribute("spacing"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 19f);
 
-    // the template's deployment height (57 in the set-ups' patch)
+    // the template's deployment height (38 in the set-ups' patch: two places)
     static float HeightOf(XElement template) =>
         ((string?)template.Element("deployment")?.Attribute("size"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var h]
-        && float.TryParse(h, NumberStyles.Float, CultureInfo.InvariantCulture, out var height) ? height : 57f;
+        && float.TryParse(h, NumberStyles.Float, CultureInfo.InvariantCulture, out var height) ? height : 38f;
 
     /// <summary>
     /// Binds a built row's column: <paramref name="values"/> gives the slot's values as the set-up holds them, <paramref name="set"/>

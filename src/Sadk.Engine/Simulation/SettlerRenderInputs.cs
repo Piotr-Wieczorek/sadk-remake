@@ -4,9 +4,11 @@ namespace Sadk.Engine.Simulation;
 /// What a settler figure's render logic reads of its logic settler besides the motion (docs/remake/sim-boundary.md §6.2;
 /// animation-models.md §3.10): the original's render logic reads these every logic tick (<c>CCharacter::UpdateLogic</c>
 /// S 006909f0 → the figure class's <c>Update</c>); the simulation hands them over as a value that changes rarely
-/// (<see cref="SettlerRenderInputsChanged"/>), so the presentation keeps them with its figure and reads nothing of the world.
-/// Each field is what the view named in it answers at the end of the tick; a field that does not apply to the settler's class
-/// holds its none.
+/// (<see cref="SettlerRenderInputsChanged"/>, the change stream <c>settler.renderInputs</c>, docs/remake/mod-api.md §5.3), so the
+/// presentation keeps them with its figure and reads nothing of the world. Each field is what the view named in it answers at
+/// the end of the tick; a field that does not apply to the settler's class holds its none. A new settler starts from
+/// <see cref="None"/>; the event comes with the motion samples after the tick's systems, and in a loaded settler's
+/// announcement.
 /// </summary>
 /// <param name="LookAt">the look-at cell (<see cref="ISettlerView.LookAt"/>, <c>Settler +0x70</c>), <see cref="MapPos.None"/>
 /// for none: a standing figure faces it (<c>CharacterSettler::Update</c> S 006c7640)</param>
@@ -32,7 +34,8 @@ namespace Sadk.Engine.Simulation;
 /// <param name="PresentInBuilding">a soldier is present in its building (<see cref="ISoldierView.PresentInBuilding"/>;
 /// <c>CharacterSoldier::UpdateAttachedItem</c> S 006c7b50), false for another class</param>
 [ModApi]
-public readonly record struct SettlerRenderInputs(
+[ReadModel.Stream("settler.renderInputs", Kind = "settler", Entity = "Settler", Values = "Inputs", Start = nameof(None))]
+public readonly partial record struct SettlerRenderInputs(
     MapPos LookAt,
     FinePos? ShipRide,
     FinePos? Opponent,
@@ -52,15 +55,3 @@ public readonly record struct SettlerRenderInputs(
     public static SettlerRenderInputs None { get; } =
         new(MapPos.None, null, null, null, null, EntityId.None, false, null, EntityId.None, false, false);
 }
-
-/// <summary>
-/// A settler's render inputs changed (docs/remake/sim-boundary.md §5.1, §6.2): emitted after the tick's systems, with the
-/// motion samples, for every settler whose <see cref="SettlerRenderInputs"/> differ from those it last announced (a new
-/// settler's from <see cref="SettlerRenderInputs.None"/>), and in a loaded settler's announcement. It reaches the tick record's
-/// consumers (the presentation, <c>MatchContext.Events</c>), not the in-tick handlers (<see cref="World.On{T}"/>): it states what
-/// the tick left, it is no moment of the game.
-/// </summary>
-/// <param name="Settler">the settler</param>
-/// <param name="Inputs">its inputs at the end of the tick</param>
-[ModApi]
-public sealed record SettlerRenderInputsChanged(EntityId Settler, SettlerRenderInputs Inputs) : SimEvent;

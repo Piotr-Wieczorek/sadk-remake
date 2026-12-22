@@ -87,7 +87,7 @@ public sealed partial class OptionsScreen : Control
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!e.IsActionPressed("ui_cancel")) return;
+        if (!e.IsActionPressed(InputActions.Name("ui_cancel"))) return;
         GetViewport().SetInputAsHandled();
         close();
     }
@@ -269,6 +269,8 @@ public sealed partial class OptionsScreen : Control
             var v = listed[(int)i];
             if (v == new Vector2I(s.Width, s.Height)) return;
             (s.Width, s.Height) = (v.X, v.Y);
+            s.Choose(nameof(WindowSettings.Width));
+            s.Choose(nameof(WindowSettings.Height));
             s.NotifyChanged();
         };
         var row = Hint(SettingsForm.Row("!engine.window.resolution", sizes), "!engine.window.resolution.tip");
@@ -296,6 +298,7 @@ public sealed partial class OptionsScreen : Control
             int screen = (int)i - 1;
             if (screen == s.Screen) return;
             s.Screen = screen;
+            s.Choose(nameof(WindowSettings.Screen));
             s.NotifyChanged();
         };
         var row = SettingsForm.Row("!engine.window.screen", screens);
@@ -399,10 +402,11 @@ public sealed partial class OptionsScreen : Control
     // ── defaults ──
 
     /// <summary>
-    /// Puts the shown tab back to its defaults, item by item: the engine's settings to theirs, the language to the
-    /// installation's, the graphics to the default preset (<see cref="GraphicsPresets.Default"/>), the mods' user settings to
-    /// their declarations' defaults (a startup setting's default applies from the next load of the mods); then the tabs are made
-    /// anew.
+    /// Puts the shown tab back to its defaults, item by item: the engine's and the mods' sections' settings to theirs, untouched
+    /// again (<see cref="SettingInfo.Reset"/>: the file keeps no value for them), the language to the installation's, the
+    /// graphics to the default preset (<see cref="GraphicsPresets.Default"/>), the mods' user settings to their declarations'
+    /// defaults, out of the profile (a startup setting's default applies from the next load of the mods); then the tabs are
+    /// made anew.
     /// </summary>
     void Defaults()
     {
@@ -416,14 +420,14 @@ public sealed partial class OptionsScreen : Control
             if (EngineOptions.SettingOf(item) is var (type, s))
             {
                 var section = EngineOptions.CurrentOf(type);
-                s.Set(section, s.Default);
+                s.Reset(section);
                 changed.Add(section);
             }
             else if (item == EngineOptions.WindowSize)
             {
                 var schema = SettingsSchema.Of<WindowSettings>();
                 foreach (var name in new[] { nameof(WindowSettings.Width), nameof(WindowSettings.Height) })
-                    schema.Find(name)!.Set(WindowSettings.Current, schema.Find(name)!.Default);
+                    schema.Find(name)!.Reset(WindowSettings.Current);
                 changed.Add(WindowSettings.Current);
             }
             else if (item == EngineOptions.Preset)

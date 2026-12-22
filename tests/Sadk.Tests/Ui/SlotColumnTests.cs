@@ -28,7 +28,7 @@ public sealed class SlotColumnTests : IDisposable
 
     static XDocument Layout() => XDocument.Parse("""
         <menufreegame>
-          <SlotSettingsTemplate spacing="19"><deployment alignx="center" aligny="top" offset="0 41" size="106 57" /></SlotSettingsTemplate>
+          <SlotSettingsTemplate spacing="19"><deployment alignx="center" aligny="top" offset="0 60" size="106 38" /></SlotSettingsTemplate>
           <PlayerSetupTemplate template="containerBlack"><PlayerType controltype="comboboxnew" /></PlayerSetupTemplate>
         </menufreegame>
         """);
@@ -77,8 +77,10 @@ public sealed class SlotColumnTests : IDisposable
         Assert.Null(layout.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName));
         var container = built.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!;
         Assert.Equal(SlotColumn.Template, (string?)container.Attribute("template"));
-        var controls = container.Elements().ToList();
+        var controls = container.Elements().Take(3).ToList();
         Assert.Equal(["slotslotcolumnmod_handicap", "slotslotcolumnmod_stance", "slotslotcolumnmod_motto"], controls.Select(e => e.Name.LocalName));
+        // three settings, two places below the difficulty list: the opener of the rest and its panel follow
+        Assert.Equal([SlotColumn.MoreName, SlotColumn.PanelName], container.Elements().Skip(3).Select(e => e.Name.LocalName));
         // one under the other in the template's spacing
         Assert.Equal(["0 0", "0 19", "0 38"], controls.Select(e => (string?)e.Element("deployment")!.Attribute("offset")));
         // the range as a combo of its steps (the ends and the default among them), the stance by the mod's kind, the motto an edit
@@ -98,32 +100,24 @@ public sealed class SlotColumnTests : IDisposable
     }
 
     /// <summary>
-    /// core.game's AI profile per slot (<c>core.game.aiProfile</c>): a list of its default (the level's profile) and every AI
-    /// profile the data offers, by their titles (a level's text, else the profile's name), in a computer's row alone; the host
-    /// takes none from a player, whose own slot is a human's.
+    /// core.game's AI profile per slot (<c>core.game.aiProfile</c>) is unlisted: the rows' difficulty list sets it
+    /// (<see cref="AiDifficulties"/>), so the base game's column is empty and the layouts stay as the patches make them; the host
+    /// still takes none from a player, whose own slot is a human's, and the setting still applies to a computer's slot alone.
     /// </summary>
     [Fact]
-    public void TheBaseGamesProfileListsTheDatasProfilesInAComputersRow()
+    public void TheBaseGamesProfileIsTheDifficultyListsNotTheColumns()
     {
-        if (!MatchKit.Available) return;
         var settings = new ModSettings();
         settings.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly });
-        var column = new SlotColumn(settings, key => key is "!core.game.aiProfile" or "!core.game.aiProfile.default", MatchKit.Registry);
-        var item = column.Items.Single(i => i.Descriptor.Name == "core.game.aiProfile");
-        Assert.Equal("!core.game.aiProfile", item.Label);
-        Assert.False(item.FreeText);
-        var expected = new[] { ("", "!core.game.aiProfile.default") }
-            .Concat(MatchKit.Registry.Entries(Sadk.Engine.Content.BaseKinds.AiProfile).Select(e => (e.Key, ((Sadk.Engine.Content.AiProfileDef)e.Definition) is { LevelText.Length: > 0 } p ? p.LevelText : ((Sadk.Engine.Content.AiProfileDef)e.Definition).Name)));
-        Assert.Equal(expected, item.Choices!.Select(c => ((string)c.Value, c.Text)));
-        Assert.Contains(("ai_strong", "!CPU Hard"), item.Choices!.Select(c => ((string)c.Value, c.Text)));
-        Assert.Contains(("ai_c5_pirates", "Pirates"), item.Choices!.Select(c => ((string)c.Value, c.Text)));
-        var built = column.Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!.Elements().ToList();
-        Assert.Equal("comboboxnew", (string?)built.Single(e => e.Name.LocalName == "slotcore_game_aiProfile").Attribute("controltype"));
-        Assert.True(SlotColumn.Shows(item.Descriptor, computer: true));
-        Assert.False(SlotColumn.Shows(item.Descriptor, computer: false));
-        Assert.False(SlotColumn.Accepts(settings, MatchKit.Registry)("core.game.aiProfile", "ai_strong"));
-        // without a registry it is a free text, and the world's check refuses a key no profile has
-        Assert.True(new SlotColumn(settings, _ => false).Items.Single(i => i.Descriptor.Name == "core.game.aiProfile").FreeText);
+        var column = new SlotColumn(settings, _ => true);
+        Assert.DoesNotContain(column.Items, i => i.Descriptor.Name == AiDifficulties.Setting);
+        Assert.False(column.Any);
+        var layout = Layout();
+        Assert.Same(layout, column.Into(layout));
+        var descriptor = settings.Find(AiDifficulties.Setting)!;
+        Assert.True(descriptor.ComputerOnly);
+        Assert.False(settings.IsListed(AiDifficulties.Setting));
+        Assert.False(SlotColumn.Accepts(settings)(AiDifficulties.Setting, "ai_strong"));
     }
 
     [Fact]
@@ -151,23 +145,35 @@ public sealed class SlotColumnTests : IDisposable
         Assert.Equal("comboboxnew", Of("pick"));
         Assert.Equal("comboboxnew", Of("share"));
         Assert.Equal("editex", Of("name"));
-        // four controls, a step apart, and for a row that shows more than the column's three places the opener of the rest and
-        // its panel (SlotColumnRow places them: the opener in the third place, the third and fourth control in the panel)
+        // four controls, a step apart, and for a row that shows more than the column's two places (the set-ups' patch: below the
+        // difficulty list) the opener of the rest and its panel (SlotColumnRow places them: the opener in the second place, the
+        // second to fourth control in the panel)
         Assert.Equal("0 57", (string?)built[3].Element("deployment")!.Attribute("offset"));
         Assert.Equal(["PictureButton", "Picture"], built.Skip(4).Select(e => (string?)e.Attribute("controltype")));
         Assert.Equal([SlotColumn.MoreName, SlotColumn.PanelName], built.Skip(4).Select(e => e.Name.LocalName));
         Assert.Equal(SlotColumnPlace.MoreTemplate, (string?)built[4].Attribute("template"));
+        Assert.Equal(2, SlotColumn.Places(38, 19));
         Assert.Equal(3, SlotColumn.Places(57, 19));
-        Assert.Equal(2, SlotColumn.InColumn(4, 3, canOpen: true));
-        Assert.Equal(3, SlotColumn.InColumn(3, 3, canOpen: true));
-        Assert.Equal(4, SlotColumn.InColumn(4, 3, canOpen: false));
-        // three settings fit: no opener
+        Assert.Equal(1, SlotColumn.InColumn(4, 2, canOpen: true));
+        Assert.Equal(2, SlotColumn.InColumn(2, 2, canOpen: true));
+        Assert.Equal(4, SlotColumn.InColumn(4, 2, canOpen: false));
+        // two settings fit: no opener; three bring it
+        var two = new ModSettings();
+        two.DeclareMod("t", new[] { typeof(Two) });
+        var fitting = new SlotColumn(two, _ => false).Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!;
+        Assert.Equal(2, fitting.Elements().Count());
         var three = new ModSettings();
         three.DeclareMod("t", new[] { typeof(Three) });
-        var fitting = new SlotColumn(three, _ => false).Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!;
-        Assert.Equal(3, fitting.Elements().Count());
+        var opening = new SlotColumn(three, _ => false).Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!;
+        Assert.Equal([SlotColumn.MoreName, SlotColumn.PanelName], opening.Elements().Skip(3).Select(e => e.Name.LocalName));
         // the switch offers off and on
         Assert.Equal(["!Off", "!On"], new[] { 0, 1 }.Select(i => (string?)built.Single(e => e.Name.LocalName == "slott_flag").Attribute($"string{i}")));
+    }
+
+    sealed class Two
+    {
+        [SlotSetting("a", Default = false)] public IReadOnlyList<bool> A { get; set; } = [];
+        [SlotSetting("b", Default = false)] public IReadOnlyList<bool> B { get; set; } = [];
     }
 
     sealed class Three
@@ -263,8 +269,9 @@ public sealed class SlotColumnTests : IDisposable
         // row 0 a computer this machine watches, with a profile; row 1's computer with one
         setup.SetType(0, 1);
         setup.SetValue(0, profile, "ai_strong");
-        setup.SetValue(1, profile, "ai_c5_pirates");
+        setup.SetValue(1, profile, "ai_normal");
         Assert.Equal("ai_strong", Built().Slots[0].Values[profile]);
+        Assert.Equal("ai_normal", setup.Slot(1).Values[profile]);
         // the player's row again, row 1 closed: no value; row 1 a computer again: the default
         setup.SetType(0, 0);
         setup.SetType(1, 0);

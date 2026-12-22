@@ -9,6 +9,7 @@ using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Session;
 using Xunit.Abstractions;
 
@@ -443,6 +444,8 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
     {
         readonly Dictionary<long, BuildingRenderInputs> buildings = new();
         readonly List<EntityId> ids = new();
+        // the generated stream's store (docs/remake/mod-api.md §5.3), fed from the same records
+        readonly StreamStore<BuildingRenderInputs> stream = new();
 
         public int Changes, Compared, WithEntrance, Flags, ActiveFlags, Firing, Readded, BuffTests, Buffed;
 
@@ -452,6 +455,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
 
         public void Apply(TickRecord record)
         {
+            stream.Apply(record.Events.Span);
             foreach (var e in record.Events.Span)
                 switch (e)
                 {
@@ -477,10 +481,16 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             ids.Clear();
             world.Query(EntityKind.Building, Everywhere(world), ids);
             Assert.True(ids.Count == buildings.Count, $"{where}: {ids.Count} buildings live, {buildings.Count} from the records");
+            // the stream's store (StreamStore, as a mod keeps one): what the events said, building by building (a building at
+            // the start's values, None, it answers as the start), and the village's values
+            Assert.True(stream.Count <= buildings.Count, $"{where}: {stream.Count} buildings in the stream's store, {buildings.Count} from the records");
+            var differences = StreamDifferential.Differences(stream, ((World)world).System<VillageSystem>());
+            Assert.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             var queries = world.View<IMilitaryQueries>();
             foreach (var id in ids)
             {
                 Assert.True(buildings.TryGetValue(id.Value, out var inputs), $"{where}: building {id} is not in the records");
+                Assert.True(stream.Get(id) == inputs, $"{where}: building {id}: the stream's store {stream.Get(id)}, the records {inputs}");
                 Assert.True(world.TryGet<IBuildingView>(id, out var b) && world.TryGet<IMilitaryBuildingView>(id, out var m));
                 world.TryGet<IMilitaryBuildingView>(id, out m);
                 var flag = b.EntranceFlag.IsValid && world.TryGet<IFlagView>(b.EntranceFlag, out var f) ? f.Cell : MapPos.None;
@@ -496,7 +506,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                 if (inputs.CatapultFiring) Firing++;
                 // the military flag as the flag renderer made it of the views (DrawFlags S 006d2820)
                 if (b.Type?.Definition is not BuildingDef type || !BuildingRules.HasMilitaryFlag(type)) continue;
-                var fromViews = new MilitaryFlagState(occupied && m.TerritoryActive, m.FlagSoldierCount, m.SoldierKind != 0, BuildingRules.IsMilitaryBuilding(type), m.Zone);
+                var fromViews = new MilitaryFlagState(occupied && m.TerritoryActive, m.FlagSoldierCount, m.SoldierKind, BuildingRules.IsMilitaryBuilding(type), m.Zone);
                 Assert.Equal(fromViews, BuildingRules.FlagOf(type, inputs));
                 Flags++;
                 if (fromViews.Active) ActiveFlags++;
@@ -515,6 +525,8 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
         readonly Dictionary<long, ShipRenderInputs?> ships = new();
         readonly Dictionary<long, bool> routes = new();
         readonly List<EntityId> ids = new();
+        // the generated stream's store (docs/remake/mod-api.md §5.3), fed from the same records
+        readonly StreamStore<ShipRenderInputs> stream = new();
 
         public int Changes, WorkSteps, Launched, Compared, Unfinished, Sinking, RouteChanges, Served, Unserved;
 
@@ -524,6 +536,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
 
         public void Apply(TickRecord record)
         {
+            stream.Apply(record.Events.Span);
             foreach (var e in record.Events.Span)
                 switch (e)
                 {
@@ -563,9 +576,14 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             ids.Clear();
             world.Query(EntityKind.Ship, Everywhere(world), ids);
             Assert.True(ids.Count == ships.Count, $"{where}: {ids.Count} ships live, {ships.Count} from the records");
+            // the stream's store (StreamStore, as a mod keeps one): what the events said, ship by ship, and the navy's values
+            Assert.True(stream.Count == ships.Count, $"{where}: {stream.Count} ships in the stream's store, {ships.Count} from the records");
+            var differences = StreamDifferential.Differences(stream, ((World)world).System<NavySystem>());
+            Assert.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             foreach (var id in ids)
             {
                 Assert.True(ships.TryGetValue(id.Value, out var inputs) && inputs is not null, $"{where}: ship {id} has no render inputs from the records");
+                Assert.True(stream.TryGet(id, out var streamed) && streamed == inputs, $"{where}: ship {id}: the stream's store {streamed}, the records {inputs}");
                 Assert.True(world.TryGet<IShipView>(id, out var view));
                 var live = new ShipRenderInputs(view.State, view.RemainingMain, view.RemainingFrame);
                 Assert.True(live == inputs, $"{where}: ship {id}: render inputs\n  live    {live}\n  records {inputs}");

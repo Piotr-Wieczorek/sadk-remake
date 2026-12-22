@@ -307,6 +307,7 @@ public sealed class EditHistory
     // the steps that joined one edit, undone in the reverse order
     sealed class Steps(IHistoryStep[] steps) : IHistoryStep
     {
+        public IHistoryStep[] Inner => steps;
         public string Name => steps[0].Name;
         public long Bytes => steps.Sum(s => s.Bytes);
         public void Undo()
@@ -321,17 +322,43 @@ public sealed class EditHistory
 
     static long BytesOf(HistoryEntry e) => (e.Record?.Bytes ?? 0) + (e.Step?.Bytes ?? 0);
 
+    /// <summary>
+    /// The steps the history keeps, to undo and to redo, a joined edit's one by one (the editor's world drops,
+    /// <see cref="EditorWorldDrops"/>).
+    /// </summary>
+    internal IEnumerable<IHistoryStep> KeptSteps() => done.Concat(undone).SelectMany(e => Flat(e.Entry.Step));
+
+    /// <summary>
+    /// Told the steps that left the history (the undone ones a new entry gave up, the oldest over <see cref="Limit"/>): the
+    /// editor lets go of the worlds they held (<see cref="EditorWorldDrops"/>).
+    /// </summary>
+    internal Action<IReadOnlyList<IHistoryStep>>? Discarded { get; set; }
+
+    static IEnumerable<IHistoryStep> Flat(IHistoryStep? step) => step switch
+    {
+        null => [],
+        Steps joined => joined.Inner,
+        _ => [step],
+    };
+
     void Keep(HistoryEntry entry)
     {
-        foreach (var (e, _) in undone) Bytes -= BytesOf(e);
+        List<IHistoryStep>? left = null;
+        foreach (var (e, _) in undone)
+        {
+            Bytes -= BytesOf(e);
+            (left ??= new()).AddRange(Flat(e.Step));
+        }
         undone.Clear();
         done.Add((entry, ++serial));
         Bytes += BytesOf(entry);
         while (Bytes > Limit && done.Count > 1)
         {
             Bytes -= BytesOf(done[0].Entry);
+            (left ??= new()).AddRange(Flat(done[0].Entry.Step));
             done.RemoveAt(0);
         }
+        if (left is { Count: > 0 }) Discarded?.Invoke(left);
         Changed?.Invoke();
     }
 

@@ -69,6 +69,7 @@ public sealed partial class NetSession
                 PasswordMd5 = (byte[])passwordMd5.Clone(),
                 MatchSettings = matchSettings is { Count: > 0 } ? matchSettings.ToArray() : null,
                 Needs = needs,
+                MatchId = NewMatchId(),
             };
             d.EnsureSlots(clampedMax);
             for (int i = 0; i < d.Slots.Length; i++)
@@ -77,6 +78,7 @@ public sealed partial class NetSession
                 else d.Slots[i].Clear();
             }
             description = d;
+            BindLink();
             state = NetSessionState.SessionStarted;
             SendEvent(JoinRequest(), NetIds.Host);
             // Set host slot 0 defaults matching ServerList::CreateGameServer S 0046aaa0
@@ -92,7 +94,8 @@ public sealed partial class NetSession
     /// <summary>
     /// Host: <c>NComm_Manager::SetSlotSetup</c> S 0040bcd0 (state <see cref="NetSessionState.SessionStarted"/>,
     /// <paramref name="slot"/> &lt; <see cref="SessionDescription.MaxPlayers"/>). Changing a human slot's kind kicks its
-    /// occupant with <c>!SLOT TYPE CHANGED</c>. Runs the unique-colour swap loop (<c>FindSlotByColor</c> S 00413720).
+    /// occupant with <c>!SLOT TYPE CHANGED</c>. Runs the unique-colour swap loop (<c>FindSlotByColor</c> S 00413720). A team or a
+    /// start position the room does not have is refused (<see cref="SeatValid"/>; the remake's, the original takes any).
     /// </summary>
     public bool SetSlotSetup(int slot, SlotKindNet kind, int tribe, sbyte team, sbyte colour, sbyte playerIndex)
     {
@@ -100,6 +103,7 @@ public sealed partial class NetSession
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
             if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
+            if (!SeatValid(team, playerIndex)) return false;
 
             var s = description.Slots[slot];
             if (s.Kind != kind)
@@ -142,7 +146,9 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// Host: <c>NComm_Manager::SetSlotAiLevel</c> S 0040bf40 (state <see cref="NetSessionState.SessionStarted"/>).
+    /// Host: <c>NComm_Manager::SetSlotAiLevel</c> S 0040bf40 (state <see cref="NetSessionState.SessionStarted"/>). A level the
+    /// host's check refuses (<see cref="NetSessionOptions.AcceptAiLevel"/>: one the set-ups do not offer) is refused; the remake's,
+    /// the original takes any.
     /// </summary>
     public bool SetSlotAiLevel(int slot, sbyte aiLevel)
     {
@@ -150,6 +156,7 @@ public sealed partial class NetSession
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
             if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
+            if (options.AcceptAiLevel is { } accepts && !accepts(aiLevel)) return false;
             var s = description.Slots[slot];
             if (s.Kind != SlotKindNet.Ai || s.AiLevel == aiLevel) return false;
             s.AiLevel = aiLevel;
@@ -314,11 +321,14 @@ public sealed partial class NetSession
     /// <summary>
     /// Host handler for <c>0x30002 NE_PlayerInformation</c> (S 0040e560; <c>docs/sim/match-setup-room.md</c> §3.5):
     /// applies the player's tribe, team, colour (via <see cref="ApplyUniqueColour"/>) and start position, resetting
-    /// <see cref="SessionSlot.ReadyState"/> to 0 only when tribe, team or colour changed (not on start position change).
+    /// <see cref="SessionSlot.ReadyState"/> to 0 only when tribe, team or colour changed (not on start position change). A team or
+    /// a start position the room does not have is refused whole (<see cref="SeatValid"/>; the remake's: the original takes any, and
+    /// a start position past the map's players put the player on a seat the map lacks or, past the setup's eight, out of the match).
     /// </summary>
     void HandlePlayerInformation(PlayerInformationEvent e)
     {
         if (state != NetSessionState.SessionStarted) return;
+        if (!SeatValid(e.Team, e.PlayerIndex == 0xff ? -1 : e.PlayerIndex)) return;
         if (leftPlayers.Contains(e.Guid)) return;
         int slot = description.FindSlotByGuid(e.Guid, connectedOnly: true);
         if (slot < 0) return;
@@ -368,7 +378,8 @@ public sealed partial class NetSession
     /// Host: sets a slot's values (docs/remake/multiplayer.md §2 "The slot's values"; any slot below the player count, a computer
     /// player's too), state <see cref="NetSessionState.SessionStarted"/>, and sends the description. A human slot whose values change
     /// is no longer ready. The values are kept by name (<see cref="SessionSlot.Ordered"/>), at most
-    /// <see cref="SessionDescription.MaxSlotValues"/>.
+    /// <see cref="SessionDescription.MaxSlotValues"/>. A computer seat's values that the host's check refuses
+    /// (<see cref="NetSessionOptions.AcceptComputerValue"/>: an AI profile the set-ups do not offer) refuse the whole change.
     /// </summary>
     public bool SetSlotValues(int slot, IEnumerable<(string Name, string Value)> values)
     {
@@ -378,6 +389,8 @@ public sealed partial class NetSession
             if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
             var ordered = SessionSlot.Ordered(values);
             if (ordered.Count > SessionDescription.MaxSlotValues) return false;
+            if (description.Slots[slot].Kind == SlotKindNet.Ai && options.AcceptComputerValue is { } accepts && ordered.Any(v => !accepts(v.Name, v.Value)))
+                return false;
             ApplySlotValues(description.Slots[slot], ordered);
             BroadcastGameInfo();
             return true;
@@ -473,6 +486,15 @@ public sealed partial class NetSession
             }
         }
     }
+
+    /// <summary>
+    /// A row's team and start position the room has: a team from -1 (drawn at the loading start,
+    /// <c>AssignRandomPlayerIndicesAndTeams</c> S 00413930) to one below the room's seats (a team per player: the team button
+    /// reaches one per filled seat, <c>OnCycleTeam</c> S 00453290, and no cap of six; the maintainer, 2026-12-21), a start position
+    /// from -1 (drawn) to one below the room's player count (<c>OnCycleStartPosition</c> S 00453460).
+    /// </summary>
+    bool SeatValid(int team, int playerIndex) =>
+        team >= -1 && team < description.MaxPlayers && playerIndex >= -1 && playerIndex < description.MaxPlayers;
 
     void ResetHumanReadyStates()
     {

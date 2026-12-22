@@ -7,6 +7,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Panels;
 
@@ -14,7 +15,8 @@ namespace Core.Game.Rendering.Panels;
 /// The in-game settings panel (<c>menuIngameSettings.xml</c>, <c>nMenu::IngameSettingsPanel</c>; ingame-ui.md §3.8.2,
 /// hud-panels.md §3.3), built from its layout: the frame, the close button (Esc) and two tabs. Tab 0 (<c>!MILITARY</c>) holds
 /// <c>contSettings</c> (<c>MilitaryPanel</c>): the garrison sliders near, medium, far, the defence slider and the diplomacy
-/// view, a row per player slot 0..5 filled every frame (<see cref="DiplomacyRules"/>). Tab 1 (<c>!GOODS</c>) holds the
+/// view, a row per player slot filled every frame (<see cref="DiplomacyRules"/>; the layout's <c>player0..5</c> and core.game's
+/// <c>player6</c>, <c>player7</c>, scrolled in a match of more players than fit, <see cref="PlayerCardStrip"/>). Tab 1 (<c>!GOODS</c>) holds the
 /// transport priority list (19 slots in rank order over a local copy: a click picks a good up, a click on another slot moves it
 /// there with <see cref="PriorityCopy.MoveRank"/>, any other click or a right click drops it) and <c>contGoodSpreading</c>, the
 /// goods distribution (<c>GoodArrangementPanel</c>: a button per group, a building and slider per entry, a slider move sends
@@ -52,7 +54,7 @@ public sealed partial class IngameSettingsPanel : Control
     };
 
     readonly UiBuilder ui = null!;
-    readonly ISimHost host = null!;
+    readonly IMatchHost host = null!;
     readonly int local;
     readonly Func<IGameCommand, bool> submit = null!;
     readonly GoodIcons goods = null!;
@@ -68,7 +70,8 @@ public sealed partial class IngameSettingsPanel : Control
     // each pair as the layout makes it (shown, picture, tip, slider value): a new panel's pairs, restored at every opening
     readonly (bool Visible, Texture2D? Picture, string Tip, MouseFilterEnum Filter, float Weight)[] pairLayout =
         new (bool, Texture2D?, string, MouseFilterEnum, float)[SettingsRules.EntryPairs];
-    readonly DiplomacyRow[] rows = Enumerable.Range(0, DiplomacyRules.Rows).Select(_ => new DiplomacyRow()).ToArray();
+    readonly List<DiplomacyRow> rows = new();
+    PlayerCardStrip? cardStrip;
     readonly IReadOnlyList<Color> uiColours = UiPlayerColours.ImageDefaults;
     UiSlider? near, medium, far, defense;
     UiTabs? tabs;
@@ -121,7 +124,7 @@ public sealed partial class IngameSettingsPanel : Control
     /// <param name="players">the match's player roster (the diplomacy rows)</param>
     /// <param name="map">the match's map facts (the map type the rows' names go by)</param>
     /// <param name="questions">the match's one-shot questions: what the panel loads when it opens is asked through them</param>
-    public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, IconConfig icons,
+    public IngameSettingsPanel(UiBuilder ui, XDocument? layout, IMatchHost host, int local, Func<IGameCommand, bool> submit, IconConfig icons,
                                CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick, PlayerPalette? palette,
                                PlayerRoster players, MapFacts map, Questions questions)
     {
@@ -227,19 +230,37 @@ public sealed partial class IngameSettingsPanel : Control
                     weights[i]?.Value ?? 0f);
         }
         // MilitaryPanel::LoadFromXml S 00641d00: per row player0..5 its lbEmpty, lbName, lbState (labels), shapeEnemy,
-        // shapeAlly and avatar
-        for (int i = 0; i < rows.Length; i++)
+        // shapeAlly and avatar; the rows are the layout's player<i> from 0 on (the original's six, core.game's
+        // patches/diplomacy-players.xml the seventh and eighth), row i slot i's
+        var cards = new List<Control>();
+        for (int i = 0; Find<Control>($"player{i}") is { } row; i++)
         {
-            if (Find<Control>($"player{i}") is not { } row) continue;
             Control? Member(string name) => row.FindChild(name, true, false) as Control;
-            rows[i].Empty = Member("lbEmpty") as UiNode;
-            rows[i].Name = Member("lbName") as UiNode;
-            rows[i].State = Member("lbState") as UiNode;
-            rows[i].ShapeEnemy = Member("shapeEnemy");
-            rows[i].ShapeAlly = Member("shapeAlly");
-            rows[i].Avatar = Member("avatar");
+            rows.Add(new DiplomacyRow
+            {
+                Empty = Member("lbEmpty") as UiNode,
+                Name = Member("lbName") as UiNode,
+                State = Member("lbState") as UiNode,
+                ShapeEnemy = Member("shapeEnemy"),
+                ShapeAlly = Member("shapeAlly"),
+                Avatar = Member("avatar"),
+            });
+            cards.Add(row);
         }
+        // the rows that stand inside contPlayers show at once; a match of more players scrolls them by playerScroll
+        if (cards.Count > 0 && cards[0].GetParent() is Control strip)
+            cardStrip = new PlayerCardStrip(strip, cards, Find<UiSlider>("playerScroll"));
     }
+
+    /// <summary>
+    /// The diplomacy's rows shown (the ones that fit, or every row of the layout in a match of more players) and the first in view.
+    /// </summary>
+    public (int Shown, int Fits, int First) PlayerCardsShown => cardStrip is { } s ? (s.Shown, s.Fits, s.First) : (0, 0, 0);
+
+    /// <summary>
+    /// Scrolls the diplomacy's rows so that row <paramref name="row"/> is in view.
+    /// </summary>
+    public void RevealPlayerRow(int row) => cardStrip?.Reveal(row);
 
     T? Find<T>(string name) where T : class => FindChild(name, true, false) as T;
 
@@ -473,7 +494,8 @@ public sealed partial class IngameSettingsPanel : Control
     }
 
     /// <summary>
-    /// <c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0 for the six rows (<c>MilitaryPanel::Update</c> S 00641a60, every frame):
+    /// <c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0 for the rows shown (<c>MilitaryPanel::Update</c> S 00641a60, every frame;
+    /// <see cref="PlayerCards.Needed"/> says how many the match's players need, <see cref="PlayerCardStrip.Show"/> shows them):
     /// a row whose player <see cref="DiplomacyRules.Shows(in PlayerRow, in PlayerRow, int)"/> shows the ally or the enemy shape, the name in the player's UI
     /// colour, the relation text in its colour and the avatar, with <c>lbEmpty</c> hidden; any other row shows only
     /// <c>lbEmpty</c>.
@@ -483,7 +505,9 @@ public sealed partial class IngameSettingsPanel : Control
         if (!PlayerTable.IsSlot(local) || players.Slots == 0) return;
         var setup = host.World.Setup;
         var me = players.Of(local);
-        for (int i = 0; i < rows.Length; i++)
+        cardStrip?.Show(PlayerCards.Needed(players, map));
+        int shown = cardStrip?.Shown ?? rows.Count;
+        for (int i = 0; i < shown; i++)
         {
             var row = rows[i];
             var p = players.Of(i);
@@ -576,7 +600,7 @@ public sealed partial class IngameSettingsPanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (Visible && e.IsActionPressed("ui_cancel"))
+        if (Visible && e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
@@ -584,7 +608,7 @@ public sealed partial class IngameSettingsPanel : Control
             Close();
             return;
         }
-        if (e.IsActionPressed(SettingsAction))
+        if (e.IsActionPressed(InputActions.Name(SettingsAction)))
         {
             GetViewport().SetInputAsHandled();
             if (!match.TakesKey(SettingsAction)) return;
@@ -663,6 +687,19 @@ public sealed class SettingsHandlers
 
     [Handler("core.game.settings.group")]
     void Group(GroupParams p) => Panel.Target?.SelectGroup(p.Index);
+
+    /// <summary>
+    /// <c>core.game.settings.player {row}</c>: the diplomacy's rows scrolled so that row <c>row</c> (slot <c>row</c>) is in view, as
+    /// the rows' slider does (unattended runs).
+    /// </summary>
+    [Handler("core.game.settings.player")]
+    void Player(Core.Game.Rendering.Hud.RowParams p)
+    {
+        if (Panel.Target is not { } s) return;
+        s.RevealPlayerRow(p.Row);
+        var (shown, fits, first) = s.PlayerCardsShown;
+        GD.Print($"core.game.settings.player: rows {shown}, {fits} in view from {first}");
+    }
 }
 
 /// <summary>

@@ -3,16 +3,21 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// What a match ran with, as a save and a command log record it (docs/remake/mods.md §9.1, §10): the registry checksum
 /// (mods.md §6.5), the match set (the simulation mods in load order, id and version), the systems of the tick (id and owner),
-/// the game rules with their layers (<see cref="RuleSet.Record"/>), the startup settings with their values
-/// (<see cref="Mods.ModSettings.Startup"/>) and, when a mod added or replaced one or one reads a match setting, the named
-/// implementations (<see cref="NamedImplementations.Record"/>: the work behaviours, the stacks of pieces with their parameters),
-/// the engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>)
+/// the game rules that go beyond the base game with their layers (<see cref="RuleSet.Record"/>), the startup settings with their
+/// values (<see cref="Mods.ModSettings.Startup"/>) and, when a mod added, replaced or wrapped one or a match setting decides one,
+/// the named implementations beyond the base game (<see cref="NamedImplementations.Record"/>: the stacks of pieces with their
+/// parameters), the engine's version (<see cref="Sadk.Engine.Mods.EngineInfo.Version"/>)
 /// and the match settings with their values (<see cref="Simulation.MatchSettings.Record"/>: a save's as they were when it was
 /// made, a log's as the match started; a load or a replay takes them, the commands of the log change them), and, when there are
 /// any, the content hashes of the match set's mods that are not built in (<see cref="ContentHashes"/>) and the Harmony patches
 /// on simulation code (<see cref="Patches"/>, mod-surface.md §3.2 P8). A load or replay compares it with the running mod set's
 /// (<see cref="Compare"/>) and warns of every part that differs: the match goes on by the running set's code and data, which
 /// differs from the recorded match from there on.
+/// <para>
+/// The base game records nothing of its own rules and pieces (docs/remake/mod-api.md U4): a rule or a named piece whose layers are
+/// all the base game's (<see cref="SimulationCatalog.BaseOwners"/>), none decided by a match setting, is left out, so the base game
+/// opening one more changes no save's, log's or join hash's bytes.
+/// </para>
 /// <para>
 /// A part an older file does not record is null (the registry checksum empty) and is not compared. Equality of two identities
 /// is <see cref="Compare"/> yielding nothing, not the record's <c>==</c> (whose lists compare by reference).
@@ -46,7 +51,10 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Id, string Owner)>? Systems { get; init; }
 
     /// <summary>
-    /// The game rules: each rule's name and layers, in name order (<see cref="RuleSet.Record"/>).
+    /// The game rules beyond the base game: each recorded rule's name and layers, in name order (<see cref="RuleSet.Record"/>:
+    /// a rule whose layers are the base game's alone is left out, docs/remake/mod-api.md U4); empty for the base game alone, null
+    /// when not recorded. A file written before U4 lists every rule, the base game's too (<see cref="Compare"/> reads those as
+    /// the base game's).
     /// </summary>
     public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)>? Rules { get; init; }
 
@@ -56,9 +64,11 @@ public sealed record MatchIdentity
     public IReadOnlyList<(string Name, string Value)>? StartupSettings { get; init; }
 
     /// <summary>
-    /// The named implementations, <c>registry:name</c> and each name's stack as <c>owner:class[name=value,…]</c> joined by
-    /// <c>&gt;</c>, bottom first, in name order (<see cref="NamedImplementations.Record"/>: the form of a rule's layers, the
-    /// values of startup and match settings alike); null when the base game alone registered them, or not recorded (form 1).
+    /// The named implementations beyond the base game, <c>registry:name</c> and each name's stack as
+    /// <c>owner:class[name=value,…]</c> joined by <c>&gt;</c>, bottom first, in name order (<see cref="NamedImplementations.Record"/>:
+    /// the form of a rule's layers, the values of startup and match settings alike; a name whose stack is the base game's alone
+    /// is left out, docs/remake/mod-api.md U4); null when there is none, or not recorded (form 1). A file written before U4 lists
+    /// every name of the set once any is a mod's.
     /// </summary>
     public IReadOnlyList<(string Name, string Implementation)>? Named { get; init; }
 
@@ -286,8 +296,15 @@ public sealed record MatchIdentity
     /// load and a replay take them from their set-up, and a name the running set does not declare the world names
     /// (<see cref="World.BuildWarnings"/>).
     /// <paramref name="what"/> names the record ("the save", "the log").
+    /// <para>
+    /// A rule or a named implementation only one side records is the same when it ran the base game's code there: its layers
+    /// are all of <paramref name="baseOwners"/> (the running catalog's <see cref="SimulationCatalog.BaseOwners"/>), which a
+    /// record of before docs/remake/mod-api.md U4 lists and a newer one leaves out. Without the base game's owners a rule only
+    /// one side records is the same while it has one layer (the code a file written before the rule existed ran too), and the
+    /// named implementations compare entry for entry.
+    /// </para>
     /// </summary>
-    public IReadOnlyList<string> Compare(MatchIdentity current, string what)
+    public IReadOnlyList<string> Compare(MatchIdentity current, string what, IReadOnlySet<string>? baseOwners = null)
     {
         var warnings = new List<string>();
         if (RegistryChecksum.Length > 0 && current.RegistryChecksum.Length > 0 && RegistryChecksum != current.RegistryChecksum)
@@ -302,11 +319,12 @@ public sealed record MatchIdentity
                 ? $"{what}'s systems run in another order or with other owners in this mod set"
                 : $"{what}'s systems differ from this mod set's: {Ids(missing)} missing, {Ids(added)} added");
         }
-        if (Rules is { } rules && current.Rules is { } by && !SameRules(rules, by) && RuleSet.FingerprintOf(rules) is var recorded)
-            warnings.Add($"{what} ran by the rules {recorded}; this mod set's are {RuleSet.FingerprintOf(by)}");
+        if (Rules is { } rules && current.Rules is { } by && !SameRules(rules, by, baseOwners) && RuleSet.FingerprintOf(rules) is var recorded)
+            warnings.Add($"{what} ran by the rules {(recorded.Length > 0 ? recorded : "of the base game alone")}; this mod set's are " +
+                (RuleSet.FingerprintOf(by) is { Length: > 0 } byNow ? byNow : "the base game's alone"));
         if (StartupSettings is { } startup && current.StartupSettings is { } values && !startup.SequenceEqual(values))
             warnings.Add($"{what} ran with the startup settings {List(startup, "=")}; this mod set's are {List(values, "=")}");
-        if (Named is { } named && current.Named is { } registered && !named.SequenceEqual(registered))
+        if (Named is { } named && current.Named is { } registered && !SameNamed(named, registered, baseOwners))
             warnings.Add($"{what} ran with the named implementations {List(named, "=")}; this mod set's are {List(registered, "=")}");
         if (EngineVersion.Length > 0 && current.EngineVersion.Length > 0 && EngineVersion != current.EngineVersion)
             warnings.Add($"{what} was made by the engine {EngineVersion}; this one is {current.EngineVersion}");
@@ -357,19 +375,66 @@ public sealed record MatchIdentity
     static string PatchList(IReadOnlyList<(string Target, string Owner, string Kind)> patches) =>
         patches.Count == 0 ? "none" : string.Join(", ", patches.Select(p => $"{p.Owner}: {p.Kind} {p.Target}"));
 
-    // the same rules: every rule both record has the same layers, and a rule only one side records runs its base
-    // implementation alone there (one layer), the code it was made from, so a file written before the rule existed ran it too
+    // the same rules: every rule both record has the same layers, and a rule only one side records ran the base game's code
+    // there (BaseAlone)
     static bool SameRules(IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> recorded,
-        IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> running)
+        IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> running, IReadOnlySet<string>? baseOwners)
     {
         var a = recorded.ToDictionary(r => r.Name, r => r.Layers);
         var b = running.ToDictionary(r => r.Name, r => r.Layers);
         foreach (var name in a.Keys.Union(b.Keys))
         {
             bool inA = a.TryGetValue(name, out var la), inB = b.TryGetValue(name, out var lb);
-            if (inA && inB ? !la!.SequenceEqual(lb!) : (inA ? la! : lb!).Count > 1) return false;
+            if (inA && inB ? !la!.SequenceEqual(lb!) : !BaseAlone((inA ? la! : lb!).Select(l => l.Owner).ToList(), baseOwners)) return false;
         }
         return true;
+    }
+
+    // the same named implementations: without the base game's owners entry for entry; with them every name both record has
+    // the same stack, and a name only one side records ran the base game's classes alone there
+    static bool SameNamed(IReadOnlyList<(string Name, string Implementation)> recorded, IReadOnlyList<(string Name, string Implementation)> running,
+        IReadOnlySet<string>? baseOwners)
+    {
+        if (baseOwners is null) return recorded.SequenceEqual(running);
+        var a = recorded.ToDictionary(r => r.Name, r => r.Implementation, StringComparer.Ordinal);
+        var b = running.ToDictionary(r => r.Name, r => r.Implementation, StringComparer.Ordinal);
+        foreach (var name in a.Keys.Union(b.Keys))
+        {
+            bool inA = a.TryGetValue(name, out var ia), inB = b.TryGetValue(name, out var ib);
+            if (inA && inB ? ia != ib : !BaseAlone(OwnersOf(inA ? ia! : ib!), baseOwners)) return false;
+        }
+        return true;
+    }
+
+    // layers a record lists on one side only ran the base game's code there: all of them are the base game's owners' (a record
+    // of before docs/remake/mod-api.md U4 lists such a rule or piece, a newer one leaves it out), or, without the owners, it is
+    // one layer, the code a file written before the rule existed ran too
+    static bool BaseAlone(List<string> owners, IReadOnlySet<string>? baseOwners) =>
+        baseOwners is null ? owners.Count == 1 : owners.All(baseOwners.Contains);
+
+    /// <summary>
+    /// The owners of a named implementation's stack as <see cref="NamedImplementation.ToString"/> writes it
+    /// (<c>owner:class[name=value,…]&gt;owner:class…</c>), bottom first: each layer's text up to its first <c>:</c>, the
+    /// layers split at a <c>&gt;</c> outside a parameter list's brackets.
+    /// </summary>
+    static List<string> OwnersOf(string implementation)
+    {
+        var owners = new List<string>();
+        int depth = 0, start = 0;
+        for (int i = 0; i <= implementation.Length; i++)
+        {
+            char c = i < implementation.Length ? implementation[i] : '>';
+            if (c == '[') depth++;
+            else if (c == ']' && depth > 0) depth--;
+            else if (c == '>' && (depth == 0 || i == implementation.Length))
+            {
+                var layer = implementation[start..i];
+                int colon = layer.IndexOf(':');
+                owners.Add(colon < 0 ? layer : layer[..colon]);
+                start = i + 1;
+            }
+        }
+        return owners;
     }
 
     static string Short(string checksum) => checksum[..Math.Min(16, checksum.Length)];

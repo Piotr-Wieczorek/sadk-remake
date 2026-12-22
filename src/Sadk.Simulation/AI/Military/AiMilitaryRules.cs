@@ -7,17 +7,64 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.AI.Military;
 
 /// <summary>
-/// The candidate of an attack decision (<see cref="IAiAttackRule"/>): the computer player, the enemy building, the player's
-/// profile (its military mode, <c>bp_setAiMilitaryMode</c>) and the strength ratio of the attack that would be sent
-/// (<see cref="AiMilitarySystem.EstimateStrengthRatio"/>, 0 or more).
+/// The candidate of an attack decision (<see cref="IAiAttackRule"/>): the computer player, the enemy building (its id and its
+/// read-only view), the player's profile (its military mode, <c>bp_setAiMilitaryMode</c>) and the strength ratio of the attack
+/// that would be sent (<see cref="AiMilitarySystem.EstimateStrengthRatio"/>, 0 or more).
 /// </summary>
+/// <param name="Player">the computer player's index</param>
+/// <param name="TargetId">the enemy building</param>
+/// <param name="TargetView">the enemy building's view (its cell, owner, type, military values)</param>
+/// <param name="Profile">the player's AI profile</param>
+/// <param name="Ratio">the strength ratio of the attack that would be sent</param>
 [ModApi]
-public readonly record struct AiAttackQuery(int Player, Building Target, AiProfileDef Profile, float Ratio)
+public readonly record struct AiAttackQuery(int Player, EntityId TargetId, IBuildingView TargetView, AiProfileDef Profile, float Ratio)
 {
+    /// <summary>
+    /// The candidate of an attack decision on the building <paramref name="Target"/> (0.3's shape).
+    /// </summary>
+    [Obsolete(AiAttackDeprecation.Message, DiagnosticId = AiAttackDeprecation.DiagnosticId)]
+    public AiAttackQuery(int Player, Building Target, AiProfileDef Profile, float Ratio) : this(Player, Target.Id, Target, Profile, Ratio) { }
+
+    /// <summary>
+    /// The enemy building as the simulation's class (0.3's member): <see cref="TargetId"/> and <see cref="TargetView"/>.
+    /// </summary>
+    [Obsolete(AiAttackDeprecation.Message, DiagnosticId = AiAttackDeprecation.DiagnosticId)]
+    public Building Target => (Building)TargetView;
+
+    /// <summary>
+    /// 0.3's deconstruction: the player, the enemy building as the simulation's class, the profile, the ratio.
+    /// </summary>
+    [Obsolete(AiAttackDeprecation.Message, DiagnosticId = AiAttackDeprecation.DiagnosticId)]
+    public void Deconstruct(out int Player, out Building Target, out AiProfileDef Profile, out float Ratio)
+    {
+        Player = this.Player;
+        Target = (Building)TargetView;
+        Profile = this.Profile;
+        Ratio = this.Ratio;
+    }
+
     /// <summary>
     /// The profile's military mode.
     /// </summary>
     public AiMilitaryMode Mode => Profile.MilitaryMode;
+}
+
+/// <summary>
+/// The deprecation of <see cref="AiAttackQuery"/>'s concrete building (0.4.0): a rule's query names the entity by id and carries
+/// its read-only view (docs/remake/mod-surface.md, decision 2).
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class AiAttackDeprecation
+{
+    /// <summary>
+    /// The compiler diagnostic (<c>docs/development.md</c> "Versions").
+    /// </summary>
+    public const string DiagnosticId = "SADK0007";
+
+    /// <summary>
+    /// The message of the deprecated members.
+    /// </summary>
+    public const string Message = "use TargetId and TargetView (IBuildingView); the building as the simulation's class goes in a future version";
 }
 
 /// <summary>

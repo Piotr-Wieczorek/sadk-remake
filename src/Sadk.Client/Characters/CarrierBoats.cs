@@ -81,6 +81,12 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     public IPlacedItems? Items { get; set; }
 
     /// <summary>
+    /// The streets' looks by number: a street whose look has a boat gets one (the base game's four looks unless the feeds
+    /// set the match's).
+    /// </summary>
+    public Streets.StreetLookTable StreetLooks { get; set; } = Streets.StreetLookTable.BaseGame;
+
+    /// <summary>
     /// The particle effects (<c>BoatFX</c>); null: none.
     /// </summary>
     public IParticles? Particles { get; set; }
@@ -123,7 +129,7 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     /// </summary>
     public void StreetAdded(StreetAdded street)
     {
-        if (street.StreetType != StreetType.Water || street.Path.Count < 2 || streets.ContainsKey(street.Id.Value)) return;
+        if (!StreetLooks.Of(street.StreetType).Boat || street.Path.Count < 2 || streets.ContainsKey(street.Id.Value)) return;
         var w = new WaterStreet { BoatItem = nextItem++, Paddle = nextItem++ };
         if (Items is { } items && items.CreatePlaced(w.BoatItem, BoatGood))
         {

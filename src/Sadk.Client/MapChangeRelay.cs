@@ -67,20 +67,30 @@ public sealed class MapChangeRelay
         if (layer == MapLayer.Exploration)
         {
             // only the viewing player's (or every player's, -1): the fog of war shows that one (renderer.md §4.5; the
-            // original's CMapRenderer::OnVisibilityRegionChanged S 00688d40 compares the player with the local one)
+            // original's CMapRenderer::OnVisibilityRegionChanged S 00688d40 compares the player with the local one), and
+            // those of the players the map's exploration source follows, relayed as the viewer's
             int viewer = shown.ViewingPlayer;
-            if (viewer < 0 || (e.Player != viewer && e.Player != -1)) return;
+            if (viewer < 0) return;
+            var source = renderer.Services.Get<FogOfWar.IExplorationSource>();
             var r = e.Rect.Clamp(m.Width, m.Height);
             if (r.IsEmpty) return;
-            CopyExploration(r, viewer);
-            Add(new MapChange(layer, r, viewer));
+            bool any = false;
+            for (int p = 0; p < m.Exploration.Length; p++)
+            {
+                if (!Copies(p, e.Player, viewer, source)) continue;
+                CopyExploration(r, p);
+                any = true;
+            }
+            if (any) Add(new MapChange(layer, r, viewer));
             return;
         }
         if (layer == MapLayer.Reinitialised)
         {
             world.Heights.CopyTo(m.Heights);
             CopyCells(GridRect.All(m.Width, m.Height), states: true, patterns: true, territory: true);
-            if (shown.ViewingPlayer >= 0) CopyExploration(GridRect.All(m.Width, m.Height), shown.ViewingPlayer);
+            var source = renderer.Services.Get<FogOfWar.IExplorationSource>();
+            for (int p = 0; p < m.Exploration.Length; p++)
+                if (shown.ViewingPlayer >= 0 && Copies(p, -1, shown.ViewingPlayer, source)) CopyExploration(GridRect.All(m.Width, m.Height), p);
             var (x0, y0, x1, y1) = shown.HeightsChanged(0, 0, m.VertexWidth - 1, m.VertexHeight - 1);
             Add(new MapChange(MapLayer.Heights, new GridRect(x0, y0, x1, y1)));
             Add(new MapChange(layer, GridRect.All(m.Width, m.Height), e.Player));
@@ -131,13 +141,26 @@ public sealed class MapChangeRelay
 
     static bool Touches(GridRect a, GridRect b) => a.X0 <= b.X1 + 1 && b.X0 <= a.X1 + 1 && a.Y0 <= b.Y1 + 1 && b.Y0 <= a.Y1 + 1;
 
-    // the viewing player's explored cells of a rectangle (clamped) into the shown map
+    /// <summary>
+    /// Whether an exploration change of <paramref name="changed"/> (−1 every player's) copies <paramref name="player"/>'s
+    /// cells into the shown map: the viewing player's always, another's when the map's exploration source follows it
+    /// (<see cref="FogOfWar.IExplorationSource.Follows"/>).
+    /// </summary>
+    public static bool Copies(int player, int changed, int viewer, FogOfWar.IExplorationSource? source) =>
+        (changed == player || changed == -1) && (player == viewer || source?.Follows(player) == true);
+
+    // a player's explored cells of a rectangle (clamped) into the shown map; the whole plane when the shown map holds none of
+    // the player's yet (a player the exploration source starts to follow)
     void CopyExploration(GridRect r, int player)
     {
         var m = renderer.Map!.Map;
         if (player >= m.Exploration.Length) return;
         int cells = m.Width * m.Height;
-        if (m.Exploration[player].Length != cells) m.Exploration[player] = new byte[cells];
+        if (m.Exploration[player].Length != cells)
+        {
+            m.Exploration[player] = new byte[cells];
+            r = GridRect.All(m.Width, m.Height);
+        }
         var grid = m.Exploration[player];
         for (int y = r.Y0; y <= r.Y1; y++)
             for (int x = r.X0; x <= r.X1; x++)

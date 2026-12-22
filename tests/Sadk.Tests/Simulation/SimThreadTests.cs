@@ -143,7 +143,7 @@ public sealed class SimThreadTests
         host.StartThread();
         Assert.True(host.Shown.Sealed);
         Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
-        Assert.Throws<InvalidOperationException>(() => ((ISimHost)host).World.View<IMapView>());
+        Assert.Throws<InvalidOperationException>(() => ((IMatchHost)host).World.View<IMapView>());
         SimKit.Frame(host, clock, SimKit.Interval * 3);
         Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
         Assert.Throws<InvalidOperationException>(() => world.TryGetSystem<SimSystem>(out _));
@@ -159,8 +159,8 @@ public sealed class SimThreadTests
         Assert.Throws<InvalidOperationException>(() => host.Step());
         Assert.Throws<InvalidOperationException>(() => host.PublishNow());
         // what the main thread may read is the facade's: the fixed values, the shown tick
-        Assert.Same(world.Setup, ((ISimHost)host).World.Setup);
-        Assert.Equal(host.Clock.Tick, ((ISimHost)host).World.Tick);
+        Assert.Same(world.Setup, ((IMatchHost)host).World.Setup);
+        Assert.Equal(host.Clock.Tick, ((IMatchHost)host).World.Tick);
         // another thread may not call the host
         Exception? refused = null;
         var other = new Thread(() =>
@@ -175,7 +175,7 @@ public sealed class SimThreadTests
         Assert.Equal(0, world.GuardedThread);
         Assert.False(host.Shown.Sealed);
         Assert.NotNull(world.View<IMapView>());   // every thread's again
-        Assert.NotNull(((ISimHost)host).World.View<IMapView>());
+        Assert.NotNull(((IMatchHost)host).World.View<IMapView>());
     }
 
     /// <summary>
@@ -480,6 +480,8 @@ public sealed class SimThreadTests
             int ticks = frame % every == 0 ? large : 1;
             if (ticks == large && madeAfterFirst >= 0)
             {
+                // the readout is read while the simulation thread is idle: the last frame woke it to take its arrays back
+                host.AwaitIdle();
                 var pool = host.MotionPool;
                 leastBefore = Math.Min(leastBefore, pool.Free + pool.Out);
             }

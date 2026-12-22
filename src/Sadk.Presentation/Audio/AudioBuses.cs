@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Content;
 using Sadk.Presentation.Settings;
 using Sadk.Engine;
+using Sadk.Engine.Mods;
 
 namespace Sadk.Presentation.Audio;
 
@@ -9,7 +10,7 @@ namespace Sadk.Presentation.Audio;
 /// The audio buses (docs/remake/godot-capabilities.md §7: one bus per volume setting): <c>Master</c> and, sending to it, one
 /// bus per sound category of the original (<c>SoundSystem +0xcc</c>, indexed by <c>SoundProperty.type</c>; audio.md §2.3) plus
 /// the voice-over. A bus's volume is its slider's linear gain (<see cref="AudioSettings"/>); a mod may add buses of its own
-/// (<see cref="Ensure(string)"/>) and route a sound type to one (<see cref="ByType"/>), and put Godot's bus effects on any.
+/// (<see cref="Ensure(string)"/>) and route a sound type to one (<see cref="Routes"/>), and put Godot's bus effects on any.
 /// </summary>
 [ModApi(Since = "0.4")]
 public static class AudioBuses
@@ -45,11 +46,22 @@ public static class AudioBuses
     public const string Voice = "Voice";
 
     /// <summary>
-    /// The bus a positional effect plays on by its record's type (<c>Play3D</c> applies <c>categoryVolume[prop.type]</c>,
-    /// S 0056d8d0). The other players have their own bus whatever the record's type, as the original applies their category
-    /// (emitters 0, music 1, interface 2).
+    /// The bus a positional effect plays on by its record's type, an entry by the type's name (<c>Ambient</c>, <c>Music</c>,
+    /// <c>Gui</c>, <c>Sound</c>: <see cref="SoundType"/>'s) whose value is the bus's name: a mod routes a type to a bus of its
+    /// own (made with <see cref="Ensure(string)"/>), and the entry goes with its registration. Without an entry the type plays
+    /// on its <see cref="Base"/> bus.
+    /// <code><![CDATA[
+    /// ctx.Register(AudioBuses.Routes, nameof(SoundType.Gui), "MyMod.Interface");
+    /// ]]></code>
     /// </summary>
-    public static Dictionary<SoundType, string> ByType { get; } = new()
+    public static readonly RegistryKey<string> Routes = new("engine.audioRoutes", RegistryTie.Registration);
+
+    /// <summary>
+    /// The original's buses by record type (<c>Play3D</c> applies <c>categoryVolume[prop.type]</c>, S 0056d8d0). The other
+    /// players have their own bus whatever the record's type, as the original applies their category (emitters 0, music 1,
+    /// interface 2).
+    /// </summary>
+    public static IReadOnlyDictionary<SoundType, string> Base { get; } = new Dictionary<SoundType, string>
     {
         [SoundType.Ambient] = Ambience,
         [SoundType.Music] = Music,
@@ -58,9 +70,25 @@ public static class AudioBuses
     };
 
     /// <summary>
-    /// The bus of a record type (<see cref="ByType"/>; the effects' for a type it does not list).
+    /// The bus of a record type: the current scope's entry in <see cref="Routes"/>, else the <see cref="Base"/> one, else the
+    /// effects' for a type neither lists.
     /// </summary>
-    public static string OfType(SoundType type) => ByType.TryGetValue(type, out var bus) ? bus : Effects;
+    public static string OfType(SoundType type)
+    {
+        var routes = Routes.Current;
+        if (routes.Entries.Count > 0 && routes.TryGet(NameOf(type), out var own)) return own;
+        return Base.TryGetValue(type, out var bus) ? bus : Effects;
+    }
+
+    // the entry's name of a type, without a string made per sound
+    static string NameOf(SoundType type) => type switch
+    {
+        SoundType.Ambient => nameof(SoundType.Ambient),
+        SoundType.Music => nameof(SoundType.Music),
+        SoundType.Gui => nameof(SoundType.Gui),
+        SoundType.Sound => nameof(SoundType.Sound),
+        _ => type.ToString(),
+    };
 
     /// <summary>
     /// The engine's buses, each sending to <see cref="Master"/>.

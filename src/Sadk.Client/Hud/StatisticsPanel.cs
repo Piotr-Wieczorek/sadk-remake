@@ -4,6 +4,7 @@ using Sadk.Engine.Content;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -101,7 +102,8 @@ public static class StatisticsCurves
 /// ingame-ui.md §3.8.1, hud-panels.md §3.1), built from its layout: the frame, the close button and the tab control with its
 /// four pages.
 /// <list type="bullet">
-/// <item><description>Page 0: the player rows <c>playerInfo0..5</c> in <c>contPlayerInfo</c> and the player graph in
+/// <item><description>Page 0: the player rows <c>playerInfo0..5</c> and core.game's <c>playerInfo6</c>, <c>playerInfo7</c> in
+/// <c>contPlayerInfo</c> (a match of more players than fit scrolls them, <see cref="Panels.PlayerCardStrip"/>) and the player graph in
 /// <c>contGraphPlayers</c>: the time slider <c>timeScaling</c>, the category chooser <c>filter</c> (the layout's
 /// <c>ComboBoxNew</c> as a <see cref="UiCombo"/>), <c>graphPlayers</c> with its seven time and two value labels and the curves
 /// <c>graph0..7</c> (<see cref="UiGraph"/>; <c>StatisticsPanel.Players.cs</c>).</description></item>
@@ -141,7 +143,7 @@ public sealed partial class StatisticsPanel : Control
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
-    readonly ISimHost host = null!;
+    readonly IMatchHost host = null!;
     readonly PlayerRoster players = null!;
     readonly MapFacts map = null!;
     readonly int local;
@@ -164,7 +166,7 @@ public sealed partial class StatisticsPanel : Control
     /// the goods' curves, <c>Goods</c> and <c>Buildings</c> give the icons</param>
     /// <param name="players">the match's player roster (the player rows and which curves show)</param>
     /// <param name="map">the match's map facts (the map type the rows go by)</param>
-    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, Panels.IconConfig icons,
+    public StatisticsPanel(UiBuilder ui, XDocument? layout, IMatchHost host, int local, PlayerColours colours, Panels.IconConfig icons,
                            PlayerRoster players, MapFacts map)
     {
         Name = "Statistics";
@@ -392,7 +394,7 @@ public sealed partial class StatisticsPanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (Visible && e.IsActionPressed("ui_cancel"))
+        if (Visible && e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first

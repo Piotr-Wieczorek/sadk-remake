@@ -190,6 +190,12 @@ public sealed class AssetLoaders
     }
 }
 
+/// <summary>
+/// An asset that could not be loaded (<see cref="AssetCache.Load{T}"/>): its reference resolves to no file, no loader takes
+/// the file's format, its loader failed (the failure as the inner exception), or it loaded as another type than asked for;
+/// the message names the asset.
+/// </summary>
+[ModApi(Since = "0.4")]
 public sealed class AssetLoadException : Exception
 {
     public AssetLoadException(string message, Exception? inner = null) : base(message, inner) { }
@@ -221,8 +227,18 @@ public sealed class AssetCache
         vfs.Mounted += ReleaseShadowed;
     }
 
+    /// <summary>
+    /// The file system the cache loads from.
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public VirtualFileSystem Vfs => vfs;
+
+    /// <summary>
+    /// The loaders and importers the cache reads files with.
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public AssetLoaders Loaders => loaders;
+
     public int Count => cache.Count;
 
     /// <summary>
@@ -230,6 +246,7 @@ public sealed class AssetCache
     /// reference resolves to nothing or no loader takes the file's format. Threads asking for the same asset at once get the
     /// same object: the first loads it (<see cref="IAssetLoader.Finish"/> runs once), the others wait for it.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public T Load<T>(string reference, AssetKind kind) where T : class
     {
         var key = (kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(reference)));
@@ -247,6 +264,10 @@ public sealed class AssetCache
 
     readonly ConcurrentDictionary<(string Kind, string Key), object> gates = new();
 
+    /// <summary>
+    /// The asset a reference names when it is loaded already and of the type asked for; loads nothing.
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public bool TryGet<T>(string reference, AssetKind kind, out T? asset) where T : class
     {
         asset = null;

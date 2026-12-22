@@ -8,15 +8,30 @@ namespace Sadk.Engine.Assets;
 /// Lua source as the host gets it: the converted text (Latin-1, one byte per character, lua.md §3.2) and its
 /// logical path for error reports.
 /// </summary>
+/// <param name="Path">The file's logical path.</param>
+/// <param name="Text">The source text.</param>
+[ModApi(Since = "0.4")]
 public sealed record LuaSource(string Path, string Text);
 
 /// <summary>
 /// A text table: key → value (formats-inventory.md §3.9). A missing key shows the key, as in the original.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class TextTableAsset
 {
+    /// <summary>
+    /// The table's texts by key.
+    /// </summary>
     public IReadOnlyDictionary<string, string> Entries { get; }
+
+    /// <summary>
+    /// A table of the texts given.
+    /// </summary>
     public TextTableAsset(IReadOnlyDictionary<string, string> entries) => Entries = entries;
+
+    /// <summary>
+    /// The text of a key; the key itself when the table has none.
+    /// </summary>
     public string Get(string key) => Entries.TryGetValue(key, out var v) ? v : key;
 }
 

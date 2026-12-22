@@ -22,6 +22,7 @@ namespace Sadk.Formats.Gltf;
 /// <c>ROTATE</c>, <c>ARM_ROTATE</c>, <c>BULLET_POS</c>, <c>boneLink&lt;i&gt;</c>).</description></item>
 /// </list>
 /// </remarks>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkModel
 {
     /// <summary>
@@ -46,6 +47,7 @@ public sealed class SadkModel
 /// The coordinate system a KEX file was exported in (<c>KSceneCoordSystem</c>, animation-models.md §2.2). Every shipped
 /// file stores axes (1,0,0), (0,0,1), (0,1,0), origin 0 and a unit scale of 1.0, 39.37008 or 100.0.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkSource
 {
     public Vector3 AxisX, AxisY, AxisZ, Origin;
@@ -56,6 +58,7 @@ public sealed class SadkSource
 /// One mesh with one vertex set; its primitives are index lists into it, one per material (the original's subsets,
 /// animation-models.md §3.2).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkMesh
 {
     public string Name = "", ExportName = "";
@@ -80,6 +83,7 @@ public sealed class SadkMesh
     public bool IsSkinned => Joints is not null && Weights is not null && BoneNames.Count > 0;
 }
 
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkPrimitive
 {
     /// <summary>
@@ -94,6 +98,7 @@ public sealed class SadkPrimitive
     public uint[] Indices = Array.Empty<uint>();
 }
 
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkMaterial
 {
     public string Name = "", ExportName = "";
@@ -111,11 +116,13 @@ public sealed class SadkMaterial
 /// original keeps, S 0076d010)</param>
 /// <param name="Path">the logical path it resolved to in the installation (`game/buildings/PB_B_Bakery01.dds`), or
 /// null when the original finds nothing</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record SadkTexture(string Usage, string File, string? Path);
 
 /// <summary>
 /// The usages seen in the shipped data (asset-formats.md §2), with their counts.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public static class SadkTextureUsage
 {
     public const string DiffuseColor = "DiffuseColor";             // 7,006
@@ -128,6 +135,7 @@ public static class SadkTextureUsage
     public const string Reflection = "Reflection";                 // 1
 }
 
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkSkeleton
 {
     public string Name = "", ExportName = "";
@@ -162,6 +170,7 @@ public sealed class SadkSkeleton
     }
 }
 
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkBone
 {
     public string Name = "";
@@ -186,6 +195,7 @@ public sealed class SadkBone
 /// An animation with evenly spaced keys: key i at i * Length / KeyCount; after the last key a looping animation
 /// blends back to key 0 (<c>KAnimation::ComputeKeyInterp</c>, animation-models.md §3.4). Nothing is resampled.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkAnimation
 {
     /// <summary>
@@ -204,6 +214,7 @@ public sealed class SadkAnimation
 /// from KEX always carry both: the original samples a missing channel as position 0 or rotation identity, not as
 /// the rest value (<c>KBoneKey_ToMat4</c> with the flag clear, §3.4, §3.5), so the converter writes those values out.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SadkTrack
 {
     public string Bone = "";

@@ -118,7 +118,8 @@ public sealed partial class UiSacrificeButton : UiButton
     {
         Look = look;
         if (icon is not null) icon.Texture = picture;
-        TooltipText = look.Name;
+        // a mod's refusal after the name in the plain popup (the rich tip puts it after the description)
+        TooltipText = look.Refusal is { } refusal ? Sadk.Engine.Text.Locale.Fetch(look.Name) + "\n" + Sadk.Engine.Text.Locale.Fetch(refusal) : look.Name;
         Disabled = !look.Enabled;
         if (questionMark is not null)
         {

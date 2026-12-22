@@ -60,7 +60,16 @@ public sealed partial class CurrentMatch
 
     public CurrentMatch(IntentEmitter intents) => this.intents = intents;
 
-    public ISimHost? Host { get; private set; }
+    /// <summary>
+    /// The running match's tick driver as a part sees it (<see cref="IMatchHost"/>); null outside a match.
+    /// </summary>
+    public IMatchHost? Host { get; private set; }
+
+    /// <summary>
+    /// The running match's services (<see cref="MatchContext.Services"/>), bound by the match while it runs: the save handler asks
+    /// them for the match's <see cref="IMatchDriver"/>, so a mod's wrap of it is the one that saves.
+    /// </summary>
+    internal MatchBinding<Sadk.Engine.Mods.ServiceContainer> Services { get; } = new();
 
     /// <summary>
     /// The save adapter of the match's message list (sim-boundary.md §7), bound by the match while it runs: what a save writes
@@ -93,7 +102,7 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// A match's simulation begins (its game screen is open).
     /// </summary>
-    public void Begin(ISimHost host, MapFacts? map = null)
+    public void Begin(IMatchHost host, MapFacts? map = null)
     {
         Host = host;
         MapInfo = map;
@@ -108,7 +117,7 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// The match's game screen closes: a pause ends with it and its sounds resume (<c>nMenu::Game::OnLeave</c> S 005eb030).
     /// </summary>
-    public void End(ISimHost host)
+    public void End(IMatchHost host)
     {
         if (Host != host) return;
         if (pause.Paused) SetPaused(false);

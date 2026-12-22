@@ -284,8 +284,12 @@ public sealed class ParticleTests
     [InlineData(8, "SmallDemolitionDust")]  // SizeMine
     [InlineData(16, "SmallDemolitionDust")] // SizeShip
     [InlineData(68, "DemolitionDust")]      // SizeLarge | SizeMilitary
-    public void TheDemolitionDustFollowsTheLargePlotBit(int size, string effect) =>
+    public void TheDemolitionDustFollowsTheLargePlotBit(int size, string effect)
+    {
+        // the plot looks are the base game's registrations: made here, not left to a test that ran before
+        BaseSelection.Ensure();
         Assert.Equal(effect, BuildingRules.DemolitionDust(size));
+    }
 
     [Fact]
     public void ABuildingClipEventsOffsetIsThreeNumbers()
@@ -351,6 +355,10 @@ public sealed class ParticleTests
         runner.End();                                           // RemoveAnimation: every event's destructor
         Assert.Equal("destroy", e.Log[^1]);
         Assert.Equal(new[] { "destroy" }, late.Log);
+        // a mod's kind is not re-armed for the clip's next play: its events are made anew
+        var rearm = typeof(Core.Game.Rendering.Clips.ClipEventRunner).GetMethod("Rearm",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.False((bool)rearm.Invoke(runner, null)!);
     }
 
     static PfxCurve[] Constant() => Enumerable.Range(0, 4).Select(_ => new PfxCurve(0, new[] { 1f })).ToArray();

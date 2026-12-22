@@ -51,7 +51,7 @@ public sealed partial class MatchAudio : Node
     /// <param name="camera">the match's camera</param>
     /// <param name="ground">the terrain height at a world x and z</param>
     /// <param name="local">the local player's slot</param>
-    public MatchAudio(AudioService? audio, ISimHost host, Camera3D camera, Func<float, float, float> ground, int local)
+    public MatchAudio(AudioService? audio, IMatchHost host, Camera3D camera, Func<float, float, float> ground, int local)
         : this(audio, host.World, () => host.Clock, camera, ground, local, host) { }
 
     /// <summary>
@@ -69,12 +69,12 @@ public sealed partial class MatchAudio : Node
 
     // the music's question of the world (whom the local player has spotted, the tribes, a fight): watched on the host, or
     // answered at once from a world no tick driver runs
-    readonly ISimHost? host;
+    readonly IMatchHost? host;
     readonly WatchedAnswer<MusicQuestion, MusicFacts> musicFacts = new();
     readonly MusicQuestion musicQuestion = new(-1);
 
     MatchAudio(AudioService? audio, IWorldView world, Func<SimClock> clock, Camera3D camera, Func<float, float, float> ground, int local,
-               ISimHost? host)
+               IMatchHost? host)
     {
         this.host = host;
         musicQuestion = new MusicQuestion(local);

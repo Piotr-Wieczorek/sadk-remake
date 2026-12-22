@@ -55,6 +55,17 @@ public abstract class SimSystem
     public virtual void Update() { }
 
     /// <summary>
+    /// The world is let go (<see cref="World.Drop"/>, docs/remake/mod-api.md M4): no tick runs on it again, so a system lets go
+    /// of what it holds outside the world (a handle, a native buffer, a subscription to something that outlives the match).
+    /// Called once per world that was made, also for one whose build failed after the system was made, on the thread that
+    /// drops it (the main thread of a match, after the simulation's thread stopped), in the reverse of the tick order. Never
+    /// called for a world its owner keeps. Not simulation: it writes nothing the save, the checksum or another system reads.
+    /// Nothing by default.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public virtual void OnWorldDropped() { }
+
+    /// <summary>
     /// The system's state for its hash (<see cref="WriteState"/>, which writes this by default): a simulation mod's system
     /// registers its state here or in <see cref="WriteState"/>, and through its <c>[Saved]</c> members. Nothing by default. The
     /// lockstep checks each system's whole state in turn (<see cref="World.ComputeNetTickCheck"/>), so a system that overrides
