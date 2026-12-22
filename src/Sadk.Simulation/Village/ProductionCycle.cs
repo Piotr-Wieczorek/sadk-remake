@@ -46,7 +46,7 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
 
     /// <summary>
     /// <c>CanStartProduction</c> S 00565bd0 (<c>ProductionRules.CanStart</c>):
-    /// production on and a worker; an animal breeder below the animal cap of its block; a mine with a linked resource cell and,
+    /// production on and a worker; an animal breeder below the animal cap of its block or, when it is not, with fewer than the fallback's animals of its bred type there; a mine with a linked resource cell and,
     /// when it must eat, enough food; any other building with <see cref="ProductionContext.Recipe"/> in the input stock.
     /// </summary>
     public virtual bool CanStart(in ProductionContext c)
@@ -55,9 +55,13 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
         var (v, b) = (c.Village, c.Building);
         var d = b.Definition;
         var work = v.WorkOf(d);
-        // the animals are counted only for a building the cap applies to (a count of one type walks the animals)
+        var animals = v.GameConfig.Animals;
+        // the animals are counted only for a building the cap applies to, those of the bred type only when the original's
+        // test refuses (a count of one type walks the animals)
+        int inBlock = work.LimitsAnimalsInBlock ? v.AnimalsInBlock(b) : 0;
+        int bred = inBlock > animals.BreedingBlockLimit ? v.BredInBlock(b) : 0;
         return ProductionRules.CanStart(d, work, b.Production, b.WorkerCount, b.InputStock, v.MineOwnerOf(b), !b.FieldConnection.IsNone,
-            work.LimitsAnimalsInBlock ? v.AnimalsInBlock(b) : 0, v.GameConfig.Animals.BreedingBlockLimit, c.Recipe);
+            inBlock, animals.BreedingBlockLimit, c.Recipe, bred, animals.BreedingFallbackLimit);
     }
 
     /// <summary>

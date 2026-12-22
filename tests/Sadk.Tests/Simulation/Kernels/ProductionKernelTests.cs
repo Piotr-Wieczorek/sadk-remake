@@ -119,6 +119,22 @@ public class ProductionKernelTests
         Assert.False(ProductionRules.CanStart(c.SheepBreeding, SimKit.WorkOf(c.SheepBreeding), state, 1, new Stock(), Human(0), false, 20, 19));
     }
 
+    /// <summary>
+    /// [original-bug] S 00565bd0: when the original's cap refuses, core.game's fallback lets a breeder start while fewer than
+    /// the fallback's animals of its bred type are in the block; 0 leaves the original's test alone.
+    /// </summary>
+    [Fact]
+    public void AnimalBreedingFallsBackToFewerThanFiveOfTheBredType()
+    {
+        var state = new ProductionState();
+        var work = SimKit.WorkOf(c.SheepBreeding);
+        var recipe = ProductionRules.RecipeOf(c.SheepBreeding);
+        Assert.True(ProductionRules.CanStart(c.SheepBreeding, work, state, 1, new Stock(), Human(0), false, 20, 19, recipe, 4, 5));
+        Assert.False(ProductionRules.CanStart(c.SheepBreeding, work, state, 1, new Stock(), Human(0), false, 20, 19, recipe, 5, 5));
+        Assert.False(ProductionRules.CanStart(c.SheepBreeding, work, state, 1, new Stock(), Human(0), false, 20, 19, recipe, 0, 0));
+        Assert.True(ProductionRules.CanStart(c.SheepBreeding, work, state, 1, new Stock(), Human(0), false, 19, 19, recipe, 9, 5));
+    }
+
     [Fact]
     public void FoodAlternativesAreTakenInTheTribesGoodsOrder()
     {

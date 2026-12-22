@@ -13048,6 +13048,7 @@ System.Int32 Sadk.Engine.Content.AnimalLimitsSection.StreetStepCost { get; set; 
 type class Sadk.Engine.Content.AnimalScheduleSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AnimalScheduleSection.ctor()
 System.Int32 Sadk.Engine.Content.AnimalScheduleSection.BreedingBlockLimit { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalScheduleSection.BreedingFallbackLimit { get; set; }
 System.Int32 Sadk.Engine.Content.AnimalScheduleSection.RoamSearchesPerTick { get; set; }
 System.Int32 Sadk.Engine.Content.AnimalScheduleSection.SpawnBlockLimit { get; set; }
 type static class Sadk.Engine.Content.BaseKinds

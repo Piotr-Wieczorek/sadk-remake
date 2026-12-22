@@ -158,7 +158,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// <summary>
     /// <c>NResources::AnimalAreas::GetCountAt</c> S 00542480: the animals whose home lies in the 16 × 16 block of a cell
     /// (<c>LowResResourcePosition::ctor_FromFinePos</c> S 00582430: <c>x / 16</c>, <c>y / 16</c>); with <paramref name="type"/>
-    /// only the animals of that type (the breeding test, <see cref="BreedingAllowedAt"/>), counted over the animals by ascending id.
+    /// only the animals of that type (the breeding test's fallback, <see cref="BreedingAllowedAt"/>), counted over the animals by ascending id.
     /// </summary>
     /// <param name="cell">a cell of the block</param>
     /// <param name="type">the animal type counted; null: every animal (the original's count)</param>
@@ -175,14 +175,16 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// <summary>
     /// The breeding test of <c>NVillage::Production::CanStartProduction</c> S 00565bd0 (village-buildings.md §3.7): a building in
     /// the animal-breeding mode (10) may start a cycle only while at most 19 animals (<see cref="AnimalScheduleSection.BreedingBlockLimit"/>)
-    /// of the type it breeds (<paramref name="bred"/>) have their home in the 16 × 16 block of its anchor (the compare
-    /// <c>count &gt; 0x13</c>). [original-bug] S 00565bd0: the original counts every animal of the block
-    /// (<c>AnimalAreas::GetCountAt</c> S 00542480), so a sheep farm among 20 deer, boars or rabbits breeds nothing at all; the
-    /// remake counts the bred type only (null: every animal, as the original).
+    /// have their home in the 16 × 16 block of its anchor (the compare <c>count &gt; 0x13</c>, every animal of the block,
+    /// <c>AnimalAreas::GetCountAt</c> S 00542480). [original-bug] S 00565bd0: so a sheep farm among 20 deer, boars or rabbits
+    /// breeds nothing at all; when that test refuses, core.game still lets it breed while fewer than 5 animals of the type it
+    /// breeds (<paramref name="bred"/>) have their home in the block (<see cref="AnimalScheduleSection.BreedingFallbackLimit"/>).
     /// </summary>
     /// <param name="anchor">the building's anchor</param>
-    /// <param name="bred">the animal type the building breeds (its <c>producedSettler</c>)</param>
-    public bool BreedingAllowedAt(MapPos anchor, RegistryEntry? bred = null) => AnimalsInBlock(anchor, bred) <= Config.Animals.BreedingBlockLimit;
+    /// <param name="bred">the animal type the building breeds (its <c>producedSettler</c>); null: the original's test alone</param>
+    public bool BreedingAllowedAt(MapPos anchor, RegistryEntry? bred = null) =>
+        AnimalsInBlock(anchor) <= Config.Animals.BreedingBlockLimit
+        || bred is not null && AnimalsInBlock(anchor, bred) < Config.Animals.BreedingFallbackLimit;
 
     void AreaAdd(Animal a)
     {

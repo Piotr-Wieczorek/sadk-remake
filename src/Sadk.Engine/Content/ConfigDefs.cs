@@ -244,7 +244,7 @@ public class GathererLimitsSection : DefSection
 
 /// <summary>
 /// The settlers' and homes' constants of the executable (settlers-jobs.md §6; docs/remake/mod-api.md M1, "defaults as data"),
-/// each field's initial value the original's.
+/// each field's initial value the original's (but <see cref="BreedingFallbackLimit"/>, core.game's own).
 /// </summary>
 [ModApi(Since = "0.4")]
 public class SettlerLimitsSection : DefSection
@@ -326,19 +326,27 @@ public class BuildingTimingsSection : DefSection
 
 /// <summary>
 /// The animals' shared constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"),
-/// each field's initial value the original's.
+/// each field's initial value the original's (but <see cref="BreedingFallbackLimit"/>, core.game's own).
 /// </summary>
 [ModApi(Since = "0.4")]
 public class AnimalScheduleSection : DefSection
 {
-    int roamSearchesPerTick = 2, breedingBlockLimit = 0x13, spawnBlockLimit = 4;
+    int roamSearchesPerTick = 2, breedingBlockLimit = 0x13, breedingFallbackLimit = 5, spawnBlockLimit = 4;
 
     /// <summary>
-    /// An animal-breeding building (working mode 10) starts a cycle only while at most this many animals of the type it breeds
-    /// have their home in the 16 × 16 block of its anchor (the original counts every animal there, a bug the remake fixes) (<c>NVillage::Production::CanStartProduction</c> S 00565bd0: <c>0x13 &lt; count</c>);
-    /// default 19.
+    /// An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in
+    /// the 16 × 16 block of its anchor (<c>NVillage::Production::CanStartProduction</c> S 00565bd0: <c>0x13 &lt; count</c>);
+    /// default 19. When this test refuses, <see cref="BreedingFallbackLimit"/> is asked.
     /// </summary>
     public int BreedingBlockLimit { get => breedingBlockLimit; set => Set(ref breedingBlockLimit, value); }
+
+    /// <summary>
+    /// core.game's fallback of the breeding test, not the original's: when <see cref="BreedingBlockLimit"/> refuses, an
+    /// animal-breeding building still starts a cycle while fewer than this many animals of the type it breeds have their home
+    /// in its anchor's block ([original-bug] S 00565bd0: the original counts every animal of the block, so wild animals stop a
+    /// sheep farm for good); default 5, 0 switches the fallback off.
+    /// </summary>
+    public int BreedingFallbackLimit { get => breedingFallbackLimit; set => Set(ref breedingFallbackLimit, value); }
 
     /// <summary>
     /// A spawn point makes an animal only while at most this many animals have their home in its 16 × 16 block
@@ -355,6 +363,7 @@ public class AnimalScheduleSection : DefSection
     internal void Check(ValidationContext ctx)
     {
         if (RoamSearchesPerTick < 0) ctx.Error($"Animals.RoamSearchesPerTick is {RoamSearchesPerTick}: it must be 0 or more");
+        if (BreedingFallbackLimit < 0) ctx.Error($"Animals.BreedingFallbackLimit is {BreedingFallbackLimit}: it must be 0 or more");
     }
 }
 

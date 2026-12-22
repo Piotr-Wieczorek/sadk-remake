@@ -923,11 +923,12 @@ The buildings' timings of the executable (village-buildings.md §3.2; docs/remak
 <a id="animalschedulesection"></a>
 ### AnimalScheduleSection
 
-The animals' shared constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"), each field's initial value the original's.
+The animals' shared constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"), each field's initial value the original's (but `AnimalScheduleSection.BreedingFallbackLimit`, core.game's own).
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
-| `BreedingBlockLimit` | whole number | `19` | An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in the 16 × 16 block of its anchor (`NVillage::Production::CanStartProduction` S 00565bd0: `0x13 < count`); default 19. |
+| `BreedingBlockLimit` | whole number | `19` | An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in the 16 × 16 block of its anchor (`NVillage::Production::CanStartProduction` S 00565bd0: `0x13 < count`); default 19. When this test refuses, `AnimalScheduleSection.BreedingFallbackLimit` is asked. |
+| `BreedingFallbackLimit` | whole number | `5` | core.game's fallback of the breeding test, not the original's: when `AnimalScheduleSection.BreedingBlockLimit` refuses, an animal-breeding building still starts a cycle while fewer than this many animals of the type it breeds have their home in its anchor's block ([original-bug] S 00565bd0: the original counts every animal of the block, so wild animals stop a sheep farm for good); default 5, 0 switches the fallback off. |
 | `SpawnBlockLimit` | whole number | `4` | A spawn point makes an animal only while at most this many animals have their home in its 16 × 16 block (`AnimalAreas::IsCrowdedAt` S 00542440, from `SpawnAnimal::Spawn` S 00538f40); default 4. |
 | `RoamSearchesPerTick` | whole number | `2` | The roam searches the animals may start in one tick (`Animal::Update` S 005420c0: a search is started only while fewer than 2 ran this tick); default 2. |
 

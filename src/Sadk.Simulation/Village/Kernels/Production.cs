@@ -131,25 +131,30 @@ public static class ProductionRules
     /// <summary>
     /// <c>CanStartProduction</c> S 00565bd0, asked by the worker: production enabled and a worker; mode 10
     /// (<see cref="IWorkBehaviour.LimitsAnimalsInBlock"/>): no more than <paramref name="animalBreedingLimit"/> animals in the
-    /// anchor's block (<c>animalsInBlock</c>, counted by home cell, of the bred type only in core.game; <c>0x13 &lt; count</c> in the original, the game configuration's
-    /// <see cref="AnimalScheduleSection.BreedingBlockLimit"/>); a mine (<see cref="IWorkBehaviour.IsMine"/>): <see cref="MineRules.CanStart"/>;
+    /// anchor's block (<c>animalsInBlock</c>, every animal counted by home cell; <c>0x13 &lt; count</c> in the original, the game
+    /// configuration's <see cref="AnimalScheduleSection.BreedingBlockLimit"/>) or, when there are more, fewer than
+    /// <paramref name="bredFallbackLimit"/> animals of the bred type there (<paramref name="bredInBlock"/>; [original-bug]
+    /// S 00565bd0, core.game's fallback <see cref="AnimalScheduleSection.BreedingFallbackLimit"/>; 0: none, the original's test
+    /// alone); a mine (<see cref="IWorkBehaviour.IsMine"/>): <see cref="MineRules.CanStart"/>;
     /// otherwise the recipe is empty or the input stock holds all of it (<c>Stock::HasAll</c>). <paramref name="work"/> is the
     /// type's work behaviour.
     /// </summary>
     public static bool CanStart(BuildingDef type, IWorkBehaviour work, ProductionState state, int workerCount, Stock input, MineOwner owner,
-        bool resourceCellLinked, int animalsInBlock, int animalBreedingLimit) =>
-        CanStart(type, work, state, workerCount, input, owner, resourceCellLinked, animalsInBlock, animalBreedingLimit, RecipeOf(type));
+        bool resourceCellLinked, int animalsInBlock, int animalBreedingLimit, int bredInBlock = 0, int bredFallbackLimit = 0) =>
+        CanStart(type, work, state, workerCount, input, owner, resourceCellLinked, animalsInBlock, animalBreedingLimit, RecipeOf(type),
+            bredInBlock, bredFallbackLimit);
 
     /// <summary>
-    /// <see cref="CanStart(BuildingDef, IWorkBehaviour, ProductionState, int, Stock, MineOwner, bool, int, int)"/> with the recipe
+    /// <see cref="CanStart(BuildingDef, IWorkBehaviour, ProductionState, int, Stock, MineOwner, bool, int, int, int, int)"/> with the recipe
     /// given (<see cref="ProductionContext.Recipe"/>: a production cycle asks it with another recipe, the type's by default).
     /// </summary>
     public static bool CanStart(BuildingDef type, IWorkBehaviour work, ProductionState state, int workerCount, Stock input, MineOwner owner,
-        bool resourceCellLinked, int animalsInBlock, int animalBreedingLimit, IReadOnlyList<GoodAmount> recipe)
+        bool resourceCellLinked, int animalsInBlock, int animalBreedingLimit, IReadOnlyList<GoodAmount> recipe,
+        int bredInBlock = 0, int bredFallbackLimit = 0)
     {
         ThrowIfCasern(type);
         if (!state.Enabled || workerCount == 0) return false;
-        if (work.LimitsAnimalsInBlock && animalsInBlock > animalBreedingLimit) return false;
+        if (work.LimitsAnimalsInBlock && animalsInBlock > animalBreedingLimit && bredInBlock >= bredFallbackLimit) return false;
         if (work.IsMine(type))
             return MineRules.CanStart(resourceCellLinked, input.TotalUnits, recipe.Count > 0 ? recipe[0].Amount : 0, owner.MustEat);
         return recipe.Count == 0 || input.HasAll(recipe);
