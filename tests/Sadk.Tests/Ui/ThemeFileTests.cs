@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace Sadk.Tests.Ui;
@@ -10,7 +9,7 @@ namespace Sadk.Tests.Ui;
 /// </summary>
 public sealed partial class ThemeFileTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
     static string Src => Path.Combine(Repo(), "src");
     static string EngineTheme => Path.Combine(Src, "Sadk.Presentation", "assets", "ui", "theme.tres");
 

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Editing;
 using Core.Game.Entities;
@@ -26,7 +25,7 @@ public sealed class ObjectsTests(ITestOutputHelper output)
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
 
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static ObjectData ShippedObjectData()
     {

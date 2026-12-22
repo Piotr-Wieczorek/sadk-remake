@@ -35,8 +35,7 @@ public sealed class SalzfeldTests
     const string Key = "salzfeld.saltworks";
     const string LandlockedKey = "salzfeld.saltworksLandlocked";
 
-    static string GameMods([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Sadk.Game", "mods"));
+    static string GameMods() => Path.Combine(TestPaths.Repository, "src", "Sadk.Game", "mods");
 
     static VirtualFileSystem Install(string conversion)
     {
@@ -383,11 +382,9 @@ public sealed class SalzfeldTests
     /// The coded form of the Salt Works' job (<c>SalzfeldSource/SaltWork.cs</c>, a <see cref="StepBehaviour"/> named
     /// <c>salzfeld.saltWork</c>), beside this file and not part of the test assembly.
     /// </summary>
-    static string SaltWorkSource([CallerFilePath] string here = "") =>
-        Path.Combine(Path.GetDirectoryName(here)!, "SalzfeldSource", "SaltWork.cs");
+    static string SaltWorkSource() => Path.Combine(TestPaths.Repository, "tests", "Sadk.Tests", "Simulation", "SalzfeldSource", "SaltWork.cs");
 
-    static string ShippedSource([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Mods", "Salzfeld", "Salzfeld.cs"));
+    static string ShippedSource() => Path.Combine(TestPaths.Repository, "src", "Mods", "Salzfeld", "Salzfeld.cs");
 
     /// <summary>
     /// The Salzfeld as a source mod (mods.md §7.5) with the job as code: the shipped package, <c>SaltWork.cs</c> and the

@@ -12,7 +12,7 @@
 #   tools/test.sh --list               the segments, with their sources
 #
 #   -c <configuration>   Debug (the default) or Release
-#   --build              build tests/Sadk.Tests first (without it the run is --no-build)
+#   --build              tools/build.sh first (without it the run is --no-build)
 #   --dry-run            print the segments and the dotnet command, run nothing
 #   -- <args>            passed on to dotnet test
 #
@@ -134,5 +134,5 @@ command=(dotnet test tests/Sadk.Tests -c "$configuration" --no-build)
 [[ -n $filter ]] && command+=(--filter "$filter")
 command+=("${extra[@]}")
 if [[ $dry == 1 ]]; then printf '%q ' "${command[@]}"; echo; exit 0; fi
-[[ $build == 1 ]] && dotnet build tests/Sadk.Tests -c "$configuration" -m:2 -v:q -nologo
+[[ $build == 1 ]] && tools/build.sh -c "$configuration" tests
 exec "${command[@]}"

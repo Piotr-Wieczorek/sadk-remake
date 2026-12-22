@@ -25,8 +25,7 @@ public sealed class StreetCrossingTests : IDisposable
     static readonly StreetLookTable Looks = StreetLookTable.Base(StreetLooks.Parse(XDocument.Load(Path.Combine(Repo(), "src", "Base",
         "core.game", "assets", StreetLooks.Path))));
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     [Theory]
     [InlineData(StreetCrossingMode.Paved, true)]

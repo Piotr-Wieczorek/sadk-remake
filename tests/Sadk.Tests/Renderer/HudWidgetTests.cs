@@ -32,8 +32,7 @@ public sealed class HudWidgetTests : IDisposable
     /// The base widgets of the remake's own elements (the components' panels, docs/remake/mod-api.md §5.6), which core.game's
     /// <c>patches/component-panels.xml</c> adds to <c>menuingame.xml</c> (the original has no such element).
     /// </summary>
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static readonly string[] RemakeOwn = { "playerComponents", "btComponents", "worldComponents" };
 

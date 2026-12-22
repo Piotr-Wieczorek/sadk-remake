@@ -275,8 +275,7 @@ public sealed class FreeGameTests
         Assert.Equal(first + 100, world.Tick);
     }
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     [Fact]
     public void TheStartResourcesOfferTheDiamondAsTheFourthLevel()

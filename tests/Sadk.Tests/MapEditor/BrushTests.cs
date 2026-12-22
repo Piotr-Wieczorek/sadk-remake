@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.MapEditor.Objects;
 using Sadk.Engine.Assets;
@@ -154,7 +153,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         Assert.Null(store.Get(made.Id));
     }
 
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static BrushStore Empty(string folder, VirtualFileSystem? vfs = null) =>
         BrushStore.Load(vfs ?? new VirtualFileSystem(), new Sadk.Engine.Registry.Registry(), folder, _ => { });

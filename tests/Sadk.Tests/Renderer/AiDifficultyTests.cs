@@ -338,6 +338,5 @@ public sealed class AiDifficultyTests
         Assert.Equal("text", copy.Elements().Last().Name.LocalName);
     }
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 }

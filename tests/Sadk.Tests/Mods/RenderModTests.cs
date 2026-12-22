@@ -230,8 +230,7 @@ public sealed class RenderModTests : IDisposable
     // the base game's look documents, as core.game's assets give them
     static readonly string[] LookDocuments = [StreetLooks.Path, BorderLooks.Path, "visuals/buildings.xml", TerrainTypes.Path];
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     /// <summary>
     /// The mod's patches of the four look documents: a street kind's look beside the base game's four and the water street's

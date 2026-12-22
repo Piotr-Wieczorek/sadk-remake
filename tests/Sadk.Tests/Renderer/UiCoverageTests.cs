@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sadk.Tests.Simulation;
@@ -22,7 +21,7 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public sealed partial class UiCoverageTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static string InventoryFile => Path.Combine(Repo(), "tests", "Sadk.Tests", "Data", "ui-coverage.tsv");
 

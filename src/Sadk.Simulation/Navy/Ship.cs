@@ -289,7 +289,7 @@ public sealed partial class Ship : MapEntity, IShipView
     /// (<see cref="Sadk.Engine.Content.ShipTypeDef.Shipyards"/>) or <see cref="NavySystem.CreateShip(int, MapPos, ShipType)"/>.
     /// </summary>
     [ModApi(Since = "0.4")]
-    public ShipType Type => type ?? OwnNavy.BaseType;
+    public new ShipType Type => type ?? OwnNavy.BaseType;
 
     // null for the base type, which neither the save nor the state hash names
     ShipType? type;

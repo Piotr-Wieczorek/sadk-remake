@@ -73,8 +73,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         return (system, output, started);
     }
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static XDocument WorldDocument() => XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.game", "assets", "audio", "world.xml"));
 

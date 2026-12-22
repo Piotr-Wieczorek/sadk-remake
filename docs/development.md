@@ -35,6 +35,7 @@ and why: [design-principles.md](design-principles.md).
 | `tools/export-game.sh` | Exports the game for Windows, Linux and/or macOS from a scratch copy of the sources, then runs `tools/check-sdk.sh` (for macOS only on a Mac). On macOS the executable, its `.pck` and the assemblies are the app bundle `SAdK Remake.app`, and the game folders lie beside it. What lies beside the executable comes from the game project's export plugin (`src/Sadk.Game/addons/sadk_export`, `GameFolders`), which runs on every export, the Godot editor's Export dialog included, so an export made in the editor on Windows is the whole game too: `engine/`, `base/`, `mods/` (the built mods and the source mods), `sdk/`, the remake's licence `LICENSE.txt` and `licenses/` (`THIRD-PARTY-NOTICES.md`, MoonSharp's licence, and Godot's with its components', written from the exporting Godot), and on macOS `READ ME FIRST - macOS.txt` (`src/Sadk.Game/addons/sadk_export/macos-read-me-first.txt`). An export fails when a shipped mod lacks an assembly its `mod.xml` names; the mods an older export shipped that are gone (`refined`, `tools.mapviewer`) are removed. The mods' code lies in `mods/<id>/bin/`: a copy of the export that leaves `bin` folders out (a sync rule for build output) gives "cannot load its code". |
 | `.github/workflows/` | `release.yml`: a GitHub release for Windows, Linux and macOS from a push to `master` with a commit marked `BUILD` ("Releases" below); `claude.yml`: Claude Code on new issues and on "@claude" (its rules: `.github/claude-ci.md`). |
 | `tools/AllocBench/` | Outside `Sadk.sln`: the allocation bench's report over a trace (TraceEvent) and the static scan of the client assemblies for the sites that make garbage (Mono.Cecil); "Allocation bench" below. |
+| `tools/build.sh` | The fast build for the loop of an edit and a test ("Building fast" below); its settings are `Directory.Build.targets`. |
 | `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
 
 ## Code
@@ -198,8 +199,8 @@ the same variable: `SADK_API_WRITE=1 … --filter "FullyQualifiedName~ModApiBase
 writes both. It is never edited by hand; a merge that conflicts in it takes either side and writes it again. `Repository/ModReferenceTests` reads the compiled assemblies of `src/Mods/**` with
 Mono.Cecil (in the tests only; it comes with HarmonyX) and fails on a reference into the engine's or a built-in mod's
 assemblies that is not marked and not on `tests/Sadk.Tests/Repository/ModReferences.allowed.txt`; that list holds today's
-unmarked uses and only shrinks (a line no mod needs any more fails too). The test needs the mods built: run it after
-`dotnet build Sadk.sln`.
+unmarked uses and only shrinks (a line no mod needs any more fails too). The test needs the mods built: a build
+of `tests/Sadk.Tests` builds them all.
 
 **The lockstep build.** Two builds of one version may compute different results, so games join only when their lockstep
 build is the same: `LockstepBuild.Id` (Sadk.Session), a SHA-256 over the sources of the assemblies that run in lockstep
@@ -252,6 +253,50 @@ SHA-256 (`digest`) come from the same API answer over HTTPS, so the check catche
 replaced by someone who can publish to the repository. "Newer" compares the release's publication time with the time this
 build was packed (`build.json`), both GitHub's and the workflow's clocks. A signed manifest (a key in the game, the
 signature beside the archives) is needed before the updater may fetch from anywhere but the repository's own releases.
+
+### Building fast
+
+```bash
+tools/build.sh                      # tests/Sadk.Tests and everything it needs, every mod too: the loop of an edit and a test
+tools/build.sh -c Release           # the same in Release
+tools/build.sh game                 # src/Sadk.Game with its mods, before a game run
+tools/build.sh all                  # Sadk.sln
+tools/build.sh Sadk.Client          # one project and what it needs: "does it compile"
+tools/build.sh all --plain          # the plain build (dotnet build Sadk.sln -m:2): analyzers and all warnings
+dotnet test tests/Sadk.Tests --no-build --filter "FullyQualifiedName~ShipTests"
+```
+
+`tools/build.sh` writes to the same folders as `dotnet build`, so everything that takes `--no-build` works after it, and it
+says so at once when nothing changed. It differs from the plain build in these points:
+
+- **No analyzers.** The compiler's own warnings are errors, except a doc comment's reference that does not resolve or is
+  ambiguous (CS0419, CS1574, CS1580, CS1734). The CA, SADK and xUnit rules, those four, and SADK1001 (an error) show in the
+  plain build only.
+- **A cache of compiled outputs**, by content, for every worktree of the machine (`~/.local/share/sadk-build-cache`, on Windows
+  `%LOCALAPPDATA%\sadk-build-cache`; Roslyn's `use-global-cache`, an experiment of the compiler's). What one worktree has
+  compiled, another one copies: a fresh worktree of a known commit compiles only what differs. Entries no build used for
+  three days go; `-- -p:SadkCompileCache=false` builds without it, and deleting the folder is always safe. The sources'
+  paths are mapped to `/_/` for it, which a stack trace shows (`/_/src/Sadk.Engine/...`).
+- **MSBuild stays loaded** for 15 minutes (its server), a restore runs only when a project file changed, and an edit inside
+  `tests/Sadk.Tests` alone builds that project alone. `--force` asks MSBuild whatever the files' times say.
+- **Builds take turns** through a lock (`~/.cache/sadk-remake/build.lock`), the script's plain builds too: no need to look for
+  other builds first. A `dotnet build` typed by hand does not take it.
+
+**The plain build is the one that counts**: `dotnet build Sadk.sln -c Release -m:2` (or `tools/build.sh -c Release all --plain`) once
+when a unit is complete and before a merge, the full suite after it. It compiles again whatever a fast build compiled, and so
+reports the warnings. A plain build that finds a project up to date does not repeat that project's warnings; a build of a
+fresh worktree, or `--no-incremental`, shows all of them. CI, a release (`tools/export-game.sh` copies the sources without
+`Directory.Build.targets`) and `tools/check-sdk.sh` never use the fast settings.
+
+What the tests need built: `tests/Sadk.Tests` references every shipped mod, the test mods and the audited projects, so the light
+suite and the full suite run after `tools/build.sh` alone. `Sadk.Game`, `Sadk.Headless` and the tools under `tools/` are outside it:
+a change to a signature they call shows in `tools/build.sh all`.
+
+- `dotnet build-server shutdown` stops the compiler and MSBuild servers of every build on the machine, other sessions'
+  running builds included. It is never needed here.
+- The commit is not written into the assemblies (`Directory.Build.props`): with the SDK's default every commit, merge and rebase
+  changes every assembly and compiles all of them again.
+- A test finds the repository through `TestPaths.Repository`. `[CallerFilePath]` gives `/_/...` after a fast build.
 
 ## Game
 

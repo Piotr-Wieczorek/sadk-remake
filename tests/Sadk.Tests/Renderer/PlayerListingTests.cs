@@ -72,8 +72,7 @@ public class PlayerListingTests
         Assert.Equal([7], SacrificeTargetPanel.Eligible(roster, i => i == 7, false, 0));
     }
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     // the converted layouts with core.game's patches, as a match reads them
     static (PresentationDocuments Docs, UiTemplates Templates)? Patched(VirtualFileSystem vfs)

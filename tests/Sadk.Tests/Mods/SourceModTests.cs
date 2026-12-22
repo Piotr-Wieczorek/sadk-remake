@@ -23,8 +23,7 @@ public sealed class SourceModTests : IDisposable
         kit.Dispose();
     }
 
-    static string Repository([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repository() => TestPaths.Repository;
 
     /// <summary>
     /// A source mod: the manifest's <c>&lt;Assemblies&gt;</c> and the files, by path inside the mod.

@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Particles;
@@ -17,7 +16,7 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public sealed class ParticleTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
     static string Effects => Path.Combine(InstallationFactAttribute.Root, "data", "game", "scripts", "effects");
     static PfxFile Effect(string name) => PfxFile.Load(Path.Combine(Effects, name + ".pfx"));
 

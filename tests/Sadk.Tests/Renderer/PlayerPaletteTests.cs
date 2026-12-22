@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering;
 using Core.Game.Rendering.FreeGame;
@@ -17,7 +16,7 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public class PlayerPaletteTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static XDocument CoreGameDocument() =>
         XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.game", "assets", PlayerPalette.DocumentPath));

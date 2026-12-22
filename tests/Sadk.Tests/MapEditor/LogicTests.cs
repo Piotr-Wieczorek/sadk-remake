@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Editing;
 using Core.Game.Entities;
@@ -30,7 +29,7 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => spawnKind.Dispose();
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
 
-    internal static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    internal static string Repo() => TestPaths.Repository;
 
     internal static LogicCatalog Catalog()
     {

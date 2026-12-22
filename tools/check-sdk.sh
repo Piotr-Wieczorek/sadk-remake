@@ -31,22 +31,31 @@ trap 'rm -rf "$work"' EXIT
 dotnet build "$repo/tools/SdkCheck/SdkCheck.csproj" -o "$work/tool" -v quiet -nologo > "$work/tool-build.log" 2>&1 \
   || { cat "$work/tool-build.log" >&2; exit 1; }
 failed=0
-check() {   # check <name> <project> <SdkCheck options...>
-  local name=$1 project=$2
+checks=()
+check() {   # check <name> <project> <SdkCheck options...>: in the background; report prints them in their order
+  local name=$1 project=$2 out="$work/check-${#checks[@]}"
   shift 2
-  echo "== $name"
-  # the editor restores a project when it opens it; the workspace does not
-  dotnet restore "$project" -p:CopyModToGame=false -v quiet -nologo > "$work/restore.log" 2>&1 \
-    || { sed 's|^|   |' "$work/restore.log"; failed=1; return; }
-  if ! dotnet "$work/tool/SdkCheck.dll" "$project" -p:CopyModToGame=false "$@" | sed "s|$work|…|g; s|^|   |"; then failed=1; fi
+  {
+    echo "== $name"
+    # the editor restores a project when it opens it; the workspace does not
+    if ! dotnet restore "$project" -p:CopyModToGame=false -v quiet -nologo > "$out.restore" 2>&1; then
+      sed 's|^|   |' "$out.restore"; touch "$out.failed"
+    elif ! dotnet "$work/tool/SdkCheck.dll" "$project" -p:CopyModToGame=false "$@" | sed "s|$work|…|g; s|^|   |"; then touch "$out.failed"; fi
+  } > "$out" 2>&1 &
+  checks+=("$out")
+}
+report() {
+  wait
+  local out
+  for out in "${checks[@]}"; do cat "$out"; if [ -e "$out.failed" ]; then failed=1; fi; done
 }
 
 # 1, 2: the example, as a mod author copies it out of the game folder
 cp -r "$game/sdk/example" "$work/tribe"
 sed -i "s|<Import Project=\"../Mod.props\" />|<Import Project=\"$game/sdk/Mod.props\" />|" "$work/tribe/Example.Tribe.csproj"
+cp -r "$work/tribe" "$work/tribe-typo"
 check "example as shipped" "$work/tribe/Example.Tribe.csproj" --reference=Sadk.Engine \
   --doc=Sadk.Engine.Content.TribeDef,Sadk.Engine.Mods.ModContext,HarmonyLib.Harmony
-cp -r "$work/tribe" "$work/tribe-typo"
 sed -i 's/new TribeDef { Name = /new TribeDef { Nmae = /' "$work/tribe-typo/TribeMod.cs"
 check "a misspelled member of the engine's type" "$work/tribe-typo/Example.Tribe.csproj" --expect=CS0117
 
@@ -90,15 +99,16 @@ public partial class PanelView : CenterContainer
     public override void _Ready() => AddChild(new Label { Text = Title });
 }
 EOF
+cp -r "$work/client" "$work/client-nopartial"
 check "a client mod with a node type" "$work/client/Check.Client.csproj" --reference=Sadk.MainMenu,Sadk.Presentation,GodotSharp \
   --doc=Sadk.Engine.Intents.Overlay,Core.MainMenu.MainMenuMod,Godot.Node
-cp -r "$work/client" "$work/client-nopartial"
 sed -i 's/public partial class PanelView/public class PanelView/' "$work/client-nopartial/Client.cs"
 check "a node type without partial" "$work/client-nopartial/Check.Client.csproj" --expect=GD0001
 
 # 5: the example in the source repository
 check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Sadk.Engine \
   --doc=Sadk.Engine.Content.TribeDef,Sadk.Engine.Mods.ModContext
+report
 
 # 6: the source mods, built against the game's SDK by projects outside the game folder (ModRoot names the mod's folder in
 # mods/, so a build copies nothing)
@@ -160,15 +170,19 @@ $refs_sim$refs_client  </ItemGroup>
 EOF
   fi
 done
-for id in "${sources[@]}"; do
-  for project in "$work/sources/$id"/*/*.csproj; do
-    echo "== source mod $id ($(basename "$(dirname "$project")"))"
-    if ! dotnet build "$project" -v quiet -nologo -clp:ErrorsOnly > "$work/source-build.log" 2>&1; then
-      sed "s|$work|…|g; s|^|   |" "$work/source-build.log"
-      failed=1
-    fi
-  done
-done
+# (all in one build: a build of its own for each took three seconds apiece, most of it the start)
+if [ ${#sources[@]} -gt 0 ]; then
+  echo "== source mods: ${sources[*]}"
+  { echo "<Solution>"
+    for project in "$work/sources"/*/*/*.csproj; do echo "  <Project Path=\"${project#"$work/"}\" />"; done
+    echo "</Solution>"
+  } > "$work/sources.slnx"
+  if dotnet build "$work/sources.slnx" -v quiet -nologo -clp:ErrorsOnly > "$work/source-build.log" 2>&1; then echo "   ok"
+  else
+    sort -u "$work/source-build.log" | sed "s|$work|…|g; s|^|   |"
+    failed=1
+  fi
+fi
 [ ${#sources[@]} -gt 0 ] || echo "== no source mods in $game/mods"
 
 [ $failed -eq 0 ] && echo "sdk check: ok" || { echo "sdk check: FAILED" >&2; exit 1; }
