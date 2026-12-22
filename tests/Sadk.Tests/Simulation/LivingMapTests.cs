@@ -33,6 +33,7 @@ public sealed class LivingMapTests
         h.Call("an_setRange", G("deer"), 6);
         h.Call("an_setMoveDistance", G("deer"), 2);
         h.Call("an_setMovementSpeed", G("deer"), 0.045);
+        h.Create("sheep", "an_create", "00000022");
         h.Create("deerspawn", "sp_create", "00000041");
         h.Call("sp_setType", G("deerspawn"), 1);
         h.Call("sp_addUniqueId", G("deerspawn"), G("deer"));
@@ -374,6 +375,29 @@ public sealed class LivingMapTests
         resources.SpawnAnimal(Entry(types, "animal", 0x21), new MapPos(16, 31));
         Assert.False(resources.BreedingAllowedAt(anchor));
         Assert.True(resources.BreedingAllowedAt(new MapPos(0, 0)));
+    }
+
+    /// <summary>
+    /// The breeding test counts the bred type only ([original-bug] S 00565bd0: the original counts every animal of the block, so
+    /// twenty deer stop a sheep farm): twenty deer leave the sheep's test open, twenty sheep close it.
+    /// </summary>
+    [Fact]
+    public void BreedingCountsOnlyTheBredTypeInTheBlock()
+    {
+        var types = Types();
+        var world = Flat(types);
+        var resources = world.System<ResourceSystem>();
+        var deer = Entry(types, "animal", 0x21);
+        var sheep = Entry(types, "animal", 0x22);
+        var anchor = new MapPos(17, 17);
+        for (int i = 0; i < 20; i++) resources.SpawnAnimal(deer, new MapPos(16 + i % 8, 16 + i / 8));
+        Assert.False(resources.BreedingAllowedAt(anchor));                // every animal: the original's count
+        Assert.True(resources.BreedingAllowedAt(anchor, sheep));
+        for (int i = 0; i < 19; i++) resources.SpawnAnimal(sheep, new MapPos(16 + i % 8, 20 + i / 8));
+        Assert.Equal(19, resources.AnimalsInBlock(anchor, sheep));
+        Assert.True(resources.BreedingAllowedAt(anchor, sheep));
+        resources.SpawnAnimal(sheep, new MapPos(31, 31));
+        Assert.False(resources.BreedingAllowedAt(anchor, sheep));
     }
 
     /// <summary>

@@ -334,8 +334,8 @@ public class AnimalScheduleSection : DefSection
     int roamSearchesPerTick = 2, breedingBlockLimit = 0x13, spawnBlockLimit = 4;
 
     /// <summary>
-    /// An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in
-    /// the 16 × 16 block of its anchor (<c>NVillage::Production::CanStartProduction</c> S 00565bd0: <c>0x13 &lt; count</c>);
+    /// An animal-breeding building (working mode 10) starts a cycle only while at most this many animals of the type it breeds
+    /// have their home in the 16 × 16 block of its anchor (the original counts every animal there, a bug the remake fixes) (<c>NVillage::Production::CanStartProduction</c> S 00565bd0: <c>0x13 &lt; count</c>);
     /// default 19.
     /// </summary>
     public int BreedingBlockLimit { get => breedingBlockLimit; set => Set(ref breedingBlockLimit, value); }

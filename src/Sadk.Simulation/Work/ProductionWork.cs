@@ -127,7 +127,7 @@ public class SettlerBreedingWork : ProductionWork
 
 /// <summary>
 /// Working mode 10 (<c>BuildingWorkingMode_AnimalBreeding</c>): the produced animal released after the cycle; no start with
-/// more than 19 animals in the block; the production time scaled by the production-speed factor.
+/// more than 19 animals of the bred type in the block; the production time scaled by the production-speed factor.
 /// </summary>
 [ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.AnimalBreeding)]

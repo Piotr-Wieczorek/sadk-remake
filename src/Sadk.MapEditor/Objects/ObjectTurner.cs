@@ -74,8 +74,15 @@ public sealed class ObjectTurner(EditorContext context)
         (int)(notches > 0 ? Math.Floor(direction / (double)Step) : Math.Ceiling(direction / (double)Step)) * Step + notches * Step);
 
     // the way an object without a direction stands now: a map object as it is drawn, an animal at 0
-    int Standing(EntityId id) => context.Renderer.Layer<ObjectLayer>()?.Get(new ObjectId(id.Value)) is { } r
-        ? MapDirections.Wrap(Mathf.RoundToInt(Mathf.RadToDeg(r.Yaw))) : 0;
+    int Standing(EntityId id) => Drawn(context, id) ?? 0;
+
+    /// <summary>
+    /// The way the view draws a map object now, in whole degrees as a direction (<see cref="MapDirections"/>): the turn of its
+    /// record in the object layer (its own direction, or the renderer's draw for one without, <c>MapObjLayer::AddInstance</c>
+    /// S 0068dd40); null for an object the layer does not draw (an animal, a character of its own).
+    /// </summary>
+    internal static int? Drawn(EditorContext c, EntityId id) => c.Renderer.Layer<ObjectLayer>()?.Get(new ObjectId(id.Value)) is { } r
+        ? MapDirections.Wrap(Mathf.RoundToInt(Mathf.RadToDeg(r.Yaw))) : null;
 
     void Say()
     {

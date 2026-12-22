@@ -131,7 +131,7 @@ public static class ProductionRules
     /// <summary>
     /// <c>CanStartProduction</c> S 00565bd0, asked by the worker: production enabled and a worker; mode 10
     /// (<see cref="IWorkBehaviour.LimitsAnimalsInBlock"/>): no more than <paramref name="animalBreedingLimit"/> animals in the
-    /// anchor's block (<c>animalsInBlock</c>, counted by home cell; <c>0x13 &lt; count</c> in the original, the game configuration's
+    /// anchor's block (<c>animalsInBlock</c>, counted by home cell, of the bred type only in core.game; <c>0x13 &lt; count</c> in the original, the game configuration's
     /// <see cref="AnimalScheduleSection.BreedingBlockLimit"/>); a mine (<see cref="IWorkBehaviour.IsMine"/>): <see cref="MineRules.CanStart"/>;
     /// otherwise the recipe is empty or the input stock holds all of it (<c>Stock::HasAll</c>). <paramref name="work"/> is the
     /// type's work behaviour.

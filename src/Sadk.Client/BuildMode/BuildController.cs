@@ -77,8 +77,9 @@ public sealed partial class BuildController : Node
     public const string MenuAction = "core.game.buildmenu";
 
     /// <summary>
-    /// <c>btInfoMap2</c>: the productivity overlays on or off (the overlay panel's layer 0). The original's hotkey <c>e</c> turns
-    /// the camera in the remake's keys, so this action has no default key (rebindable).
+    /// <c>btInfoMap2</c>: the productivity overlays on or off (the overlay panel's layer 0), the original's hotkey <c>e</c>
+    /// (rebindable). The match camera turns with Insert and Delete as the original's; the free camera's E (the engine's
+    /// <c>engine.camera.turn_right</c>) is left to this action in a match.
     /// </summary>
     public const string ProductivityAction = "core.game.infomap.productivity";
 
@@ -106,7 +107,7 @@ public sealed partial class BuildController : Node
     {
         (InfoMapAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Space } }),
         (MenuAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.B } }),
-        (ProductivityAction, Array.Empty<InputEvent>()),
+        (ProductivityAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.E } }),
         (MilitaryAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.M } }),
         (ActionKey(1), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key1 } }),
         (ActionKey(2), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key2 } }),

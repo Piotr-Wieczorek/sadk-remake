@@ -698,7 +698,12 @@ depends on them.
 - **The match camera** [implemented, sadk-remake 726a5b1]: the original's camera is the default in a match
   (core.game `Camera/CameraRules.cs`, `MatchCamera.cs`): standard and look-around modes, zoom steps 0..4 with the
   tilt per step, the ±1.5 turn on Insert / Delete, H to go home, the nearest vertex (S 00687570) and the focus
-  clamp; it reads scroll speed, edge scrolling, invert scrolling and invert mouse. The free orbit camera is a setting
+  clamp; it reads scroll speed, edge scrolling, invert scrolling and invert mouse. The middle-button drag and the
+  right-button look-around capture the pointer (Godot's captured mouse) and move by each frame's motion, the pointer
+  back where the drag began when the button is let go: the original puts the cursor back every frame and reads its move
+  from there (`RestorePreviousPositionClamped` S 00492880), which with a move back that a system refuses or delivers late
+  turned the view on and on (the maintainer's tester, 2026-12-22). In a match the free camera leaves the game screen's
+  keys to it (E the productivity overlays, `btInfoMap2`'s hotkey). The free orbit camera is a setting
   (core.game's camera style, Options → the core.game group), and a run given a yaw, pitch or distance uses it. The
   minimap and the message list focus whichever camera is active. Free-fly, cinematic and cutscene modes 2–5 are
   `[TODO]`. Because the original camera never comes closer than its first zoom step, world-sized quads such as the

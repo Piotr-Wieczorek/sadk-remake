@@ -25,9 +25,9 @@ namespace Core.MapEditor.Mirror;
 /// (a type switched off stays as it is), the ground resource of a taken type; the harbours on a copy's part with their routes.</item>
 /// <item>The copies are put down (the heights by Copy's height option, the patterns, the objects, each where its rule allows).</item>
 /// <item>The harbours of the source part go to their places in each copy, each turned to the facing whose exits land where the
-/// mirrored exits do (a model is never drawn mirrored; the other objects' directions are mirrored with the ground where the map gives
-/// them one, <see cref="DirectionTurn"/>; one without is turned by the renderer's random numbers, <c>MapObjLayer::AddInstance</c>
-/// S 0068dd40);
+/// mirrored exits do (a model is never drawn mirrored; the other objects' directions are mirrored with the ground, <see cref="DirectionTurn"/>:
+/// the editor's mirror first gives a source object without a direction the one it is drawn with, <see cref="KeepStanding"/>; in a map
+/// that keeps none, the Original format, a copy is turned by the renderer's random numbers, <c>MapObjLayer::AddInstance</c> S 0068dd40);
 /// a harbour that may not stand there is left out and listed. A route between two harbours of the source part joins their copies
 /// along its mirrored cells, or, where those may not be a route, through them as waypoints or as the cheapest route between the
 /// two (<see cref="MapEditing.FindRouteBetween"/>); one that finds no way is listed. [TODO] A route from the source part into
@@ -128,6 +128,38 @@ public static class MirrorApply
         // 5. start positions
         if (list is not null && edit.SetStartPositions(list.Select(s => s.Cell).ToList())) report.Done++;
         return report;
+    }
+
+    /// <summary>
+    /// Gives every object of the copies' source cells that has no direction of its own (<see cref="MapDirections.Kinds"/>) the one it
+    /// is drawn with (<paramref name="standing"/>: the view's turn, null where the view draws none), so the copies are turned and
+    /// mirrored from the way it stands (<see cref="DirectionTurn"/>) instead of drawing a turn of their own at random, and the part
+    /// and its copies keep matching when the map is opened again (the renderer draws the turn of an object without one anew from the
+    /// order of creation, <c>MapObjLayer::AddInstance</c> S 0068dd40). Nothing in a map that keeps no directions
+    /// (<see cref="MapEditing.CanTurn"/>, the Original format). Inside the open edit, so it is undone with the mirror. The objects
+    /// turned. The editor's Mirror calls it before <see cref="Run"/>, in the same edit.
+    /// </summary>
+    public static int KeepStanding(MapEditing edit, IReadOnlyList<MirrorCopy> copies, Func<EntityId, int?> standing)
+    {
+        if (!edit.CanTurn) return 0;
+        var sources = new HashSet<MapPos>();
+        foreach (var c in copies)
+        {
+            foreach (var (_, s) in c.Cells) sources.Add(s);
+            foreach (var (_, v) in c.Vertices) sources.Add(HexGrid.CellOfVertex(v));
+        }
+        if (sources.Count == 0) return 0;
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
+        foreach (var c in sources)
+        {
+            x0 = Math.Min(x0, c.X); y0 = Math.Min(y0, c.Y);
+            x1 = Math.Max(x1, c.X); y1 = Math.Max(y1, c.Y);
+        }
+        int n = 0;
+        foreach (var kind in MapDirections.Kinds)
+            foreach (var e in edit.ObjectsIn(kind, new GridRect(x0, y0, x1, y1)))
+                if (sources.Contains(e.Cell) && edit.DirectionOf(e.Id) is null && standing(e.Id) is { } d && edit.Turn(e.Id, d)) n++;
+        return n;
     }
 
     /// <summary>

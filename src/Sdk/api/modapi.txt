@@ -11117,6 +11117,7 @@ static System.ValueTuple<System.Int32, System.Int32> Core.MapEditor.Mirror.Latti
 type static class Core.MapEditor.Mirror.MirrorApply
 static Core.MapEditor.Mirror.MirrorReport Core.MapEditor.Mirror.MirrorApply.Run(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorCopy> copies, Core.MapEditor.Shaping.PasteOptions o, Core.MapEditor.Mirror.MirrorRows rows, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
 static Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Mirror.MirrorApply.Facing(Core.Game.Editing.MapEditing edit, Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.MapPos at, Core.MapEditor.Mirror.MirrorCopy copy)
+static System.Int32 Core.MapEditor.Mirror.MirrorApply.KeepStanding(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorCopy> copies, System.Func<Sadk.Engine.Simulation.EntityId, System.Int32?> standing)
 type sealed class Core.MapEditor.Mirror.MirrorCopy
 Core.MapEditor.Mirror.MirrorCopy.ctor() [obsolete ]
 System.Collections.Generic.IReadOnlyList<System.Int32>? Core.MapEditor.Mirror.MirrorCopy.Numbers { get; set; }

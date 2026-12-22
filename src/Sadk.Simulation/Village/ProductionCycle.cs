@@ -54,8 +54,10 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
         if (Below is { } below) return below.CanStart(c);
         var (v, b) = (c.Village, c.Building);
         var d = b.Definition;
-        return ProductionRules.CanStart(d, v.WorkOf(d), b.Production, b.WorkerCount, b.InputStock, v.MineOwnerOf(b), !b.FieldConnection.IsNone,
-            v.AnimalsInBlock(b), v.GameConfig.Animals.BreedingBlockLimit, c.Recipe);
+        var work = v.WorkOf(d);
+        // the animals are counted only for a building the cap applies to (a count of one type walks the animals)
+        return ProductionRules.CanStart(d, work, b.Production, b.WorkerCount, b.InputStock, v.MineOwnerOf(b), !b.FieldConnection.IsNone,
+            work.LimitsAnimalsInBlock ? v.AnimalsInBlock(b) : 0, v.GameConfig.Animals.BreedingBlockLimit, c.Recipe);
     }
 
     /// <summary>

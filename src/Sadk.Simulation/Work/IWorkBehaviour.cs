@@ -118,8 +118,8 @@ public interface IWorkBehaviour : ISlotUseCheck
     bool IsMine(BuildingDef type);
 
     /// <summary>
-    /// The production cannot start with more than 19 animals in the anchor's block (<c>CanStartProduction</c> S 00565bd0,
-    /// working mode 10).
+    /// The production cannot start with more than 19 animals of the bred type in the anchor's block (<c>CanStartProduction</c>
+    /// S 00565bd0, working mode 10; the original counts every animal, <see cref="Core.Game.Entities.ResourceSystem.BreedingAllowedAt"/>).
     /// </summary>
     bool LimitsAnimalsInBlock { get; }
 

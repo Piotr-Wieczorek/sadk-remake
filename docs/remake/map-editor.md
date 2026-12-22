@@ -15,7 +15,9 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
   `core.mainmenu` ([mods.md](mods.md) §11a): always loaded, built on `core.game`. It is also the game's map viewer (the
   maintainer, 2026-12-10): looking at a map and editing it are one screen, the map's data shown by the View menu's
   overlays (§3) [implemented].
-- The main menu opens it (`core.mainmenu`'s Extras panel, where the map viewer is today); "Exit editor" returns there.
+- The main menu opens it (`core.mainmenu`'s Extras panel, where the map viewer is today); "Exit editor" returns there. It opens on
+  the map opened last that is still there (File's first recent entry); without one on the first map package of the installation,
+  which is then not put into the recent list (the maintainer's tester, 2026-12-22) [implemented: `EditorView`].
 - It edits through the engine's and `core.game`'s systems, as the original's editor edits through `NLogic::Edit` with the
   logic tick stopped (batch editing, map-editor-devtools.md §3.2): placing a building, a tree or a resource uses the
   same placement and validity rules as the game (§3.10 there), so a map that the editor accepts is a map the game runs.
@@ -312,7 +314,7 @@ a dialog has the keyboard, unless one of its fields takes the key (a text field'
 | Logical grid | the grid of everything the cells carry: ground patterns (textures), resources, deposits, buildings, … |
 | Detailed grid | the grid of the heights and the doodads |
 | Deposits, Doodads, Blocking doodads, Caves, Animals | these objects on the map (to see the ground under them); doodads by whether they block, as the object list's sections |
-| Ghost object (add mode) | the object about to be placed, at the cursor |
+| Ghost object (add mode) | the object about to be placed, at the cursor, a little lighter (tinted light grey) [TODO: the switch is in the View menu, but Add draws no ghost yet] |
 | Fog | the map's fog (`world/environment.xml`) |
 
 Several overlays have an original counterpart in the original's editor overlay and info map (map-editor-devtools.md
@@ -740,8 +742,12 @@ Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 | Drawn cliffs | Copy's "Drawn cliffs" (§4.3, Cliff mode): a copy's part loses its own and gets the original part's at the mirrored edges [implemented: `MapCopy.CapturePairs` with the marks] |
 
 Models are never drawn mirrored (writing and light would be wrong): a harbour at a mirrored place is turned to face the mirrored
-way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. The others keep the turn
-the renderer draws for them.
+way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. An object of the source
+part without one (a tree, a stone, a fingerpost: the renderer turns it by a number drawn in the order of creation) is first given
+the direction it is drawn with, in the mirror's undo step, so its copies are mirrored from the way it stands and the part and its
+copies still match when the map is opened again (the maintainer's tester, 2026-12-22: copies turned at random, fingerposts not
+turned) [implemented: `MirrorApply.KeepStanding`]. In the Original format, which keeps no directions, the copies keep the turn
+the renderer draws for them. An animal stands at heading 0 until its first step and is not given one.
 
 **Players**: a table names, for every start position in the original part, the player who owns it and its copy in each copied
 part. It is filled in by the start positions' numbers (player 1's quarter gives players 2, 3 and 4 in the copies) and can be
