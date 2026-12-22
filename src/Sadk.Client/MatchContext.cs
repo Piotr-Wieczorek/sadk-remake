@@ -15,6 +15,12 @@ namespace Core.Game.Rendering;
 /// </summary>
 public sealed record MatchContext
 {
+    /// <summary>
+    /// What the match's renderer reads from the loaded mod set (<see cref="RenderContext"/>): the file system, the asset
+    /// cache, the registry and the presentation documents as the mods merged and patched them
+    /// (<see cref="RenderContext.Document"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
     public required RenderContext Render { get; init; }
     [ModApi]
     public required IntentEmitter Intents { get; init; }
@@ -28,7 +34,46 @@ public sealed record MatchContext
     /// </summary>
     public required MatchHandlers Handlers { get; init; }
 
-    public required SimHost Host { get; init; }
+    /// <summary>
+    /// The match's tick driver as a part sees it (<see cref="IMatchHost"/>, docs/remake/mod-api.md §5.2): the clock, the shown
+    /// world, the commands, the questions. It neither advances, pauses nor holds the ticks; a save, the local time scale and the
+    /// command log are the match's service <see cref="IMatchDriver"/> (<c>c.Services.Get&lt;IMatchDriver&gt;()</c>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public required IMatchHost Host { get; init; }
+
+    /// <summary>
+    /// The driver itself, for the base game's session part (<see cref="BaseMatchParts.InstallSession"/>), which advances it.
+    /// </summary>
+    internal SimHost? Driver { get; init; }
+
+    /// <summary>
+    /// The clock of the ticks shown (<see cref="IMatchHost.Clock"/>): the tick, the tick interval, the time scale, the hang.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public SimClock Clock => Host.Clock;
+
+    /// <summary>
+    /// A command of the local player (<see cref="IMatchHost.Submit"/>): dropped while the session hangs; with the ticks on their
+    /// own thread it is posted to that thread and runs between two ticks, its effect shown with a later frame.
+    /// <code><![CDATA[
+    /// if (!ctx.Submit(new MyCommand(ctx.Local, cell)).Queued) ShowRefusal();
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public SubmitResult Submit(IGameCommand command) => Host.Submit(command);
+
+    /// <summary>
+    /// A question answered with every frame from now on (<see cref="IMatchHost.Watch"/>, sim-boundary.md §4.4): what a part
+    /// shows every frame. Read the frame's answer with <see cref="IMatchHost.TryAnswer"/>; dispose it to stop (a part's undo).
+    /// <code><![CDATA[
+    /// var count = ctx.Watch(new MyCount(ctx.Local));
+    /// // every frame:
+    /// if (ctx.Host.TryAnswer(count, out int n)) label.Text = n.ToString();
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StandingQuery<TResult> Watch<TResult>(IWorldQuery<TResult> query) => Host.Watch(query);
 
     /// <summary>
     /// The match's scope of registries (mods.md §14.5): everything the mod set registered, and over it what is registered for
@@ -68,7 +113,7 @@ public sealed record MatchContext
     /// answers the match's fixed values (<c>Setup</c>, <c>Rules</c>, <c>MatchSettings</c>, <c>Registry</c>), the grids
     /// (<c>Map</c>, the grid mirror), the shown tick and session values and the views that are published and switched over;
     /// any other read (<c>View</c>, <c>TryGet</c>, <c>Query</c>) throws. Ask a question instead
-    /// (<see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>, <see cref="ISimHost.Watch"/>).
+    /// (<see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>, <see cref="Watch{TResult}"/>).
     /// </summary>
     [ModApi]
     public required IWorldView World { get; init; }
@@ -103,7 +148,7 @@ public sealed record MatchContext
     /// Asks the simulation's thread <paramref name="query"/> once; <paramref name="then"/> runs with the answer on the main
     /// thread, with the frame the answer comes with (at once where no simulation thread runs). This is how a part of the
     /// interface reads the world when something is clicked or shown: the main thread itself reads nothing of the live world
-    /// while the match runs. What is shown every frame is a standing question instead (<see cref="ISimHost.Watch"/>).
+    /// while the match runs. What is shown every frame is a standing question instead (<see cref="Watch{TResult}"/>).
     /// <code><![CDATA[
     /// ctx.Ask(new NearestBuilding(type, ctx.Local, cell), id => { if (id.IsValid) Focus(id); });
     /// ctx.Ask(world => world.View<IMyView>()?.CountOf(ctx.Local) ?? 0, count => label.Text = count.ToString());

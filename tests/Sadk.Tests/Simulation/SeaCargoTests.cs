@@ -29,6 +29,11 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
     {
         public World World { get; } = world;
         public List<(int Tick, SimEvent Event)> Events { get; } = new();
+        /// <summary>
+        /// Whether every tick's state hash is kept in <see cref="Checksums"/>: only for a test that compares them. The hash of
+        /// the whole world costs several times the tick it follows.
+        /// </summary>
+        public bool HashTicks { get; set; }
         public List<uint> Checksums { get; } = new();
 
         public void Step(int n = 1)
@@ -38,7 +43,7 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
                 World.BeginTick();
                 World.UpdateSystems();
                 foreach (var e in World.TakeEvents()) Events.Add((World.Tick, e));
-                Checksums.Add(World.ComputeStateHash());
+                if (HashTicks) Checksums.Add(World.ComputeStateHash());
             }
         }
     }
@@ -158,6 +163,7 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
     public void TheSessionIsDeterministic()
     {
         if (Open() is not { } a || Open() is not { } b) return;
+        a.Session.HashTicks = b.Session.HashTicks = true;
         a.Session.Step(1500);
         b.Session.Step(1500);
         Assert.Equal(a.Session.Checksums, b.Session.Checksums);

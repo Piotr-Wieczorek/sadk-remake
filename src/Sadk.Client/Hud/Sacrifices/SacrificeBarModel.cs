@@ -80,8 +80,10 @@ public enum SacrificeSlotState
     NoEnemy,
 
     /// <summary>
-    /// Ordered with another code (1, 2, 4, 8): the icon and an empty text only; the tooltip, bar and fans keep what the button
-    /// showed before (the original sets nothing else on this path, S 00625750).
+    /// Ordered with another code (1, 2, 4, 8, or a mod's own above 100): the icon and an empty text only; the tooltip, bar and
+    /// fans keep what the button showed before (the original sets nothing else on this path, S 00625750). A mod's code whose
+    /// layer names a text (<see cref="ISacrificesView.RefusalText"/>) has that text as the tooltip, the one its start command
+    /// is refused with [the remake's own].
     /// </summary>
     OrderedOther,
 
@@ -156,7 +158,8 @@ public sealed class SacrificeBarFrame
 /// (<c>AssignIncomingSacrifices</c> S 00625200, <c>CollectIncomingSacrifices</c> S 00662c70). The rest are emptied.</description></item>
 /// <item><description>A sacrifice-row slot whose building is gone is hidden; else by the building's sacrifice
 /// (<c>UpdateSacrificeButtons</c> S 00625300): ordered and not startable → by <c>CheckCanStart</c> S 00560f20 (3 ordered, 6 blocked,
-/// 5 same still running, 7 no enemy, other codes the icon only); startable → ready; running (state 1) → its running sacrifice
+/// 5 same still running, 7 no enemy, other codes the icon only, a mod's code with its text as the tooltip); startable → ready;
+/// running (state 1) → its running sacrifice
 /// (<c>VillageSacrifice +0x18</c>; hidden when not found) with its time, or paused; the owner's research at the building →
 /// researching; else hidden. The visible buttons stand left to right from the first <c>buff</c>'s place, <c>itemsSpreadX</c>
 /// apart; with any shown the panel is <c>itemWidth + spread × (n − 1) + padX</c> wide and <c>itemHeight + padY</c> high.</description></item>
@@ -279,7 +282,9 @@ public static class SacrificeBarModel
                     SacrificeGauge.Hidden),
                 5 => Slot(building, def, SacrificeSlotState.SameStillRunning, "", SacrificeGauge.Hidden, SacrificeGauge.Hidden, SacrificeGauge.Hidden),
                 7 => Slot(building, def, SacrificeSlotState.NoEnemy, "", SacrificeGauge.Hidden, SacrificeGauge.Hidden, SacrificeGauge.Hidden),
-                _ => new SacrificeSlot(building, def, SacrificeSlotState.OrderedOther, "", null, null, null, null),
+                // a mod's code (above 100) with the text its layer names, the start command's refusal text
+                _ => new SacrificeSlot(building, def, SacrificeSlotState.OrderedOther, "", view.RefusalText(SacrificeCheck.Start, code), null,
+                    null, null),
             };
         }
         if (canStart)

@@ -156,7 +156,6 @@ public sealed class BuildingComponentTests
             s.Host.Step(1);
             host.Step(1);
             Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
-            Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
         }
         // the state enters the checksum
         uint before = s.World.ComputeStateHash();

@@ -113,8 +113,12 @@ public sealed partial class MatchCamera : Node
     readonly HashSet<string> held = new();
     Vector2 anchor, lastMouse;
     bool anchored, mouseKnown, shift, lastMouseKnown;
-    // the look-around's hidden pointer, asked of the pointer's owner (CursorMode) while it stands
+    // the drag's and the look-around's captured pointer, asked of the pointer's owner (CursorMode) while it stands
     IDisposable? cursorHidden;
+    // the pointer's motion while it is captured, summed over the frame's events, and whether the capture's first frame is still to
+    // come (the system may move the pointer when the capture begins: that frame's motion is dropped)
+    Vector2 capturedMotion;
+    bool captureStarting;
     float lastDt;
 
     /// <summary>
@@ -194,6 +198,23 @@ public sealed partial class MatchCamera : Node
     public void ToStandardMode()
     {
         if (Rules.Mode != CameraRules.CameraMode.Standard) Rules.ResetToStandardMode();
+    }
+
+    /// <summary>
+    /// The name of the camera's mode (<see cref="CameraRules.ModeName"/>, <see cref="CameraModes"/>).
+    /// </summary>
+    public string ModeName => Rules.ModeName;
+
+    /// <summary>
+    /// Enters the mode of <paramref name="name"/> (<see cref="CameraRules.Enter"/>): the holds of the mode before end
+    /// (<see cref="Park"/>). False, and nothing changes, when the current scope has no mode of the name. The cutscene's name
+    /// enters it without a path (<see cref="PlayCutscene"/> plays one).
+    /// </summary>
+    public bool EnterMode(string name)
+    {
+        if (!CameraModes.Registry.Current.Contains(name)) return false;
+        Park();
+        return Rules.Enter(name);
     }
 
     Cinematics.CutscenePath? cutscene;
@@ -313,8 +334,13 @@ public sealed partial class MatchCamera : Node
 
     public override void _Input(InputEvent e)
     {
-        if (e is InputEventMouseMotion) mouseKnown = true;
+        if (e is not InputEventMouseMotion m) return;
+        mouseKnown = true;
+        if (Captured) capturedMotion += m.Relative;
     }
+
+    // the pointer is held by this camera's request: its motion comes as the events' relative moves, its position stays
+    bool Captured => cursorHidden is not null && !Headless && Input.MouseMode == Input.MouseModeEnum.Captured;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -322,20 +348,20 @@ public sealed partial class MatchCamera : Node
         if (e is InputEventKey { Keycode: Key.Shift } k) shift = k.Pressed && GetViewport().GuiGetFocusOwner() is null;
         foreach (var a in HoldActions)
         {
-            if (e.IsActionPressed(a))
+            if (e.IsActionPressed(ActionName(a)))
             {
                 if (StartsHold(a, e is InputEventMouseButton { DoubleClick: true })) held.Add(a);
             }
-            else if (e.IsActionReleased(a)) held.Remove(a);
+            else if (e.IsActionReleased(ActionName(a))) held.Remove(a);
         }
-        if (e.IsActionPressed(ZoomIn)) Rules.WheelUp(lastDt, shift);
-        else if (e.IsActionPressed(ZoomOut)) Rules.WheelDown(lastDt, shift);
-        else if (e.IsActionPressed(TurnRight)) Rules.TurnDelete();
-        else if (e.IsActionPressed(TurnLeft)) Rules.TurnInsert();
+        if (e.IsActionPressed(ActionName(ZoomIn))) Rules.WheelUp(lastDt, shift);
+        else if (e.IsActionPressed(ActionName(ZoomOut))) Rules.WheelDown(lastDt, shift);
+        else if (e.IsActionPressed(ActionName(TurnRight))) Rules.TurnDelete();
+        else if (e.IsActionPressed(ActionName(TurnLeft))) Rules.TurnInsert();
         // 'h' (nMenu::Game::OnChar S 005eb180): home, in the standard mode
-        else if (e.IsActionPressed(Home) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
+        else if (e.IsActionPressed(ActionName(Home)) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
         // the remake's: the start orientation again, the zoom and the focus kept (the engine's action, as the free camera's)
-        else if (e.IsActionPressed(CameraActions.ResetOrientation)) Rules.ResetOrientation();
+        else if (e.IsActionPressed(ActionName(CameraActions.ResetOrientation))) Rules.ResetOrientation();
     }
 
     /// <summary>
@@ -350,15 +376,9 @@ public sealed partial class MatchCamera : Node
     static bool? headless;
     static bool Headless => headless ??= DisplayServer.GetName() == "headless";
 
-    // the held actions' names as Godot's StringName, made once per name (main thread): a string passed where Godot takes a
-    // StringName makes a new one per call, a tracked object with a finalizer, and a held action is tested every frame
-    static readonly Dictionary<string, StringName> actionNames = new(StringComparer.Ordinal);
-
-    static StringName ActionName(string action)
-    {
-        if (!actionNames.TryGetValue(action, out var name)) actionNames[action] = name = new StringName(action);
-        return name;
-    }
+    // an action's name as Godot's StringName, kept by the actions' registry: a string passed where Godot takes a StringName
+    // makes a new one per call, a tracked object with a finalizer, and the camera's actions are tested per event and frame
+    static StringName ActionName(string action) => InputActions.Name(action);
 
     public override void _Process(double delta)
     {
@@ -375,9 +395,22 @@ public sealed partial class MatchCamera : Node
             anchor = mouse;
             anchored = true;
         }
-        var deltaMouse = dragging && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - anchor.X) / screen.X, (mouse.Y - anchor.Y) / screen.Y) : Vector2.Zero;
-        // GetMoveDelta S 004925c0: the cursor's move since the previous frame in fractions of the screen
-        var moved = lastMouseKnown && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - lastMouse.X) / screen.X, (mouse.Y - lastMouse.Y) / screen.Y) : Vector2.Zero;
+        // GetMoveDelta S 004925c0: the cursor's move since the previous frame in fractions of the screen. The original puts the
+        // cursor back where the drag began every frame (RestorePreviousPositionClamped S 00492880) and reads its move from there;
+        // the remake captures the pointer instead (Godot's captured mouse: its motion comes as relative moves and it stays put),
+        // so the move is the frame's motion even where a program cannot move the pointer or the move back lands late (a view that
+        // turned on and on while the button was held); the pointer is at the drag's start for the rules meanwhile
+        bool captured = Captured && anchored;
+        Vector2 motion = captureStarting ? Vector2.Zero : capturedMotion;
+        capturedMotion = Vector2.Zero;
+        if (captured) captureStarting = false;
+        if (captured) mouse = anchor;
+        var deltaMouse = !dragging || screen.X <= 0 || screen.Y <= 0 ? Vector2.Zero
+            : captured ? new Vector2(motion.X / screen.X, motion.Y / screen.Y)
+            : new Vector2((mouse.X - anchor.X) / screen.X, (mouse.Y - anchor.Y) / screen.Y);
+        var moved = screen.X <= 0 || screen.Y <= 0 ? Vector2.Zero
+            : captured ? new Vector2(motion.X / screen.X, motion.Y / screen.Y)
+            : lastMouseKnown ? new Vector2((mouse.X - lastMouse.X) / screen.X, (mouse.Y - lastMouse.Y) / screen.Y) : Vector2.Zero;
         lastDt = (float)renderer.Clock.RealDelta;
         var input = new CameraInput
         {
@@ -401,32 +434,43 @@ public sealed partial class MatchCamera : Node
             if (path.Finished) StopCutscene();
         }
         else if (cutscene is not null && Rules.Mode != CameraRules.CameraMode.Cutscene) cutscene = null;
-        if (cursor.Restore && anchored)
+        if (cursor.Restore && anchored && !captured)
         {
             // RestorePreviousPositionClamped S 00492880: back to where it was, within 1 % .. 99 % of the window
             var to = new Vector2(Math.Clamp(anchor.X, 0.01f * screen.X, 0.99f * screen.X), Math.Clamp(anchor.Y, 0.01f * screen.Y, 0.99f * screen.Y));
             anchor = to;
             if (!Headless) viewport.WarpMouse(to);
         }
-        if (!dragging) anchored = false;
-        lastMouse = viewport.GetMousePosition();
-        lastMouseKnown = true;
         if (cursor.Show is { } show)
         {
-            if (!show) cursorHidden ??= CursorMode.Request(Look, CursorState.Hidden);
-            else ReleaseCursor();
+            if (!show && cursorHidden is null)
+            {
+                cursorHidden = CursorMode.Request(Look, CursorState.Captured);
+                captureStarting = true;
+                capturedMotion = Vector2.Zero;
+            }
+            else if (show) ReleaseCursor();
         }
+        if (!dragging) anchored = false;
+        lastMouse = Captured ? anchor : viewport.GetMousePosition();
+        lastMouseKnown = true;
         Apply();
     }
 
+    // the pointer given back, where the drag began (the original's stays there: it is put back every frame)
     void ReleaseCursor()
     {
-        cursorHidden?.Dispose();
+        if (cursorHidden is null) return;
+        bool wasCaptured = Captured;
+        cursorHidden.Dispose();
         cursorHidden = null;
+        captureStarting = false;
+        capturedMotion = Vector2.Zero;
+        if (wasCaptured && IsInsideTree() && DisplayServer.GetName() != "Wayland") GetViewport().WarpMouse(anchor);
     }
 
     /// <summary>
-    /// The camera steps aside (<see cref="MatchView.TakeCamera"/>): the held keys and buttons end and the look-around's hidden
+    /// The camera steps aside (<see cref="MatchView.TakeCamera"/>): the held keys and buttons end and the drag's and look-around's captured
     /// pointer is given back, so nothing of a hold outlives it.
     /// </summary>
     public void Park()

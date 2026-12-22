@@ -87,6 +87,7 @@ public sealed class ContentTextureTests
     /// <summary>
     /// The base game's terrain normal maps integrate best with green +1 (<see cref="TextureMaking.Green"/>).
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheBaseGamesNormalMapsHaveGreenUp()
     {

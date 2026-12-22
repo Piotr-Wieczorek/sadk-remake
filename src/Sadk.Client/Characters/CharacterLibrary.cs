@@ -100,6 +100,11 @@ public sealed class CharacterLook
 public sealed class CharacterVisual
 {
     public required string Family { get; init; }
+
+    /// <summary>
+    /// The family's class that made it (<see cref="CharacterFamilies"/>), set by <see cref="CharacterLibrary.Get"/>.
+    /// </summary>
+    public CharacterClass? Class { get; internal set; }
     public required string Type { get; init; }
     public required CharacterLook Look { get; init; }
     public required AnimationList Animations { get; init; }
@@ -205,8 +210,8 @@ public sealed class CharacterLibrary
     public CharacterVisual? Get(string family, string type)
     {
         if (visuals.TryGetValue((family, type), out var v)) return v;
-        if (CharacterFamilies.Find(family) is not { } resolve) { Report($"character family {family}: not registered"); v = null; }
-        else v = resolve(this, type);
+        if (CharacterFamilies.ClassOf(family) is not { } cls) { Report($"character family {family}: no class registered (core.game.characterFamilies): not drawn"); v = null; }
+        else if ((v = cls.Resolve(this, type)) is not null) v.Class = cls;
         visuals[(family, type)] = v;
         return v;
     }
@@ -234,6 +239,17 @@ public sealed class CharacterLibrary
     /// generator; null without colours.
     /// </summary>
     public uint[]? NewPalette(string slotMap) => Colours is { } c ? Generator.Build(c, slotMap) : null;
+
+    /// <summary>
+    /// <see cref="NewPalette(string)"/> into <paramref name="palette"/> (256 colours), which the caller keeps for every
+    /// settler it adds; false without colours.
+    /// </summary>
+    public bool NewPalette(string slotMap, uint[] palette)
+    {
+        if (Colours is not { } c) return false;
+        Generator.Build(c, slotMap, palette);
+        return true;
+    }
 
     // a ramp table through the file system: the converted picture's pixels as ARGB, row 0 the top row
     TgaImage? RampTable(string reference, List<string> log)
@@ -498,13 +514,13 @@ public sealed class CharacterLibrary
     /// </summary>
     public static void RegisterOriginalFamilies(Sadk.Engine.Mods.Registrar to)
     {
-        to.Register(CharacterFamilies.Registry, CharacterFamily.Settler, (lib, type) => lib.ResolveSettler(type));
-        to.Register(CharacterFamilies.Registry, CharacterFamily.Ox, (lib, type) => lib.ResolveOx());
-        to.Register(CharacterFamilies.Registry, CharacterFamily.Animal, (lib, type) => lib.ResolveAnimal(type));
-        to.Register(CharacterFamilies.Registry, CharacterFamily.Ship, (lib, type) => lib.ResolveShip(type));
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Settler, new CoreGameSettlerClass(), 100);
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Ox, new CoreGameOxClass(), 200);
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Animal, new CoreGameAnimalClass(), 300);
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Ship, new CoreGameShipClass(), 400);
     }
 
-    CharacterVisual? ResolveSettler(string type)
+    internal CharacterVisual? ResolveSettler(string type)
     {
         // a name without a <Character> draws with definition 0, the first one stored (CCharacterMgr::CreateCharacter
         // S 00695490: FindCharacterDefIndex S 00692c60 gives -1, read as 0; animation-models.md §6.1): the Scots' and the
@@ -537,7 +553,7 @@ public sealed class CharacterLibrary
         };
     }
 
-    CharacterVisual? ResolveOx()
+    internal CharacterVisual? ResolveOx()
     {
         if (Settings.Donkey is not { } d) { Report("ox: no <Donkey> in settler_config.xml: not drawn"); return null; }
         if (d.Model is null || d.Meshes.Count == 0) { Report("ox: <Donkey> without model or mesh: not drawn"); return null; }
@@ -551,7 +567,7 @@ public sealed class CharacterLibrary
         };
     }
 
-    CharacterVisual? ResolveAnimal(string type)
+    internal CharacterVisual? ResolveAnimal(string type)
     {
         if (Settings.Animals.Find(a => a.Name == type) is not { } a) { Report($"animal {type}: not in animals.xml: not drawn"); return null; }
         if (a.Model is null || a.Mesh is null) { Report($"animal {type}: no model or mesh: not drawn"); return null; }
@@ -570,7 +586,7 @@ public sealed class CharacterLibrary
         Settings.Animals.Where(x => string.Equals(x.Model, model, StringComparison.OrdinalIgnoreCase)).SelectMany(x => x.Animations.Files)
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
-    CharacterVisual? ResolveShip(string tribe)
+    internal CharacterVisual? ResolveShip(string tribe)
     {
         if (Settings.Ships.Find(s => s.Tribe == tribe) is not { } s) { Report($"ship {tribe}: no <Ship tribe> in ships.xml: not drawn"); return null; }
         if (s.Model is null || s.Mesh is null) { Report($"ship {tribe}: no model or mesh: not drawn"); return null; }

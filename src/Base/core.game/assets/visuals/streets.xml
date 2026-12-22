@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How core.game draws a street of each street kind (docs/remake/renderer.md §15.1), a presentation document: a mod
+     patches a look, or adds the look of its own kind under the kind's name (StreetLooks.cs). The street layer, the
+     figures walking a street and the boats of its carriers read a street's look, never its number.
+     <Look kind>: the look of a kind (net.streetKind, the base game's four and a mod's own). Its attributes, each with
+     its default:
+       drawn="true"       the street has a strip or buoys, flag nodes and crossings at its ends, a spline its figures
+                          follow; the sea street has none (the original raises no street event for type 3, S 005309a0)
+       strip="true"       a strip on the drawn ground (StreetDecal), with the first texture set of graphics.xml <Street>
+       paved="false"      the strip and the crossings at its flags take the second set (texture1, crossingTexture1): the
+                          original's kind 1, the upgraded street (StreetRenderer::PromoteStreetToKind1 S 006c39f0)
+       texture, normal    the strip's own textures (logical paths), over the set's
+       buoys="false"      a chain of buoys at the sea level instead (StreetBuoy::BuildBuoyChain S 006e1e30)
+       atSeaLevel="false" its figures follow a spline at the sea level and a crossing's corners toward it keep the
+                          centre's height (CStreet::BuildSpline S 006cd320, StreetFlagNode::GetCornerPoint S 006d1310)
+       boat="false"       its carrier rows a boat (CharacterCarrier::Update S 006c9250)
+     <Default>: the look of a kind without a <Look> and of a street number no kind has (reported once each). -->
+<StreetLooks>
+  <Look kind="net.streetKind.land"/>
+  <Look kind="net.streetKind.upgraded" paved="true"/>
+  <Look kind="net.streetKind.water" strip="false" buoys="true" atSeaLevel="true" boat="true"/>
+  <Look kind="net.streetKind.sea" drawn="false"/>
+  <Default/>
+</StreetLooks>

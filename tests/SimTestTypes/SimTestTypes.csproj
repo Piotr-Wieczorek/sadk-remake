@@ -12,5 +12,7 @@
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
     <!-- the world build's tests hand a recorder of core.game's new-player calls to their catalogs -->
     <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
+    <!-- the change streams' test types declare [Stream] structs -->
+    <ProjectReference Include="../../src/Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

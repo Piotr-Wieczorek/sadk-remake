@@ -25,7 +25,8 @@ public sealed record OptionsSectionInfo(string Id, string Tab, string TitleKey, 
 /// The options' tabs and sections (docs/remake/mods.md §6.2, "Where a mod's settings show"): an open registry in which the
 /// engine's tabs and every tab a mod adds are equal and any mod may insert a section into any of them. Tabs stand in the order
 /// they were added (the engine's first, then the mods' in load order), the sections of a tab in the order they were inserted
-/// (the engine's first, then the mods' in load order, then the engine's key bindings); there is no other ordering. Every
+/// (the engine's first, then the mods' in load order, then the mods' settings sections in the order they were registered,
+/// then the engine's key bindings); there is no other ordering. Every
 /// section is always shown: there is no simple and advanced view. There is no tab for mods as such: a mod that
 /// names no place gets a tab of its own under its title. Only the place in the menu comes from here: who owns a setting, where
 /// it is stored and its scope are the setting's own (<see cref="SettingsSection"/>, <see cref="ModSettings"/>).
@@ -126,6 +127,31 @@ public sealed class OptionsRegistry
                 continue;
             }
             AddSection(tab, id, s.TitleKey ?? titleOf(s.ModId), items, s.ModId);
+        }
+    }
+
+    /// <summary>
+    /// Adds the settings sections of the owners other than the engine (a mod's, <see cref="ModContext.AddSettingsSection"/>)
+    /// after what is there, in the order they were registered: each a section of all its settings in their order
+    /// (<see cref="SettingsSectionEntry.Item"/>), its id the section's key (<c>mymod/Mist</c>), titled by its text prefix, on
+    /// the tab it names (<see cref="SettingsSectionAttribute.Tab"/>) or, when it names none or a tab no one added, on a tab of
+    /// its owner's own (as <see cref="AddMods"/> places a mod's section). The engine places its own sections itself.
+    /// </summary>
+    /// <param name="entries">the registered sections (<see cref="SettingsSections.Entries"/>)</param>
+    /// <param name="titleOf">an owner's title for its own tab (<see cref="ModSettings.TitleOf"/>); null: its id</param>
+    public void AddSections(IEnumerable<SettingsSectionEntry> entries, Func<string, string>? titleOf = null)
+    {
+        titleOf ??= id => id;
+        foreach (var e in entries)
+        {
+            if (e.Owner == Engine || e.Schema.Settings.Count == 0) continue;
+            if (sections.Any(x => x.Id == e.Key))
+            {
+                Problems.Warning(e.Owner, $"options section {e.Key} is there already; left out");
+                continue;
+            }
+            string tab = e.Schema.Tab is { } named && Tab(named) is not null ? named : OwnTab(e.Owner, titleOf);
+            AddSection(tab, e.Key, e.Schema.TextPrefix, e.Schema.Settings.Select(s => e.Item(s.Name)), e.Owner);
         }
     }
 

@@ -4,6 +4,8 @@ using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Godot;
+using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Objects;
 
@@ -181,6 +183,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     public const string NearFadeGlobal = "sadk_objects_near_fade";
 
     /// <summary>
+    /// The map objects' own globals (<see cref="NearFadeGlobal"/>), declared by core.game when it loads; their far pictures'
+    /// are <see cref="ObjectImpostors.Globals"/>.
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[] { new(NearFadeGlobal, GlobalType.Float, 0f) };
+
+    /// <summary>
     /// The distance from the camera within which the map objects fade out (the remake's own, in world units; 0, the default,
     /// draws them whole as the original does): a pixel nearer than it is dropped in an ordered dither, all of it inside a
     /// third of it, so a camera among the trees (a mod's first person) sees through a crown instead of its cut at the near
@@ -223,7 +231,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             fog.Changed += FogChanged;
         }
         notifiers = new NotifierSet<MapObjectRecord>(RenderLayers.Objects, renderer.Environment.Sun,
-            r => (r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y), Apply);
+            r => (WorldBoxes.Transformed(r.Transform, r.Visual!.Bounds), r.Transform.Origin.Y), Apply);
         // the harbour places' decals are drawn as the buildings': the original draws them in the same HouseDecalRenderer
         decals = new HouseDecalSet<ObjectId>(rc, map, Root, decalLog.Add);
 
@@ -475,7 +483,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         int missed = 0;
         foreach (var r in records.Values)
-            if (r.Visual is { } v && !Drawn(r) && MirrorRequests.InFrustum(frustum, r.Transform * v.Bounds)) missed++;
+            if (r.Visual is { } v && !Drawn(r) && MirrorRequests.InFrustum(frustum, WorldBoxes.Transformed(r.Transform, v.Bounds))) missed++;
         return missed;
     }
 
@@ -495,7 +503,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     public MapObjectRecord? Get(ObjectId id) => records.GetValueOrDefault(id);
 
     /// <inheritdoc/>
-    public Aabb? WorldBounds(ObjectId id) => Get(id) is { Visual: { } v } r ? r.Transform * v.Bounds : null;
+    public Aabb? WorldBounds(ObjectId id) => Get(id) is { Visual: { } v } r ? WorldBoxes.Transformed(r.Transform, v.Bounds) : null;
 
     public void ProvideServices(RenderServices services) => services.Provide<IObjectPlaces>(this);
 
@@ -813,7 +821,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     void Occlude(MapObjectRecord r)
     {
         if (occlusion is null || r.Visual is not { } v || !(v.CastsShadow || v.ShadowMesh.IsValid)) return;
-        occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(r.Transform * v.Bounds, r.Transform.Origin.Y));
+        occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(WorldBoxes.Transformed(r.Transform, v.Bounds), r.Transform.Origin.Y));
     }
 
     // whether the object is drawn: it has a visual, no hide picks it, and it is in view or has no notifier

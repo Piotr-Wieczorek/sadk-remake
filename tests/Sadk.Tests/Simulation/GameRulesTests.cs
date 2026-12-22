@@ -9,7 +9,8 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// The engine's game rules (<see cref="RuleSet"/>, docs/remake/mods.md §14): declared by an interface, implemented by mods,
 /// replaced or wrapped in load order, switched by startup settings, resolved once per mod set, recorded by saves and command
-/// logs, and in the checksum only when a mod layered a rule. Then core.game's two rules and a test mod's layers over them.
+/// logs while a rule goes beyond the base game (docs/remake/mod-api.md U4), and in the checksum only when a mod layered a rule.
+/// Then core.game's two rules and a test mod's layers over them.
 /// </summary>
 public sealed class GameRulesTests
 {
@@ -73,6 +74,11 @@ public sealed class GameRulesTests
         var w = new ChecksumWriter();
         Resolve(null, ("base", new[] { typeof(AnswerIdentity) })).WriteChecksum(w);
         Assert.Equal(0, w.Count);                                                  // a single layer adds nothing
+        // the base game's single layer is not recorded; the same layer of an owner that is not the base game's is
+        var errors = new Diagnostics();
+        Assert.Empty(RuleSet.Resolve(new[] { ("base", (IReadOnlyList<Type>)new[] { typeof(AnswerIdentity) }) }, null, errors, new HashSet<string> { "base" }).Record);
+        Assert.Empty(errors);
+        Assert.Single(Resolve(null, ("base", new[] { typeof(AnswerIdentity) })).Record);
     }
 
     [Fact]
@@ -117,21 +123,30 @@ public sealed class GameRulesTests
         Assert.IsType<Core.Game.Rules.CoreGameProductAmount>(core.Get<IProductAmountRule>());
         Assert.IsType<Core.Game.Rules.CoreGameGroupMembership>(core.Get<IGroupMembershipRule>());
         // every rule of core.game has one layer, its own (the rules of other areas are listed beside these two); its match
-        // settings' layers are off by default
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", core.Fingerprint.Split(';'));
-        Assert.Contains("transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership", core.Fingerprint.Split(';'));
-        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet", core.Fingerprint.Split(';'));
+        // settings' layers are off by default; the base game's rules alone are not recorded
+        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", core.Find("production.productAmount")!.ToString());
+        Assert.Equal("transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership", core.Find("transport.groupMembership")!.ToString());
+        Assert.Equal("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet", core.Find("net.waterStreet")!.ToString());
         Assert.All(core.Rules, r => Assert.Equal("core.game", Assert.Single(r.Layers).Owner));
+        Assert.All(core.Rules, r => Assert.False(r.Recorded));
+        Assert.Empty(core.Record);
         var layered = MatchKit.RuleLayersCatalog().Rules;
         Assert.True(layered.Layered);
         var all = layered.Fingerprint.Split(';');
         Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest", all);
         Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", all);
-        // each layer by its own switch
-        var noHarvest = MatchKit.RuleLayersCatalog(("doubleHarvest", "false")).Rules.Fingerprint.Split(';');
-        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", noHarvest);
-        Assert.Contains("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]", noHarvest);
+        Assert.Equal(new[]
+        {
+            "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
+            "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
+        }, RuleSet.FingerprintOf(layered.Record).Split(';'));
+        // each layer by its own switch: a rule whose layer is off runs the base game's alone and is not recorded
+        var noHarvest = MatchKit.RuleLayersCatalog(("doubleHarvest", "false")).Rules;
+        Assert.Contains("production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount", noHarvest.Fingerprint.Split(';'));
+        Assert.Equal("net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
+            RuleSet.FingerprintOf(noHarvest.Record));
         Assert.Equal(core.Fingerprint, MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff).Rules.Fingerprint);
+        Assert.Empty(MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff).Rules.Record);
     }
 
     /// <summary>
@@ -147,8 +162,6 @@ public sealed class GameRulesTests
         var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff));
         var layered = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
-        Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
-        Assert.NotEqual(core.ComputeStateHash(), layered.ComputeStateHash());
         Assert.NotEqual(core.ComputeStateHash(), layered.ComputeStateHash());
         Assert.Same(layered.Rules, ((IWorldView)layered).Rules);
     }
@@ -168,7 +181,7 @@ public sealed class GameRulesTests
         host.Step(10);
         var bytes = host.Save();
         var save = SaveGame.Parse(bytes, MatchKit.Registry);
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(save.Identity!.Rules!));
+        Assert.Equal(RuleSet.FingerprintOf(catalog.Rules.Record), RuleSet.FingerprintOf(save.Identity!.Rules!));
         var same = World.Load(catalog, MatchKit.Registry, save);
         Assert.DoesNotContain(same.BuildWarnings, w => w.Contains("rules"));
         var again = MatchKit.Host(same);
@@ -179,7 +192,7 @@ public sealed class GameRulesTests
         using var stream = new MemoryStream();
         host.Log.Write(stream, world.Catalog.Commands);
         var header = CommandLog.ReadHeader(stream.ToArray());
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(header.Identity.Rules!));
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(CommandLog.Read(stream.ToArray(), catalog.Commands).Identity.Rules!));
+        Assert.Equal(RuleSet.FingerprintOf(catalog.Rules.Record), RuleSet.FingerprintOf(header.Identity.Rules!));
+        Assert.Equal(RuleSet.FingerprintOf(catalog.Rules.Record), RuleSet.FingerprintOf(CommandLog.Read(stream.ToArray(), catalog.Commands).Identity.Rules!));
     }
 }

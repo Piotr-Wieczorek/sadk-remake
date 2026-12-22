@@ -28,6 +28,9 @@ public sealed partial class StatisticsPanel
         public UiNode? Name, Building, TextHouse1, TextHouse2, TextProducing;
         public Control? IconProducing;
         public UiProgress? Progress0, Progress1;
+        // what the texts show: RefreshBuildingRows sets a text only when its value changed (-1, null: nothing set yet)
+        public int ShownFinished = -1, ShownUnfinished = -1;
+        public string? ShownProducing;
     }
 
     readonly BuildMode.BuildingIcons buildingIcons = null!;
@@ -110,8 +113,10 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>StatsBuilding::Refresh</c> S 00643f60 for every row (every frame, S 00643780): the counts, the row's opacity and the bar
-    /// (<see cref="StatisticsRules.BuildingRow"/>).
+    /// (<see cref="StatisticsRules.BuildingRow"/>). A text is set when its value changed, so a frame that changes nothing makes no
+    /// string; what the row shows is the same.
     /// </summary>
+    [Sadk.Engine.HotPath]
     void RefreshBuildingRows(StatisticsShown shown)
     {
         if (!PlayerTable.IsSlot(local) || shown.Buildings.Length != buildingRows.Count) return;
@@ -119,8 +124,10 @@ public sealed partial class StatisticsPanel
         {
             var row = buildingRows[k];
             var v = shown.Buildings[k];
-            if (row.TextHouse1?.Label is { } h1) h1.Text = v.Finished.ToString();
-            if (row.TextHouse2?.Label is { } h2) h2.Text = v.Unfinished.ToString();
+#pragma warning disable SADK1009 // a count is formatted only when it changed
+            if (v.Finished != row.ShownFinished && row.TextHouse1?.Label is { } h1) h1.Text = (row.ShownFinished = v.Finished).ToString();
+            if (v.Unfinished != row.ShownUnfinished && row.TextHouse2?.Label is { } h2) h2.Text = (row.ShownUnfinished = v.Unfinished).ToString();
+#pragma warning restore SADK1009
             // the opacity of the row and its children (vtbl+0x40 with the recursive flag)
             row.Root.Modulate = new Color(1, 1, 1, v.Opacity);
             Show(row.Progress0, v.Bar == 0);
@@ -129,7 +136,7 @@ public sealed partial class StatisticsPanel
             Show(row.IconProducing, v.Bar >= 0);
             if (v.Bar == 0 && row.Progress0 is { } p0) p0.Value = v.Fill;
             if (v.Bar == 1 && row.Progress1 is { } p1) p1.Value = v.Fill;
-            if (v.Bar >= 0 && row.TextProducing?.Label is { } t) t.Text = v.Text;
+            if (v.Bar >= 0 && v.Text != row.ShownProducing && row.TextProducing?.Label is { } t) t.Text = row.ShownProducing = v.Text;
         }
     }
 

@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using Core.Game.Rendering.Objects;
 using Core.Game.Rendering.Particles;
+using Core.Game.Rendering.Clips;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Formats.Settings;
+using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -17,6 +20,21 @@ public sealed class CharacterRecord
 {
     public required long Id { get; init; }
     public required CharacterSpec Spec { get; init; }
+
+    /// <summary>
+    /// Its family's render class (<see cref="CharacterFamilies"/>), or null for a family without one.
+    /// </summary>
+    public CharacterClass? Class { get; init; }
+
+    /// <summary>
+    /// The profession the animation tables are keyed by: the spec's, else its class's of its type.
+    /// </summary>
+    public string? Profession { get; init; }
+
+    /// <summary>
+    /// Whether its height follows the ground: the spec's, else its class's (true without a class).
+    /// </summary>
+    public bool FollowsGround { get; init; } = true;
 
     /// <summary>
     /// Null when its type cannot be drawn (reported); the record still follows its samples.
@@ -165,6 +183,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public const string PlayerColoursGlobal = "sadk_player_colors";
 
+    /// <summary>
+    /// The characters' globals (the player colour table of their shaders, renderer.md §7.3, §9), declared by core.game.
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[] { new(PlayerColoursGlobal, GlobalType.Sampler2D, default(Variant)) };
+
     readonly Dictionary<long, CharacterRecord> records = new();
     readonly Dictionary<(CharacterLook Look, int Level, (int, int) Region), CharacterBatch> batches = new();
     readonly List<CharacterRecord> drawn = new();
@@ -177,12 +200,16 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     // the events of the clips playing (EventBase::Tick S 006b00f0) and the footsteps (UpdateFootstepSound S 006904f0)
     readonly CharacterClipEvents clipEvents = new();
+    // the colours of the settler being added (Add): the atlas copies them, so one array serves every settler
+    readonly uint[] newPalette = new uint[256];
     readonly CharacterSounds sounds = new();
     // the services the characters' effects and fog come from (renderer.md §2.2), resolved when a map is shown
     IParticles? particles;
+    // what the clips' events are made with, for the map shown
+    ClipEventContext? clipContext;
     FogOfWar.IFogOfWar? fog;
     // the shown renderer's clock (WorldRenderer.Clock): the clips' presentation time
-    PresentationClock presentation = new();
+    IPresentationClock presentation = new PresentationClock();
     bool ownSounds;
     readonly List<string> log = new();
     MapRenderer? renderer;
@@ -248,6 +275,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public void SetMoving(long id, bool moving)
     {
         if (!records.TryGetValue(id, out var r)) return;
+        calls?.Add($"moving {id} {moving}");
         r.Moving = moving;
         sounds.SetMoving(id, moving);
     }
@@ -258,7 +286,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public void SetSnapToTerrain(long id, bool snap)
     {
-        if (records.TryGetValue(id, out var r)) r.NoSnap = !snap;
+        if (!records.TryGetValue(id, out var r)) return;
+        calls?.Add($"terrain {id} {snap}");
+        r.NoSnap = !snap;
     }
 
     /// <summary>
@@ -274,6 +304,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="SetSpeedEffect(long, bool)"/>
     internal void SetSpeedEffect(CharacterRecord r, bool on)
     {
+        calls?.Add($"speed {r.Id} {on}");
         if (r.SpeedFlag == on) return;
         r.SpeedFlag = on;
         if (on) speedy.Add(r);
@@ -291,6 +322,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="BelowWaterLevel(long)"/>
     internal bool BelowWaterLevel(CharacterRecord r)
     {
+        if (held && map is null) return heldBelowWater?.Invoke(r.Current) ?? false;
         if (map is null || r.Visual is not { } v) return false;
         float half = r.HalfHeight;
         if (float.IsNaN(half))
@@ -339,6 +371,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         Ground ??= m.Geometry.HeightAt;
         presentation = r.Clock;
         particles = r.Services.Get<IParticles>();
+        clipContext = new ClipEventContext(Sounds, particles, r.Services, Report);
         fog = r.Services.Get<FogOfWar.IFogOfWar>();
         if (fog is not null)
         {
@@ -375,6 +408,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         clipEvents.Clear();
         sounds.Clear();
         particles = null;
+        clipContext = null;
         fog = null;
         logical.Clear();
         speedy.Clear();
@@ -410,8 +444,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
             foreach (var r in records.Values)
             {
                 if (r.NoSnap) continue;
-                r.Previous = OnGround(r.Spec, r.Previous);
-                r.Current = OnGround(r.Spec, r.Current);
+                r.Previous = OnGround(r.FollowsGround, r.Previous);
+                r.Current = OnGround(r.FollowsGround, r.Current);
             }
             Rebuild();
         }
@@ -439,10 +473,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     /// <summary>
     /// The visuals of every character a match of <paramref name="tribes"/> can show, built now (renderer.md §10.5, as
-    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): the settlers' colours, each tribe's settlers (its
-    /// goods and jobs that are settlers, the pack ox among them, and every other good with a settler type that the character
-    /// settings draw for the tribe: carriers, builders, workers; named as <see cref="SettlerFeed.SpecOf"/> names them) and its
-    /// ship, and every animal type of the registry: skeletons with their baked clips, meshes and materials. Without it a type is built the first
+    /// <see cref="Buildings.BuildingLayer.Prepare"/> builds the buildings'): the settlers' colours, then every type each
+    /// family's class names (<see cref="CharacterClass.Prepared"/>: the base game's each tribe's settlers, the pack ox, each
+    /// tribe's ship and every animal type of the registry): skeletons with their baked clips, meshes and materials. Without it a type is built the first
     /// time one appears, reading its files and baking its clips in the middle of a frame (half a second for one settler type
     /// on a slow machine). The original reads its character definitions under "Loading characters"
     /// (<c>CCharacterMgr::LoadCharacterDefs</c> S 00694c00); preparing the visuals there is the remake's. Yields each type's
@@ -454,42 +487,15 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         // the settlers' colours with their ramp tables, which the first settler's palette would otherwise read mid-frame
         _ = library.Colours;
         yield return "settler colours";
+        // each family's types, as its class names them (CharacterClass.Prepared), in the registry's order
         var done = new HashSet<(string, string)>();
-        foreach (var t in tribes)
-        {
-            if (t.Definition is not TribeDef tribe) continue;
-            foreach (var r in tribe.Goods.Concat(tribe.Jobs))
+        var tribeList = tribes as IReadOnlyCollection<RegistryEntry> ?? tribes.ToList();
+        foreach (var entry in CharacterFamilies.Registry.Current.Entries)
+            foreach (var type in entry.Value.Prepared(library, tribeList, registry))
             {
-                if (r.Entry?.Definition is not GoodDef { SettlerType: not SettlerType.None } good) continue;
-                var spec = SettlerFeed.SpecOf(good, t, 0);
-                if (!done.Add((spec.Family, spec.Type))) continue;
-                library.Get(spec.Family, spec.Type);
-                yield return $"{spec.Family} {spec.Type}";
-            }
-            // every other settler the tribe draws (the carriers, builders and every building's worker are in neither list):
-            // each good with a settler type that settler_config.xml has a character for under the tribe's name
-            if (registry is not null && registry.TryGetKind(BaseKinds.Good, out _))
-                foreach (var e in registry.Entries(BaseKinds.Good))
-                {
-                    if (e.Definition is not GoodDef { SettlerType: not SettlerType.None } good) continue;
-                    var spec = SettlerFeed.SpecOf(good, t, 0);
-                    if (spec.Family == CharacterFamily.Settler && library.Settings.Settler(spec.Type) is null) continue;
-                    if (!done.Add((spec.Family, spec.Type))) continue;
-                    library.Get(spec.Family, spec.Type);
-                    yield return $"{spec.Family} {spec.Type}";
-                }
-            if (done.Add((CharacterFamily.Ship, tribe.Name)))
-            {
-                library.Get(CharacterFamily.Ship, tribe.Name);
-                yield return $"{CharacterFamily.Ship} {tribe.Name}";
-            }
-        }
-        if (registry is null || !registry.TryGetKind(BaseKinds.Animal, out _)) yield break;
-        foreach (var e in registry.Entries(BaseKinds.Animal))
-            if (e.Definition is AnimalDef animal && done.Add((CharacterFamily.Animal, animal.GfxName)))
-            {
-                library.Get(CharacterFamily.Animal, animal.GfxName);
-                yield return $"{CharacterFamily.Animal} {animal.GfxName}";
+                if (!done.Add((entry.Name, type))) continue;
+                library.Get(entry.Name, type);
+                yield return $"{entry.Name} {type}";
             }
     }
 
@@ -502,28 +508,67 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose)
     {
-        if (map is null || library is null || records.ContainsKey(id)) return false;
-        var visual = library.Get(spec.Family, spec.Type);
-        pose = OnGround(spec, pose);
-        var r = new CharacterRecord { Id = id, Spec = spec, Visual = visual, Previous = pose, Current = pose, SampleTick = tick };
-        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library.NewPalette(slotMap) is { } palette)
+        if (!held && (map is null || library is null) || records.ContainsKey(id)) return false;
+        calls?.Add($"add {id} {spec} {tick} {Exact(pose)}");
+        var visual = library?.Get(spec.Family, spec.Type);
+        var cls = visual?.Class ?? CharacterFamilies.ClassOf(spec.Family);
+        bool follows = spec.FollowGround ?? cls?.FollowsGround ?? true;
+        pose = OnGround(follows, pose);
+        var r = new CharacterRecord
         {
-            r.Palette = library.Atlas.Add(palette);
+            Id = id, Spec = spec, Visual = visual, Class = cls, Profession = spec.Profession ?? cls?.ProfessionOf(spec.Type),
+            FollowsGround = follows, Previous = pose, Current = pose, SampleTick = tick,
+        };
+        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library!.NewPalette(slotMap, newPalette))
+        {
+            r.Palette = library.Atlas.Add(newPalette);
             if (r.Palette is null) Report("the palette atlas is full: further settlers share no palette");
         }
         r.Colour = CharacterInstance.Colour(spec.Owner, r.Palette, 1);
         r.Custom = CharacterInstance.Custom(-1, false, 0);
         records[id] = r;
-        r.Node = new CharacterNode
+        // a held layer (Hold) makes no proxy node
+        if (Root is { } root)
         {
-            Name = $"Character {id}", Entity = id, Family = spec.Family, Type = spec.Type, Player = spec.Owner,
-            Kind = visual?.Look.Kind ?? "", Look = visual?.Look.Key ?? "", SampleTick = tick,
-            Palette = r.Palette is { } p ? new Vector2I(p.X, p.Y) : new Vector2I(-1, -1),
-        };
-        Root!.AddChild(r.Node);
+            r.Node = new CharacterNode
+            {
+                Name = $"Character {id}", Entity = id, Family = spec.Family, Type = spec.Type, Player = spec.Owner,
+                Kind = visual?.Look.Kind ?? "", Look = visual?.Look.Key ?? "", SampleTick = tick,
+                Palette = r.Palette is { } p ? new Vector2I(p.X, p.Y) : new Vector2I(-1, -1),
+            };
+            root.AddChild(r.Node);
+        }
         Place(r);
         return true;
     }
+
+    /// <summary>
+    /// The layer holds the characters it is fed without a shown map: records without visuals or proxy nodes, nothing drawn and
+    /// no Godot object made, for runs without Godot (the record consumers' tests and measurements). With
+    /// <paramref name="calls"/> it writes each call of the feeds' interface that finds its character into that list, in order,
+    /// each with its arguments and every float as its bits: <see cref="Add"/>, <see cref="Remove"/>, the samples, the walking,
+    /// terrain and speed effect flags, the logic state, the clips and the instance values. Without a map there is no water
+    /// level: <paramref name="belowWater"/> answers the swim test (<see cref="BelowWaterLevel(long)"/>) by a figure's current
+    /// pose, none for false.
+    /// </summary>
+    public void Hold(List<string>? calls = null, Func<CharacterPose, bool>? belowWater = null)
+    {
+        held = true;
+        this.calls = calls;
+        heldBelowWater = belowWater;
+    }
+
+    // the layer holds characters without a shown map, the list its calls are written to (null: none written) and the swim
+    // test it answers (Hold)
+    bool held;
+    List<string>? calls;
+    Func<CharacterPose, bool>? heldBelowWater;
+
+    // a pose with every float as its bits (the calls Hold writes)
+    static string Exact(CharacterPose p) =>
+        $"{Bits(p.Position.X)},{Bits(p.Position.Y)},{Bits(p.Position.Z)} {Bits(p.Heading)} {Bits(p.Lateral)} {Bits(p.Height)}";
+
+    static string Bits(float f) => BitConverter.SingleToInt32Bits(f).ToString("x8");
 
     /// <summary>
     /// Removes a character; false when there is none with this id.
@@ -531,6 +576,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Remove(long id)
     {
         if (!records.Remove(id, out var r)) return false;
+        calls?.Add($"remove {id}");
         r.SpeedFlag = false;
         StopSpeedEffect(r);
         Forget(r);
@@ -555,9 +601,10 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Sample(long id, int tick, CharacterPose pose, bool snap, bool snapPosition = false, CharacterPose? previous = null)
     {
         if (!records.TryGetValue(id, out var r)) return false;
-        if (previous is { } before) r.Previous = r.NoSnap ? before : OnGround(r.Spec, before);
+        calls?.Add($"sample {id} {tick} {Exact(pose)} {snap} {snapPosition} {(previous is { } was ? Exact(was) : "-")}");
+        if (previous is { } before) r.Previous = r.NoSnap ? before : OnGround(r.FollowsGround, before);
         else if (tick != r.SampleTick) r.Previous = r.Current;
-        r.Current = r.NoSnap ? pose : OnGround(r.Spec, pose);
+        r.Current = r.NoSnap ? pose : OnGround(r.FollowsGround, pose);
         if (snap) r.Previous = r.Previous with { Heading = r.Current.Heading };
         if (snapPosition) r.Previous = r.Previous with { Position = r.Current.Position };
         r.SampleTick = tick;
@@ -587,6 +634,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Play(long id, ClipRequest clip)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"clip {id} {clip.Clip} {clip.StartTick} {clip.Once} {Bits(clip.Speed)}");
         r.SlotType = -1;
         r.Clip = clip.Clip;
         r.Once = clip.Once;
@@ -600,7 +648,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed, r.InstanceTime);
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
-        clipEvents.Begin(this, Sounds, particles, r, r.Visual?.Animations.Find(clip.Clip));
+        clipEvents.Begin(this, clipContext, r, r.Visual?.Animations.Find(clip.Clip));
         if (r.Node is { } n)
         {
             n.Clip = clip.Clip;
@@ -612,14 +660,16 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     /// <summary>
     /// Starts the clip of a slot type (animation-models.md §3.9): resolved through the character's animation set with the
-    /// workplace's building name, the settler's profession (<see cref="CharacterSpec.Profession"/>) and the held good;
+    /// workplace's building name, the settler's profession (<see cref="CharacterRecord.Profession"/>) and the held good;
     /// <paramref name="once"/> null takes the type's default loop mode (<c>type &gt; 3</c> plays once). False when there is
     /// no such character or the set has no animation for the type.
     /// </summary>
     public bool PlayType(long id, int type, double startTick, bool? once = null, string? item = null, string? building = null, float speed = 1)
     {
-        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
-        if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
+        if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"type {id} {type} {startTick} {once} {item} {building} {Bits(speed)}");
+        if (r.Visual is not { } v) return false;
+        if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Profession, item, r.Spec.TribeId) is not { } a) return false;
         if (!Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed))) return false;
         r.SlotType = type;
         r.Still = false;
@@ -643,6 +693,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="SetLogicState(long, Sadk.Engine.Simulation.MapPos, bool, bool)"/>
     internal void SetLogicState(CharacterRecord r, Sadk.Engine.Simulation.MapPos cell, bool inside, bool aboard)
     {
+        calls?.Add($"logic {r.Id} {cell} {inside} {aboard}");
         r.Cell = cell;
         r.Inside = inside;
         r.Aboard = aboard;
@@ -660,6 +711,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool SetInstanceValue(long id, float value)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"value {id} {Bits(value)}");
         if (r.InstanceValue == value) return true;
         r.InstanceValue = value;
         r.Custom = r.Custom with { A = value };
@@ -675,7 +727,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public bool SetInstanceTime(long id, double? tick, double offset)
     {
-        if (!records.TryGetValue(id, out var r) || r.Palette is not null) return false;
+        if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"time {id} {tick} {offset}");
+        if (r.Palette is not null) return false;
         double time = offset;
         if (tick is { } t)
         {
@@ -1016,9 +1070,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     // only where the ground bends within one tick's step (a few tenths of a unit at walking speed) and costs a height per
     // tick instead of per frame. The height is the one at the drawn point: the original adds the lateral offset before it
     // snaps (S 006c57b0).
-    CharacterPose OnGround(CharacterSpec spec, CharacterPose pose)
+    CharacterPose OnGround(bool followsGround, CharacterPose pose)
     {
-        if (!spec.FollowGround || Ground is not { } ground) return pose;
+        if (!followsGround || Ground is not { } ground) return pose;
         var at = pose.Drawn;
         return pose with { Position = pose.Position with { Y = ground(at.X, at.Z) } };
     }
@@ -1149,14 +1203,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     // the look's bounds on the instance transform of a pose (TransformOf), kept for the last pose asked: the box of a sample's
     // previous pose is the one its current pose had at the sample before. The same arithmetic as Godot's Transform3D * Aabb
-    // (CharacterBoxes.Transformed), without its indexers
+    // (WorldBoxes.Transformed), without its indexers
     Aabb BoxAt(CharacterRecord r, CharacterPose pose)
     {
         var at = DrawnAt(r, pose);
         if (r.HasBox && BitEqual(at, r.BoxAt) && BitConverter.SingleToInt32Bits(pose.Heading) == BitConverter.SingleToInt32Bits(r.BoxHeading))
             return r.Box;
         float s = r.Visual!.Look.Scale;
-        var box = CharacterBoxes.Transformed(new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at),
+        var box = WorldBoxes.Transformed(new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at),
             r.Visual.Look.Bounds);
         r.BoxAt = at;
         r.BoxHeading = pose.Heading;
@@ -1194,51 +1248,5 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     void Report(string line)
     {
         if (reported.Add(line)) log.Add(line);
-    }
-}
-
-/// <summary>
-/// The world boxes of the character layer: a box on a transform with the arithmetic of Godot's <c>Transform3D * Aabb</c>
-/// (each axis of the result from the origin, adding the smaller and the larger of the basis row's products with the box's
-/// two corners, axis by axis in order), bit for bit the same, without its indexers (the character layer makes one per moving
-/// figure and frame).
-/// </summary>
-public static class CharacterBoxes
-{
-    /// <summary>
-    /// <paramref name="box"/> on <paramref name="t"/>, as <c>t * box</c> gives it.
-    /// </summary>
-    public static Aabb Transformed(in Transform3D t, Aabb box)
-    {
-        var min = box.Position;
-        var max = box.Position + box.Size;
-        var o = t.Origin;
-        Axis(t.Basis.Row0, min, max, o.X, out float x0, out float x1);
-        Axis(t.Basis.Row1, min, max, o.Y, out float y0, out float y1);
-        Axis(t.Basis.Row2, min, max, o.Z, out float z0, out float z1);
-        var low = new Vector3(x0, y0, z0);
-        return new Aabb(low, new Vector3(x1, y1, z1) - low);
-    }
-
-    static void Axis(Vector3 row, Vector3 min, Vector3 max, float origin, out float low, out float high)
-    {
-        low = high = origin;
-        Add(row.X * min.X, row.X * max.X, ref low, ref high);
-        Add(row.Y * min.Y, row.Y * max.Y, ref low, ref high);
-        Add(row.Z * min.Z, row.Z * max.Z, ref low, ref high);
-    }
-
-    static void Add(float e, float f, ref float low, ref float high)
-    {
-        if (e < f)
-        {
-            low += e;
-            high += f;
-        }
-        else
-        {
-            low += f;
-            high += e;
-        }
     }
 }

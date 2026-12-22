@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering.Objects;
 using Sadk.Engine.Content;
@@ -16,7 +15,7 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public sealed class MapObjectsTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
     static string CoreGameAssets => Path.Combine(Repo(), "src", "Base", "core.game", "assets");
 
     // ── Dense slots (renderer.md §4.2) ──────────────────────────────────────────────────────────────────────

@@ -90,11 +90,16 @@ public sealed class AiProduction
 /// </summary>
 public sealed class AiNeed
 {
+    /// <summary>
+    /// The need's id, a fresh <c>Unique</c> from the constructor (S 00597010); it stays the need's while the need lives.
+    /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public EntityId Id { get; init; }
 
     /// <summary>
-    /// +0x20: the wanted good.
+    /// +0x20: the wanted good (its registry id).
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public int GoodId { get; init; }
 
     /// <summary>

@@ -233,18 +233,82 @@ public static class WaterMesher
     /// Rows <c>y0</c> .. <c>y1</c> of the overlay (<see cref="ElevationOverlay(MapGeometry)"/>) into <c>blue</c>: the rows of
     /// the cells whose sample vertices changed.
     /// </summary>
-    public static void ElevationOverlay(MapGeometry g, float[] blue, int y0, int y1)
+    public static void ElevationOverlay(MapGeometry g, float[] blue, int y0, int y1) =>
+        ElevationOverlay(g, blue, y0, y1, 0, 2 * g.Map.Width);
+
+    /// <summary>
+    /// Texels <c>t0</c> .. <c>t1</c> of rows <c>y0</c> .. <c>y1</c> of the overlay (<see cref="ElevationOverlay(MapGeometry)"/>)
+    /// into <c>blue</c>: with <see cref="OverlayColumns"/> the texels whose sample vertices lie in a change's columns.
+    /// </summary>
+    public static void ElevationOverlay(MapGeometry g, float[] blue, int y0, int y1, int t0, int t1)
     {
         var m = g.Map;
         int W = m.Width, H = m.Height, tw = 2 * W + 1;
         for (int y = Math.Max(0, y0); y <= Math.Min(H - 1, y1); y++)
-            for (int t = 0; t < tw; t++)
+            for (int t = Math.Max(0, t0); t <= Math.Min(tw - 1, t1); t++)
             {
                 int x = Math.Clamp(((y & 1) != 0 ? t - 1 : t) / 2, 0, W - 1);
                 var (vx, vy) = Sadk.Engine.Simulation.HexGrid.SampleVertex(new Sadk.Engine.Simulation.MapPos(x, y));
                 float h = m.HeightAt(vx, vy);
                 blue[y * tw + t] = 1 - Math.Clamp((h - g.SeaLevel) / (float)(g.DeepWaterLevel - g.SeaLevel), 0, 1);
             }
+    }
+
+    /// <summary>
+    /// The overlay's texels across (of <c>2 × width + 1</c>) whose sample vertex can lie in the grid vertex columns
+    /// <paramref name="vx0"/> .. <paramref name="vx1"/>: texel <c>t</c> of row <c>y</c> reads cell <c>x</c> =
+    /// <c>((y odd ? t − 1 : t) / 2)</c> clamped to the map, whose sample vertex is column <c>4x + 2 (y &amp; 1)</c>, so a texel left
+    /// of <c>2 (vx0 / 4) − 2</c> or right of <c>2 ((vx1 + 3) / 4) + 3</c> reads a vertex outside them, the clamped edge texels
+    /// included (a change there reaches the edge column and with it the range's end). The texels outside keep their values
+    /// while those vertices keep their heights.
+    /// </summary>
+    public static (int T0, int T1) OverlayColumns(MapGeometry g, int vx0, int vx1) =>
+        (Math.Max(0, 2 * (Math.Max(0, vx0) / 4) - 2), Math.Min(2 * g.Map.Width, 2 * ((vx1 + 3) / 4) + 3));
+
+    /// <summary>
+    /// The mirror request's box of a terrain block (<c>WaterLayer</c>): the block's bounds up to the water's height when it
+    /// lies at or below the sea level, else none.
+    /// </summary>
+    public static Aabb? MirrorBox(TerrainBlock b, int seaLevel, float waterY)
+    {
+        if (b.LowestHeight > seaLevel) return null;
+        var end = b.Bounds.End;
+        end.Y = MathF.Max(end.Y, waterY);
+        return new Aabb(b.Bounds.Position, end - b.Bounds.Position);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="boxes"/> (cleared first) with the mirror boxes of the blocks in block order (<see cref="MirrorBox"/>)
+    /// and <paramref name="at"/> (one per block) with each block's place in it, −1 for none.
+    /// </summary>
+    public static void MirrorBoxes(IReadOnlyList<TerrainBlock> blocks, int seaLevel, float waterY, List<Aabb> boxes, int[] at)
+    {
+        boxes.Clear();
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            if (MirrorBox(blocks[i], seaLevel, waterY) is not { } box)
+            {
+                at[i] = -1;
+                continue;
+            }
+            at[i] = boxes.Count;
+            boxes.Add(box);
+        }
+    }
+
+    /// <summary>
+    /// The mirror boxes (<see cref="MirrorBoxes"/>) after the blocks <paramref name="changed"/> took new bounds, the others
+    /// kept: each changed block's box written in its place; false, with nothing written, when a block came to lie at or below
+    /// the sea level or left it (the boxes are to be filled again, their places move).
+    /// </summary>
+    public static bool MirrorBoxesChanged(IReadOnlyList<TerrainBlock> blocks, int seaLevel, float waterY, List<int> changed,
+        List<Aabb> boxes, int[] at)
+    {
+        foreach (int i in changed)
+            if (blocks[i].LowestHeight <= seaLevel != at[i] >= 0) return false;
+        foreach (int i in changed)
+            if (MirrorBox(blocks[i], seaLevel, waterY) is { } box) boxes[at[i]] = box;
+        return true;
     }
 
     /// <summary>

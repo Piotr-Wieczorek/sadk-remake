@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine;
@@ -398,8 +399,12 @@ public sealed class StreetKindSet
     /// <summary>
     /// The kind of a street type; a type no kind has is an error (a save of a mod that is not loaded).
     /// </summary>
-    public StreetKind Of(StreetType type) =>
-        Find(type) ?? throw new InvalidOperationException($"no street kind has the number {(int)type} (a mod's kind that is not loaded?)");
+    public StreetKind Of(StreetType type) => Find(type) ?? throw NoKind(type);
+
+    // the error of Of, made out of line so that Of (asked for every street in every update) is inlined
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static InvalidOperationException NoKind(StreetType type) =>
+        new($"no street kind has the number {(int)type} (a mod's kind that is not loaded?)");
 
     /// <summary>
     /// The kind of a street type, null when none has it.

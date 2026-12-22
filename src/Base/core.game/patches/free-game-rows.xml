@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The free game's rows seven and eight, a remake addition (sim-boundary.md §6.16): the original's panel has six rows
+     (PlayerOne .. PlayerSix, the name table S 0087f280), three on a line in a panel of 460 × 328; the remake's set-up takes a map's
+     seven or eight start positions (MatchSetup.SlotCount), and its panel shows them. The rows stay the original's
+     (PlayerSetupTemplate, 114 × 114, its kind, tribe, team, start and colour); a fourth column takes them, so the dialog grows
+     68 pixels in width, not in height (it is 736 high on a screen of 768), and keeps its place at the left (pos 90 0). Every row
+     stands where it reads: 1 to 4 on the upper line, 5 to 8 on the lower, 16 pixels apart and 12 from the panel's edges (the
+     original's margin); the settings panel above takes the same width, so its three columns stand over the rows. A map of fewer
+     start positions shows its other rows disabled, as the original shows a four-player map's rows five and six. The rooms have
+     the same rows (patches/lobby-rows.xml). -->
+<Patches>
+  <Patch file="game/ui/layout/menufreegame.xml">
+    <SetAttribute xpath="/*/Dialog/deployment" name="size" value="588 736"/>
+    <SetAttribute xpath="//Dialog/GameSettingsPanel/deployment" name="size" value="528 232"/>
+    <SetAttribute xpath="//Dialog/PlayerSetupPanel/deployment" name="size" value="528 328"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerTwo/deployment" name="alignx" value="left"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerTwo/deployment" name="offset" value="142 12"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerThree/deployment" name="alignx" value="left"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerThree/deployment" name="offset" value="272 12"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerFour/deployment" name="alignx" value="right"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerFour/deployment" name="aligny" value="top"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerFour/deployment" name="offset" value="-12 12"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerFive/deployment" name="alignx" value="left"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerFive/deployment" name="offset" value="12 -42"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerSix/deployment" name="alignx" value="left"/>
+    <SetAttribute xpath="//PlayerSetupPanel/PlayerSix/deployment" name="offset" value="142 -42"/>
+    <Add xpath="//Dialog/PlayerSetupPanel">
+      <PlayerSeven controltype="Picture" template="PlayerSetupTemplate">
+        <deployment alignx="left" aligny="bottom" offset="272 -42" />
+        <PlayerPreview controltype="Picture" template="PlayerPreviewTemplate" />
+      </PlayerSeven>
+      <PlayerEight controltype="Picture" template="PlayerSetupTemplate">
+        <deployment alignx="right" aligny="bottom" offset="-12 -42" />
+        <PlayerPreview controltype="Picture" template="PlayerPreviewTemplate" />
+      </PlayerEight>
+    </Add>
+  </Patch>
+</Patches>

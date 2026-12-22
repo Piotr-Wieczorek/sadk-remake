@@ -5,6 +5,7 @@ using Core.Game.Map.Kernels;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Registry;
 
 namespace Core.Game.Entities;
 
@@ -156,16 +157,34 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
 
     /// <summary>
     /// <c>NResources::AnimalAreas::GetCountAt</c> S 00542480: the animals whose home lies in the 16 × 16 block of a cell
-    /// (<c>LowResResourcePosition::ctor_FromFinePos</c> S 00582430: <c>x / 16</c>, <c>y / 16</c>).
+    /// (<c>LowResResourcePosition::ctor_FromFinePos</c> S 00582430: <c>x / 16</c>, <c>y / 16</c>); with <paramref name="type"/>
+    /// only the animals of that type (the breeding test's fallback, <see cref="BreedingAllowedAt"/>), counted over the animals by ascending id.
     /// </summary>
-    public int AnimalsInBlock(MapPos cell) => areaWidth == 0 ? 0 : animalAreas[(cell.Y / 16) * areaWidth + cell.X / 16];
+    /// <param name="cell">a cell of the block</param>
+    /// <param name="type">the animal type counted; null: every animal (the original's count)</param>
+    public int AnimalsInBlock(MapPos cell, RegistryEntry? type = null)
+    {
+        if (areaWidth == 0) return 0;
+        if (type is null) return animalAreas[(cell.Y / 16) * areaWidth + cell.X / 16];
+        int bx = cell.X / 16, by = cell.Y / 16, n = 0;
+        foreach (var a in animals.Values)
+            if (a.TypeId == type.Id && a.Home.X / 16 == bx && a.Home.Y / 16 == by) n++;
+        return n;
+    }
 
     /// <summary>
     /// The breeding test of <c>NVillage::Production::CanStartProduction</c> S 00565bd0 (village-buildings.md §3.7): a building in
     /// the animal-breeding mode (10) may start a cycle only while at most 19 animals (<see cref="AnimalScheduleSection.BreedingBlockLimit"/>)
-    /// have their home in the 16 × 16 block of its anchor (the compare <c>count &gt; 0x13</c>).
+    /// have their home in the 16 × 16 block of its anchor (the compare <c>count &gt; 0x13</c>, every animal of the block,
+    /// <c>AnimalAreas::GetCountAt</c> S 00542480). [original-bug] S 00565bd0: so a sheep farm among 20 deer, boars or rabbits
+    /// breeds nothing at all; when that test refuses, core.game still lets it breed while fewer than 5 animals of the type it
+    /// breeds (<paramref name="bred"/>) have their home in the block (<see cref="AnimalScheduleSection.BreedingFallbackLimit"/>).
     /// </summary>
-    public bool BreedingAllowedAt(MapPos anchor) => AnimalsInBlock(anchor) <= Config.Animals.BreedingBlockLimit;
+    /// <param name="anchor">the building's anchor</param>
+    /// <param name="bred">the animal type the building breeds (its <c>producedSettler</c>); null: the original's test alone</param>
+    public bool BreedingAllowedAt(MapPos anchor, RegistryEntry? bred = null) =>
+        AnimalsInBlock(anchor) <= Config.Animals.BreedingBlockLimit
+        || bred is not null && AnimalsInBlock(anchor, bred) < Config.Animals.BreedingFallbackLimit;
 
     void AreaAdd(Animal a)
     {

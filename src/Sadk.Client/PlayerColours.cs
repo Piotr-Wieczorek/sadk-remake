@@ -12,7 +12,8 @@ namespace Core.Game.Rendering;
 public sealed class PlayerColours
 {
     readonly Func<int, Color> palette;
-    readonly int[] colourIndex = { -1, -1, -1, -1, -1, -1, -1, -1 };
+    // a colour index per player slot, −1 unknown; grows with the slots the match's players use (no limit of its own)
+    int[] colourIndex = { -1, -1, -1, -1, -1, -1, -1, -1 };
 
     /// <param name="palette">the colour of a colour index</param>
     public PlayerColours(Func<int, Color> palette) => this.palette = palette;
@@ -35,7 +36,14 @@ public sealed class PlayerColours
     /// </summary>
     public void Set(int player, int colour)
     {
-        if (player is < 0 or >= 8 || colourIndex[player] == colour) return;
+        if (player < 0) return;
+        if (player >= colourIndex.Length)
+        {
+            int old = colourIndex.Length;
+            Array.Resize(ref colourIndex, player + 1);
+            Array.Fill(colourIndex, -1, old, colourIndex.Length - old);
+        }
+        if (colourIndex[player] == colour) return;
         colourIndex[player] = colour;
         Changed?.Invoke(player);
     }
@@ -49,10 +57,10 @@ public sealed class PlayerColours
     /// A player's colour; white for no player or one whose colour is not known (<c>Render_GetPlayerColorOrWhite</c>
     /// S 006d8d00 gives white without players).
     /// </summary>
-    public Color Of(int player) => player is >= 0 and < 8 && colourIndex[player] >= 0 ? palette(colourIndex[player]) : Colors.White;
+    public Color Of(int player) => player >= 0 && player < colourIndex.Length && colourIndex[player] >= 0 ? palette(colourIndex[player]) : Colors.White;
 
     /// <summary>
     /// A player's colour index (<c>Player +4</c>), −1 when it is not known.
     /// </summary>
-    public int IndexOf(int player) => player is >= 0 and < 8 ? colourIndex[player] : -1;
+    public int IndexOf(int player) => player >= 0 && player < colourIndex.Length ? colourIndex[player] : -1;
 }

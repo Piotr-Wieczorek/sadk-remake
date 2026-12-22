@@ -98,13 +98,19 @@ public readonly record struct SimClock(
         Stalled && !faithful ? 1f : Math.Clamp((float)(1.0 - (NextTickTime - Now) / TickInterval), 0f, 1f);
 }
 
-public interface ISimHost
+public interface IMatchHost               // what a match part sees (mod-api.md §5.2); the questions besides
 {
     SimClock Clock { get; }
     IWorldView World { get; }              // what is published to the main thread (§4.4)
-    void Submit(GameCommand command);      // the local player's commands
-    FrameTicks Advance(double realSeconds);// the records since the last frame; without the simulation thread it runs
-                                           // the due ticks itself: 5 s clamp, catch-up without cap, lockstep gate
+    SubmitResult Submit(IGameCommand command); // the local player's commands
+}
+
+public interface ISimHost : IMatchHost    // the driver's alone
+{
+    FrameTicks Advance(double simSeconds, double realSeconds); // the records since the last frame; without the simulation
+                                           // thread it runs the due ticks itself: 5 s clamp, catch-up without cap, lockstep gate
+    void SetPaused(bool paused);
+    void SetHeld(bool held);
 }
 
 public sealed class TickRecord             // immutable once published
@@ -354,10 +360,9 @@ applied at N + k). Not designed yet; it may not draw random numbers or combine f
 
 ### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; implemented: from the change stream the grids and the whole drawing of the world, the interface's reads as questions]
 
-**The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
-the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
-publishers as pooled snapshots that implement the same view interfaces, filled in place, the session values, the tick and
-the answers of the standing queries; the match's fixed values (setup, rules, match settings, registry) are the world's own.
+**The presentation takes published answers** [implemented]. At a tick boundary the thread that holds the world fills a
+**frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`) in place: the tick, the session values and the answers of the
+standing queries; the match's fixed values (setup, rules, match settings, registry) are the world's own.
 Three frames rotate (`FramePublication`): the main thread reads the one it took (*front*), the newest complete one waits
 (*ready*), the filling thread fills the third (*back*); the swaps are lock-free, a frame is refilled only after the main
 thread has moved past it, and a publication is made only when the main thread has taken the last one and a tick or a
@@ -366,8 +371,8 @@ after that frame in which the world had changed, so while several ticks run per 
 are up to one frame's ticks older than the newest records. The simulation thread publishes at the end of a turn of its
 loop (§4.3), after it handed that turn's records over, and the main thread takes the frame and the answers before the
 records: so what a frame or an answer knows of, the records taken with it or before have told, and the records may be a
-tick or more newer (the frame of delay; only records kept back behind a full queue, §4.3, come after). A frame's values and the records' events are each exact for their own tick (`IWorldFrame.Tick`). The frame answers `View<T>` from the system views, `TryGet<T>` and `Query` from the
-entities of the published kinds (ordered by id); it holds no grids (`Map` is null).
+tick or more newer (the frame of delay; only records kept back behind a full queue, §4.3, come after). A frame's values and the records' events are each exact for their own tick (`IWorldFrame.Tick`). The frame holds no view, no
+entity and no grid ("What a frame holds").
 
 **Pattern 3: changes, not snapshots** [the maintainer's decision 2026-12-17]. The simulation runs as fast as it can on its
 own thread and clock and never waits for the renderer; the presentation keeps its own state per entity and takes only the
@@ -375,50 +380,79 @@ changes the tick records carry (events, motion samples, grid patches), and inter
 simulation that cannot keep the set speed slows what happens on screen while the frames stay smooth. No handover may cost in
 proportion to the world: no snapshot of every view per frame, no reads on a schedule under a lock. Each group's change stream
 is proven complete by a differential test: the state rebuilt from the records alone equals what the world's views say at
-every tick. The frame below stays for the system views published so far and the standing queries; entities are not published
-whole, they come from the change stream group by group (the grids, "Grid patches"; the settlers, "The settlers from the change
+every tick. The frame below carries only the standing queries' answers and the session values; no view is published, the
+world comes from the change stream group by group (the grids, "Grid patches"; the settlers, "The settlers from the change
 stream"; the goods, buildings, flags, streets, ships, animals, deposits and effects, "The world's drawing from the change
 stream"). The interface (info boxes, tooltips, bars, panels, the build mode) asks the simulation's thread, "The interface's reads".
 
-**The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
-`ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
-(`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`). `Map` reads the grid mirror once
+**The facade** [implemented]. `IMatchHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
+`ShownWorld`: the standing answers of the shown frame (`TryAnswer`, `Answer`), the shown tick and session values (`Tick`,
+`Session`, following `ISessionView`'s events) and the live world's reads where no simulation thread runs. `Map` reads the grid mirror once
 the host mirrors the grids (the game does at the match's start, "Grids and queries" below); the match's fixed values
 (`Setup`, `Rules`, `MatchSettings`, `Registry`, `Config<T>`) are the world's own and never change. **While a simulation
-thread runs the facade is sealed** (`ShownWorld.Sealed`, from `SimHost.StartThread` to `StopThread`) [implemented]: `Tick` and the session values are the shown ones, and any read that is not routed to the frame (`View<T>`,
-`TryGet<T>`, `Query` of a group not switched over, `Map` before the grids are mirrored) throws an
+thread runs the facade is sealed** (`ShownWorld.Sealed`, from `SimHost.StartThread` to `StopThread`) [implemented]: `Tick` and
+the session values are the shown ones, and any read of the live world (`View<T>`, `TryGet<T>`, `Query`, `Map` before the grids
+are mirrored) throws an
 `InvalidOperationException` that names what was read and the replacements (the events, the grid mirror, a question); it is
 never answered from the live world and never stale. This holds in every build; the world's own thread guard below it needs
 the fences (§10). Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
-world, a match's set-up before its thread starts and its teardown after it stopped) no frame is shown and every read is
-live; `SimHost.PublishNow` publishes and shows one on demand (tests; refused while the thread runs). The grid mirror is
-made before the thread starts (`SimHost.MirrorGrids`).
+world, a match's set-up before its thread starts and its teardown after it stopped) every read is live and a frame only
+holds the standing answers; `SimHost.PublishNow` publishes and shows one on demand (tests; refused while the thread runs). The grid mirror is
+made before the thread starts (`SimHost.MirrorGrids`). The facade's wiring (the seal, the shown frame, tick and grids) is
+internal to the engine and reached only through the `ShownWorldControl` made with it, which the driver holds
+(`SimHost.ShownControl`): a reader given the facade cannot unseal it (mod-api.md §5.2).
 
-**What is routed to the frame.** Groups are switched over one by one, each with the differential test proving the frame
-equal to the world (`ReadModelDifferentialTests`, `ReadModelTests`: the frame the simulation thread publishes equals the
-world of its tick, read on that thread); the interface's questions are ("Grids and queries"); the entities take the
-change stream instead (pattern 3, above).
+**What a frame holds** [implemented]. Three `WorldFrame`s rotate (`FramePublication`): the simulation's thread fills the back
+one between two ticks with the tick, its own copy of the session values (`ISessionView`) and every standing query's answer,
+and the main thread takes the newest. A frame holds no view of the world (`View<T>` null, `TryGet<T>` false, `Query`
+nothing, `Map` null): the view publication of snapshots (`[Published]`, generated snapshot classes and publishers, the
+facade's switch-over) is retired (mod-api.md §5.3, §5.8 q4); what a mod's code could name of it (the attributes,
+`FrameSnapshot`, `ViewPublisher`, the facade's `Routes`) stays deprecated and without effect for this version (SADK0008). A frame is published while a standing question is watched and a tick, a command or a change of the watched set
+happened since the last. `ReadModelTests` and `ReadModelDifferentialTests` prove it: the session values and a standing
+question over the players' contacts equal the live world's at the frame's tick, on the synchronous driver and at the handoff
+of the simulation thread.
 
-**Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
-it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
-`[Published("thing")]`, else a system view) gets, from `Sadk.ReadModel.Generator` in the assembly that declares it, a
-snapshot class (`IThingView` gives `ThingViewSnapshot`: a `FrameSnapshot` that implements the interface, `CopyFrom(live)`
-reusing its lists) and a publisher (`ThingViewPublisher`, `[ViewPublisher]`). The catalog finds the publishers in every simulation assembly as
-it finds systems, and drops them with the mod set (`SimulationCatalog.Publishers`); a world makes one of each
-(`PublisherSet`). Every property of the interface and its base interfaces is copied: values and structs of plain data,
-strings and `[SharedWithFrames]` types (registry entries, definitions) as they are; lists (`ViewList<T>`, `IReadOnlyList<T>`,
-`IEnumerable<T>`) into a `ViewList<T>` of the snapshot's; `[Published]` interfaces into a nested snapshot; a method whose
-`int` parameters are marked `[PublishedOver(nameof(Count))]` as a table over the count. Anything else is a compile error
-(`SADKRM001` parameters, `SADKRM002` a setter or event, `SADKRM003` a type a frame cannot hold, `SADKRM004` not a plain
-interface, `SADKRM005` a count that is no int property), unless the snapshot's own partial class implements the member and
-copies what it needs in `partial void CopyMore(TView live)`; `SADKRM101` (information) names an `IEnumerable` member, which
-the publication and its callers walk with an enumerator object. The generator ships in the SDK (`sdk/analyzers/`) and the
-game runs it over every part of a source mod. Published so far: `IPlayerContactsView` (a table over the slots) and
-`ISessionView` (the frame's own copy); a publication walks only the views and kinds switched over (`ShownWorld.RoutedViews`),
-and the game switches none over, so in a match it copies nothing but the standing questions' answers. The buildings are not
-published: what the presentation draws of them comes with the tick records ("The world's drawing from the change stream")
-and what the interface reads of them is asked through questions ("The interface's reads"), so no reader of a frame's copy
-was left; the generator's tests (`ReadModelGeneratorTests`) keep the entity publication.
+**Change streams from the generator** [implemented] (mod-api.md §5.3; the maintainer's decision of 2026-12-21: the generator
+writes change streams). A mod declares the values the main thread keeps per entity of one kind as a
+`readonly partial record struct` marked `[Stream("name", Kind = "settler")]`; `Sadk.ReadModel.Generator` writes the struct's
+stream members (`IStreamValues<T>`: the name, the kind, the start values, the event's making and reading, all static) and its
+change event, a sealed record `<Struct>Changed(EntityId Entity, <Struct> Values)` (the names given by `Event`, `Entity`,
+`Values`; the start by `Start`, `default` when not given; `AnnouncesNew` announces a new entity's first values even at the
+start). The struct holds values only (numbers, enums, strings, structs of them, `[SharedWithFrames]` types): a member that
+would share a live object is a compile error (`SADKRM205`; `SADKRM201` not a readonly partial struct, `SADKRM202` no name or
+kind, `SADKRM203` a name that is no identifier, `SADKRM204` a start that is no static member of the struct). The rest is the
+engine's, generic over the struct and compiled for it, so no further code is generated:
+- *The source* is the system that implements `IStreamSource<T>`: `TryValuesOf(id, out values)` (false: the stream does not
+  follow the entity) and `ListStreamed(list)` (every entity it follows, in a fixed order). The world binds it to its
+  announcer when it is built (`World.Streams`, `World.Stream<T>()`; two sources of one stream are an error).
+- *The announcer* (`StreamAnnouncer<T>`) keeps the last values per entity (presentation bookkeeping: neither saved nor in the
+  state hash) and emits the change event where they differ: after every tick's systems (`World.CollectMotion`, after the
+  systems' own announcements), at the end of the world's build and after a gap's commands (`World.AnnounceRenderInputs`), so
+  the event reaches the records' consumers and no in-tick handler. After a tick it compares every listed entity, or, for a
+  source that marks (`MarksChanges`), only the entities marked since (`StreamAnnouncer<T>.Mark` where the values' sources are
+  written; `World.CheckRenderInputMarks` compares the others too and throws on one written without its mark). An
+  `EntityRemoved` of the stream's kind resets the entity's slot (the announcer handles it as an in-tick handler of the
+  source system), so an id made again in the same tick starts from the start values on both sides; an entity no longer
+  followed gets its start values announced and is dropped.
+- *A direct path* for a source with a walk of its own (`AnnouncesItself`): it keeps a `StreamSlot<T>` on each entity and calls
+  `StreamAnnouncer<T>.Announce(id, ref slot, values)` itself, which reads no dictionary; the world does not drive it.
+- *The store* on the main thread (`StreamStore<T>`): values by id from the change events in record order, forgotten at the
+  entity's `EntityRemoved` and all at a world's build (`WorldBuildBegin`: a new match, a loaded save, a resync, whose build
+  record then announces what the new world holds), with `Changed`, `Removed` and `Cleared` callbacks; `Get` answers the start
+  values for an entity it holds nothing of. A part installs it on `MatchContext.Events.OnRecord`.
+- *The differential check* (`StreamDifferential.Differences`) compares a store with its source entity by entity; a test runs
+  it after every tick of a match.
+
+Proof: `ReadModel/StreamGeneratorTests` (the generated members and event compile and run against the store; each diagnostic),
+`ReadModel/StreamTests` (two probe sources of the test types, compared whole and by marks, in a match: the store equals the
+sources after every tick through spawns at and off the start, changes, quiet ticks without an event, removals, an id made again
+in the same tick with the same and with other values, values given up and taken again; the same events in the same order in
+two runs; a loaded save's build announcing what a fresh store needs, with the state hash of the original's; a store handed a
+new world forgetting the old; a change without its mark throwing), `Mods/StreamModTests` (`tests/TestMods/StreamMod`: a
+component's values on buildings streamed by a mod, compared after every tick and across a save). core.game's three render
+inputs are such streams on the direct path (`settler.renderInputs`, `building.renderInputs`, `ship.renderInputs`, below);
+`SettlerStreamTests` and `WorldStreamTests` keep each stream's store and compare it with the events and the source after
+every tick.
 
 **`ViewList<T>`** [implemented] is the list a view hands out: walked by index, by `foreach` over its struct enumerator or as
 a span; walked through `IEnumerable<T>` it hands out one kept enumerator while no other walk holds it. Its owner refills it in
@@ -427,8 +461,8 @@ and good flags are still `IEnumerable`, and the live `Requests` builds an array 
 
 **Questions the frame cannot answer** [implemented; the sites in "Grids and queries"] (placement checks, the street planner,
 action availability, block reasons, a statistics series) are queries: `IWorldQuery<T>`, a record with a pure
-`Answer(IWorldView live)` under the rules of §6.1. A **standing** query (`ISimHost.Watch`) is answered at every publication
-and belongs to the frame's tick (`ShownWorld.Answer`, `IWorldFrame.TryAnswer`); a **one-shot** query (`ISimHost.Ask`) is
+`Answer(IWorldView live)` under the rules of §6.1. A **standing** query (`IMatchHost.Watch`) is answered at every publication
+and belongs to the frame's tick (`ShownWorld.Answer`, `IWorldFrame.TryAnswer`); a **one-shot** query (`IMatchHost.Ask`) is
 answered at the simulation thread's next service point between two ticks and handed over with a later frame, with its tick
 (at once where no simulation thread runs). What changes the world or the clock is a **request** (§4.3): a command, the
 pause, the local time scale, a save, the log's end.
@@ -452,12 +486,12 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   simulation never reads it (`TheMirrorFollowsAFreeGameRecordByRecord` compares the state hash with a run without patches).
 - *The grid mirror* (`GridMirror`, an `IMapView`): `SimHost.MirrorGrids` copies every published grid from the world, turns the
   patches on and shows the mirror as `ShownWorld.Map`; the main thread applies each frame's records' patches in record order as
-  it takes them (`SimHost.Publish`). `MatchMode` mirrors the grids once the world is built, so every grid read of the
+  it takes them (`SimHost.Publish`), through the `GridMirrorControl` only the driver holds (a reader cannot write the mirror). `MatchMode` mirrors the grids once the world is built, so every grid read of the
   presentation goes to it: `MapChangeRelay` (the shown map's heights, patterns, territory and the viewing player's exploration
   on each `MapChanged`, the grid states from their patches), `MinimapPixels` and `MinimapView`, `BuildOverlayBlocks` and the
   cursor's construction flags (`BuildController`), `ObjectAt` at picks, tooltips and the planner's start flag
   (`SelectionRules`, `WorldTooltip`, `StreetBuildMode.IsValid`), `IsExplored` at picks, the pointer and effects (`WorldPicks`,
-  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A declared grid layer and a
+  `WorldPointer`, `SceneEffects`), and the feeds' water cell and street lookups. A declared grid layer and a
   mod's own published grid are read by name (`IMapView.Layer<T>(layer, player)`, `GridMirror.Values<T>`). Measured [known] (Debug, the test machine): steinfjord with its computer players,
   178 patches in 1,500 ticks. The map editor's still world has no host: its relay reads the live map.
 - *Standing queries* (`Core.Game.ReadModel.Queries`): the action panel's availability and block reasons through
@@ -471,7 +505,7 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   `StreetPlanning`, the original's `PlanSegment`, `ExtendTo` and `RebuildPath`, run by the query over the live street queries;
   a click answers `StreetClick.Pending` until its plan is there; the clicks wait in their order
   (`MenuSelection.StreetClickPending`, `LastStreetClick`) and `MenuSelection.TakeAnswers` handles them with the frame their
-  answer comes with, so none is dropped (SadkMcp's street and click tools wait for them, at most `maxWait`); the preview stands
+  answer comes with, so none is dropped; the preview stands
   until the new one is answered); the build menu's placement rules at a cell (`PlacementRulesRefuse`: a type
   with rules shows disabled until the answer, then the menu is shown again); a sacrifice button's click (`SacrificeOrderCheck`, the clicks sent in their order);
   the statistics panel's nearest building (`NearestBuilding`).
@@ -491,8 +525,10 @@ records last said of its settler:
   a carrier's street, the speed effect). They change rarely, so they are an event: core.game's settler system computes them
   after the tick's systems, with the motion samples (`SettlerSystem.CollectMotion`, `RenderInputsOf`), each as the view it was
   read through answers it, for the settlers marked where a source of them was written and those whose inputs follow something
-  that moves ("The marks" below), and announces those that differ from the last announced (`Settler.LastInputs`, presentation
-  bookkeeping: neither saved nor in the state hash); a loaded settler announces its own in the post-load announcement. Being emitted after the systems, they reach the records' consumers (`MatchContext.Events`) and no in-tick
+  that moves ("The marks" below), and announces those that differ from the last announced: the values are the change stream
+  `settler.renderInputs` ("Change streams from the generator" above; the event is its generated one, the last announced values
+  are each settler's `StreamSlot`, presentation bookkeeping: neither saved nor in the state hash); a loaded settler announces
+  its own in the post-load announcement. Being emitted after the systems, they reach the records' consumers (`MatchContext.Events`) and no in-tick
   handler.
 - *Motion samples*: while a step runs, the rough path's cell count, index and two ends (`MotionSample.PathCount`, `PathIndex`,
   `PathStart`, `PathTarget`), which the route spline's step and segment range read (§6.2); standing, none, so a standing
@@ -562,14 +598,15 @@ every tick by a fixed step is a course, announced where it starts, turns or ends
   soldier count (S 0055fd40), the wanted soldier kind and the zone (the military flag, `DrawFlags` S 006d2820), a catapult's
   running shot (`CatapultBuilding::Update` S 006d6000), whether its own construction runs, and its buff tests
   (`BuildingBuffState`, `Building::Update` S 006abcf0: the buff emitters of `SceneEffects`) (core.game's village system,
-  `VillageSystem.RenderInputsOf`, each value as the view it was read through answers it). The military flag is a function of the
+  `VillageSystem.RenderInputsOf`, each value as the view it was read through answers it; the change stream
+  `building.renderInputs`, announced on the direct path from the village's marks). The military flag is a function of the
   building's type and these inputs (`BuildingRules.FlagOf`, a mod's `IMilitaryFlagProvider.FlagOf`), asked when they change.
   Construction progress, the hit points, the upgrade and the doors were events before (`ConstructionProgressed`,
   `BuildingCompleted`, `BuildingDamaged`, `UpgradeStarted`, `UpgradeChanged`, `EntrancePassed`).
 - *The ships* (`ShipFeed`; `Ship::Update` S 006a54c0, `UpdateVisuals` S 006a5cc0). `ShipRenderInputsChanged` carries a ship's
   `ShipRenderInputs`: its state (the sink clip in states 6 and 7) and the two remaining-work values of a ship on the slipway
-  (the fade, the frame and its stages; both 0 for a ship afloat) (core.game's navy system, `NavySystem.RenderInputsOf`). The
-  position, the heading and whether it is under way are its motion samples, as before.
+  (the fade, the frame and its stages; both 0 for a ship afloat) (core.game's navy system, `NavySystem.RenderInputsOf`; the
+  change stream `ship.renderInputs`). The position, the heading and whether it is under way are its motion samples, as before.
 - *The sea routes' buoys* (`RouteBuoyFires`; `ShipRoute::Update` S 006a6d50). Whether a route is served, a living ship among
   those assigned to it (`NavySystem.IsServed`), comes as `ShipRouteServedChanged`; the fire burns on the buoys of a served
   route.
@@ -603,7 +640,7 @@ saved nor hashed) and changes no result of the simulation.
   written (`SacrificeModifiers.Version`: the speed effect, the production time). A worker's or a soldier's mark marks its
   building too (the building's occupation and flag read them), and a change of a building's links (its deposit, field, animal
   or type) marks its workers. Watched every tick: the sample of a settler that moves; the inputs of a settler whose inputs
-  follow something that moves without a write to it (`FollowsMovingInputs`): the ship it waits for or builds, a soldier's
+  follow something that moves without a write to it (`Settler.RenderInputsFollowMovement`, a member every class answers): the ship it waits for or builds, a soldier's
   opponent, a worker's work target when its workplace's behaviour says the target moves (`IWorkBehaviour.WorkTargetMoves`,
   true unless a behaviour declares otherwise; core.game's hunter while an animal is linked), and a worker's animation speed
   while it works at its workplace (the production cycle, a named piece a mod may replace, computes it).
@@ -691,11 +728,11 @@ is shown:
   exist, the minimap's dirty marks).
 - *Values fixed for the match or taken at its set-up* (`Setup`, `Registry`, `Config<T>`, the map's name, type and start
   cells in `MapFacts`), and the *grid mirror* (`Map`).
-- *A standing question* (`ISimHost.Watch`, held through `WatchedAnswer<TQuery, TResult>`): answered by the thread that holds
+- *A standing question* (`MatchContext.Watch`, `IMatchHost.Watch`, held through `WatchedAnswer<TQuery, TResult>`): answered by the thread that holds
   the world with every publication and read from the shown frame, for what is shown every frame. It is watched only while
   its panel shows, unless noted. The first answer comes with the frame after the question was asked; from then on the answer
   is the last published tick's.
-- *A one-shot question* (`ISimHost.Ask`, through `Questions`, `MenuSelection.Ask` or `MatchContext.Ask`): answered between
+- *A one-shot question* (`IMatchHost.Ask`, through `Questions`, `MenuSelection.Ask` or `MatchContext.Ask`): answered between
   two ticks, its continuation runs on the main thread with a later frame, in the order asked. For what is read when
   something opens or on a click.
 
@@ -708,15 +745,14 @@ question answered by hand, a call of a marked function). At run time the sealed 
 thread guard refuse the same reads (§4.3, §10).
 
 *Mods* [implemented]. A mod's code on the main thread keeps the same rule, and `MatchContext.World` /
-`ISimHost.World` are the same sealed facade: the fixed values, the grid mirror, the roster (`MatchContext.Players`), the
+`IMatchHost.World` are the same sealed facade: the fixed values, the grid mirror, the roster (`MatchContext.Players`), the
 map's facts and the events are read at once; anything else is a question (`MatchContext.Ask` with a function of the world or
-a query type, `MenuSelection.Ask` from a selection action, a standing `ISimHost.Watch`), and an info box's content is read
+a query type, `MenuSelection.Ask` from a selection action, a standing `MatchContext.Watch`), and an info box's content is read
 by its `BoxContent.Read` on the simulation's thread. A read that is not routed throws and
 names the replacement (`src/Sdk/api/breaking.md`, 0.4.0). `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` holds
 the shipped mods and the test mods to it, outside their types of the simulation's side (systems, rule layers, pieces,
-commands, component states), which run on the simulation's thread. Of the shipped mods, sadk-mcp's tools ask one question
-per tool and wait for its answer (`PlayerTools.Seen`), the first person's wall test reads the grid mirror, and the
-readers of Fleet, GarrisonSlots and WarehouseBan already ran on the simulation's thread and carry `[ReadsWorld]`.
+commands, component states), which run on the simulation's thread. Of the shipped mods, the first person's wall test reads
+the grid mirror, and the readers of Fleet, GarrisonSlots and WarehouseBan already ran on the simulation's thread and carry `[ReadsWorld]`.
 
 *The selection and its info box* [implemented; `QueryTests.AClickSelectsAndItsBoxIsReadOnTheSimulationThread`]. The
 menu selection (`MenuSelection`) reads nothing of the live world on the main thread. What it needs of the world is worked out
@@ -766,12 +802,8 @@ start flag is a standing question (`FlagOwnerAt`).
 | the save's file name | the world's map name | `MapFacts.Name` (`CurrentMatch.MapInfo`) | at once |
 
 **Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
-(`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after
-its frame moved on (a reference kept across frames, or an entity that left the frame) throws. The profile's `STATS` line has
-`publish` (the simulation thread's time per frame for the publications). Measured [known] (Debug, the test machine): the
-free game on MP_2P_steinfjord with its computer players, 52 publications up to tick 639 (five buildings, both players'
-contacts, the session), 0.35 ms each on average, first fills included; about 2.2 KB of garbage per publication, from the live
-views' enumerators (the stocks, the good flags, the requests) and the village's walk of its sorted map.
+(`SimHostOptions.Fences`) a query that draws a random number or takes an id throws. The profile's `STATS` line has `publish`
+(the simulation thread's time per frame for the publications: the standing queries' answers).
 
 ## 5. The event stream
 
@@ -961,7 +993,8 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
 
 ### 6.4 The settler core as built [implemented, sadk-remake a2bd808]
 
-- **Services**: the settler services and job interfaces resolve to the first system that implements them.
+- **Services**: the settler services and job interfaces are named services (`[Service]`, `World.Service<T>()`, mod-api.md
+  M2), asked once at the start: core.game's systems serve them unless a mod's system that implements one replaces them.
 - **Debug command** `core.game.debug.spawnsettlers`: no original id; refused in a session that has a game seed.
 - **Measured** in the remake's tests, against SJ: ticks per cell on flat ground 18, 17, 17, 17, 18, 17, 17, 17; fine
   steps 5, 4, 4; factor 0.8: 22, 22, 21, 22, 21, 22; 0.6: 29, 29, 29, 28, 29, 29; 0.4: 44, 43, 43, 43, 43, 43; downhill
@@ -1492,13 +1525,12 @@ Run-time guards, on in debug builds and in the test harness [draft]:
   its thread starts and its teardown after it stopped, the match's fixed values (never guarded: they do not change), the
   map editor's still world and `thread=false` (no simulation thread, so no guard). The fenced tests (`SimKit.Options`) and
   the game's Debug build run with it; a release build with `core.game.match?guard=true`;
-- **sealed facade** [implemented]: in every build the facade the main thread is given refuses a read that is
-  not published to it while a simulation thread runs (§4.4, "The facade");
+- **sealed facade** [implemented]: in every build the facade the main thread is given refuses a read of the
+  live world while a simulation thread runs (§4.4, "The facade");
 - **the interface's boundary test** [implemented]: `ClientBoundaryTests.TheInterfaceReadsNoLiveWorld` and
   `TheModsInterfaceCodeReadsNoLiveWorld` fail the build's tests on a live read in the interface's or a mod's interface
   code (§4.4, "The interface's reads");
-- **read model fences** [implemented]: a publication or a query that draws a random number or takes an id throws, and a
-  snapshot read outside the frame it was filled for throws (§4.4).
+- **read model fences** [implemented]: a query that draws a random number or takes an id throws (§4.4).
 
 These matter more in the remake than in the original, because Harmony patches can bypass assembly boundaries.
 
@@ -1645,7 +1677,9 @@ These matter more in the remake than in the original, because Harmony patches ca
      transparent as documented, not seen in the original; the message list at the top left, where the layout puts
      it; the statistics curve colours from `menu.cfg` (the original's table S 0087f8c8 not compared); `debug=true`
      shows the developer panel.
-   - **The free game** (§6.16): six rows, as the original's; the panel lives in `core.game`; the map's stored player
+   - **The free game** (§6.16): eight rows, the original's six and core.game's seventh and eighth (`patches/free-game-rows.xml`;
+     a row past the map's start positions is disabled, starts nobody and carries no value; rows seven and eight start without a
+     team, past the original's six team icons); the panel lives in `core.game`; the map's stored player
      names (row 0 shows `!Player`, the human keeps the map's name); plain text at the size of `Body_Arial.fnt`
      (13); the start's copy of rows into slots keeps the original's quirk with closed rows, the cleaner
      `Slots(activeOnly)` is a switch; the layout readings of FS §3.5, §3.9 and §3.10: the map list takes the

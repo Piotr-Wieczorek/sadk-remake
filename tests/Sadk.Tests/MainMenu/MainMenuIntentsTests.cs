@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering;
 using Core.MainMenu;
@@ -14,7 +13,7 @@ namespace Sadk.Tests.MainMenu;
 /// </summary>
 public sealed class MainMenuIntentsTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static readonly string[] IntentFiles = { "src/Base/core.mainmenu/intents.xml", "src/Base/core.game/intents.xml" };
 

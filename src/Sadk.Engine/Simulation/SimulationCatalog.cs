@@ -27,11 +27,10 @@ public sealed class SimulationCatalog
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
         IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes,
-        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids, IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> stateParameters)
+        IReadOnlyList<Type> grids, IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> stateParameters)
     {
         this.settings = settings;
         StateParameters = stateParameters;
-        Publishers = publishers;
         Grids = grids;
         ContentHashes = contentHashes;
         ExtendedBy = extendedBy;
@@ -61,14 +60,14 @@ public sealed class SimulationCatalog
     public CommandRegistry Commands { get; }
 
     /// <summary>
-    /// The read model's publishers (<see cref="ReadModel.ViewPublisherAttribute"/>: the generated ones of every
-    /// <see cref="ReadModel.PublishedAttribute"/> view and the hand-written ones) of the engine and every source, in load order
-    /// (within a source by full name); a world makes one instance of each (<see cref="ReadModel.PublisherSet.Of"/>).
+    /// The classes that read older forms of the mods' saved state (<see cref="ISaveUpgrade"/>), in load order (within a source
+    /// by full name).
     /// </summary>
-    public IReadOnlyList<Type> Publishers { get; }
+    internal IReadOnlyList<(string Owner, Type Type)> SaveUpgrades { get; private init; } = Array.Empty<(string, Type)>();
 
     /// <summary>
-    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order; a world
+    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in load order (within a
+    /// source by full name); a world
     /// publishes one of each and its declared grid layers (<see cref="GridLayerStore.Published"/>).
     /// </summary>
     public IReadOnlyList<Type> Grids { get; }
@@ -110,6 +109,14 @@ public sealed class SimulationCatalog
     /// (<see cref="World.Named"/>, <see cref="NamedImplementations.ForMatch"/>).
     /// </summary>
     public NamedImplementations Named { get; }
+
+    /// <summary>
+    /// The owners whose code is the base game's: the engine's and the built-in mods' (<see cref="SimulationSource.BuiltIn"/>,
+    /// core.game). A rule or a named piece whose layers are all theirs, none decided by a match setting, is left out of what a
+    /// match records (<see cref="RuleSet.Record"/>, <see cref="NamedImplementations.Record"/>; docs/remake/mod-api.md U4), and a
+    /// load or replay reads such a layer of an older record as the base game's (<see cref="MatchIdentity.Compare"/>).
+    /// </summary>
+    public IReadOnlySet<string> BaseOwners { get; private init; } = new HashSet<string>();
 
     /// <summary>
     /// The mod set's match set (docs/remake/mods.md §9.1, <c>ModSet.MatchSet</c>): the mods whose content reaches the simulation,
@@ -181,8 +188,12 @@ public sealed class SimulationCatalog
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
     /// which the switches of rules, named implementations and systems read (<see cref="RuleAttribute.Setting"/>,
     /// <see cref="NamedAttribute.Setting"/>, <see cref="SimSystemAttribute.Setting"/>) and the rules' and named
-    /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>); a source
-    /// without either needs none.
+    /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>,
+    /// <see cref="SlotSettingAttribute"/>). The settings the sources' own attributes declare are declared into them by the mod set's
+    /// path (<see cref="Mods.ModSettings.DeclareMod(string, IEnumerable{Type}, IEnumerable{Mods.ISettingsStage})"/>, each class once:
+    /// a mod set's settings hold them already), into new settings when none are given, so a catalog built without a mod set (the
+    /// tests, the tools) runs its sources' settings at their declared defaults; a declaration that fails is an error of its
+    /// source.
     /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>), <paramref name="contentHashes"/> the
     /// content hashes of its mods that are not built in (<see cref="ContentHashes"/>).
     /// </summary>
@@ -192,32 +203,43 @@ public sealed class SimulationCatalog
         var diagnostics = new Diagnostics();
         var commands = new CommandRegistry();
         var declared = new List<SystemType>();
-        var publishers = new List<Type>();
         var grids = new List<Type>();
+        var upgrades = new List<(string, Type)>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
         var stateParameters = new Dictionary<Type, IReadOnlyList<RuleParameter>>();
         var modStates = new ModStates.Check();
         var sourceList = mods.ToList();
-        foreach (var source in new[] { Engine }.Concat(sourceList))
+        var sourceTypes = new[] { Engine }.Concat(sourceList).Select(source => (Source: source, Types:
+            (source.Types ?? source.Code.SelectMany(a => AssemblyTypes.LoadableTypes(a, p => diagnostics.Error(source.Owner, p))))
+                .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList())).ToList();
+        // a setting is declared once, by its attribute on the code that reads it (mods.md §6.2): the catalog declares its sources'
+        // own as the mod set's settings stage does (ModSettings.DeclareMod), so a catalog built without a mod set's settings takes
+        // them at their defaults; the mod set's settings hold them already, and a class declared once is not declared again
+        settings ??= new Mods.ModSettings();
+        foreach (var (source, types) in sourceTypes)
+            try { settings.DeclareMod(source.Owner, types); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+                diagnostics.Error(source.Owner, $"its settings: {e.Message}");
+            }
+        foreach (var (source, types) in sourceTypes)
         {
-            var types = (source.Types ?? source.Code.SelectMany(a => AssemblyTypes.LoadableTypes(a, p => diagnostics.Error(source.Owner, p))))
-                .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
             ruleSources.Add((source.Owner, types));
             commands.Add(source.Owner, types, diagnostics);
             foreach (var t in types)
             {
                 modStates.Add(source.Owner, t, diagnostics);
-                if (t.IsDefined(typeof(ReadModel.ViewPublisherAttribute), false))
-                {
-                    if (!typeof(ReadModel.ViewPublisher).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(Type.EmptyTypes) is null)
-                        diagnostics.Error(source.Owner, $"{t.FullName}: a [ViewPublisher] must be a concrete ViewPublisher with a public constructor without parameters");
-                    else publishers.Add(t);
-                }
                 if (t.IsDefined(typeof(ReadModel.PublishedGridAttribute), false))
                 {
                     if (!typeof(ReadModel.PublishedGrid).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) is null)
                         diagnostics.Error(source.Owner, $"{t.FullName}: a [PublishedGrid] must be a concrete PublishedGrid with a constructor without parameters");
                     else grids.Add(t);
+                }
+                if (typeof(ISaveUpgrade).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
+                {
+                    if (t.GetConstructor(Type.EmptyTypes) is null)
+                        diagnostics.Error(source.Owner, $"{t.FullName}: an ISaveUpgrade needs a public constructor without parameters");
+                    else upgrades.Add((source.Owner, t));
                 }
                 // a component state's setting properties, set on each state its type makes
                 if (typeof(ComponentState).IsAssignableFrom(t) && !t.IsAbstract
@@ -253,19 +275,20 @@ public sealed class SimulationCatalog
             }
         }
         var ordered = Order(declared, diagnostics);
-        var rules = RuleSet.Resolve(ruleSources, settings, diagnostics);
+        var baseOwners = sourceTypes.Where(s => s.Source.BuiltIn).Select(s => s.Source.Owner).ToHashSet(StringComparer.Ordinal);
+        var rules = RuleSet.Resolve(ruleSources, settings, diagnostics, baseOwners);
         var named = NamedImplementations.Resolve(ruleSources, diagnostics, settings,
-            (registry, name) => registry == CommandHandlers.Registry && commands.TryGet(name, out _) ? CommandRecordHandler.Instance : null);
+            (registry, name) => registry == CommandHandlers.Registry && commands.TryGet(name, out _) ? CommandRecordHandler.Instance : null,
+            baseOwners);
         if (named.Registry(CommandHandlers.Registry) is { } handlers)
             foreach (var (name, h) in handlers.Entries)
                 if (!commands.TryGet(name, out _))
                     diagnostics.Error(h.Owner, $"{h.Type.FullName} handles the command {name}, which no loaded mod declares");
         GridLayerTypes.Check(named, grids, diagnostics);
-        var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
-        var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
+        var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !baseOwners.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
-            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids, stateParameters);
+            contentHashes ?? Array.Empty<(string, string)>(), grids, stateParameters) { BaseOwners = baseOwners, SaveUpgrades = upgrades };
     }
 
     /// <summary>

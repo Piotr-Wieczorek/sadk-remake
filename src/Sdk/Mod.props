@@ -1,5 +1,7 @@
 <Project>
-  <!-- The SAdK Remake mod SDK (docs/remake/mods.md §11), in the game's sdk/ folder. A mod's project imports it:
+  <!-- The SAdK Remake mod SDK (docs/remake/mods.md §11), in the game's sdk/ folder: the one set of build rules every mod
+       project imports, a mod author's against an exported game as much as the mods of the source repository. A mod's
+       project imports it:
 
          <Project Sdk="Microsoft.NET.Sdk">
            <PropertyGroup>
@@ -8,41 +10,62 @@
            <Import Project="C:\Games\SAdK Remake\sdk\Mod.props" />
          </Project>
 
-       next to the mod's mod.xml (and intents.xml, assets/, patches/, defs/, data/ when it has them). It gives the project:
-       - the game's assemblies (engine, session, presentation, Godot, Harmony) as references, never copied: the game
-         provides them when it loads the mod;
+       next to the mod's mod.xml (and intents.xml, assets/, patches/, defs/, data/, scripts/ when it has them). It gives the
+       project:
+       - the game's assemblies (engine, session, network, the base game's simulation, presentation and screens, Godot,
+         Harmony) as references, never copied: the game provides them when it loads the mod;
        - the assemblies of every mod that mod.xml names under <Dependencies> as <Requires> or <Optional>, from the
          game's mods folder: the editor completes their types and the build checks them; in the game the references
          resolve to the copies those mods loaded (mods.md §7.1);
        - Godot's source generators, so the mod may define its own node types;
-       - the read model's source generator, so the mod's [Published] views get their snapshots and publishers
-         (docs/remake/sim-boundary.md §4.4, sdk/README.md);
+       - the read model's and the slots' source generators (a [Stream] struct's members and change event, a [Slot] rule's
+         layer class: docs/remake/mod-api.md §5.3, sdk/README.md);
        - the game's analyzers (analyzers/Sadk.Analyzers.dll): simulation code reads no setting by its name (the error
          SADK1003, mods.md §6.2); a deprecated name of the marked surface is the warning its [Obsolete] names
          (SADK0001 to SADK0999, SADK0005 for the old slot attributes), which the game's assemblies carry;
-       - after a build, the mod copied into the game's mods/<id>/ folder (CopyModToGame=false switches that off);
+       - after a build, the mod copied into the game's mods/<id>/ folder (CopyModToGame=false switches that off; a project
+         that lies in the game's mods folder itself, beside a source mod's files, builds to check and copies nothing);
        - `dotnet run`: the game started with the mod switched on (GameArguments: the game's own options).
-       A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false. -->
+       A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false; a mod of data alone
+       sets ModHasCode to false and ships no assembly.
+
+       In the source repository (this file's folder is src/Sdk, beside src/Sadk.Engine) the same rules build against the
+       repository's projects instead of an exported game's assemblies, and the game folder is the development game
+       (src/Sadk.Game, whose mods/ folder is build output): the SDK's example, the mods that ship with the game (src/Mods)
+       and a mod of yours under src/Mods all import this file. -->
   <PropertyGroup>
+    <!-- the source repository: the engine's project beside this file's folder (an exported game's sdk/ has none) -->
+    <SadkSourceRepository Condition="'$(SadkSourceRepository)' == '' and Exists('$(MSBuildThisFileDirectory)../Sadk.Engine/Sadk.Engine.csproj')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SadkSourceRepository>
     <!-- the game's .NET; its C# (C# 14) is the language of mods, built and source mods alike -->
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- in the source repository (src/Sdk/Directory.Build.props sets SadkSourceRepository; it is not shipped) the SDK
-         builds against the repository's projects, and the game folder is the development game (src/Sadk.Game, its
-         mods/ folder is build output), which `dotnet run` starts through the Godot editor -->
+    <!-- what a mod is to the repository's accessibility audit (src/Sadk.Audit): what it calls is the surface mods use -->
+    <SadkAuditRole Condition="'$(SadkAuditRole)' == ''">Mod</SadkAuditRole>
+    <!-- the game this project builds against: in the source repository the development game (src/Sadk.Game), which
+         `dotnet run` starts through the Godot editor; else the game folder this sdk/ folder is in -->
     <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
+    <!-- the game's mods folder, where a build copies the mod -->
+    <GameModsFolder Condition="'$(GameModsFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(GameFolder)', 'mods'))</GameModsFolder>
     <!-- where the exported game's assemblies are: the data_ folder beside the executable; on macOS inside the app bundle,
          which holds one per architecture with the same assemblies (the arm64 one is referenced) -->
     <SadkGameData Condition="'$(SadkGameData)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(GameFolder)/SAdK Remake.app/Contents/Resources/data_Sadk.Game_macos_arm64</SadkGameData>
     <SadkGameData Condition="'$(SadkGameData)' == ''">$(GameFolder)/data_Sadk.Game_*</SadkGameData>
-    <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
-    <!-- where mod.xml, intents.xml, assets/, patches/, defs/ and data/ (the data-stage Lua files, mods.md §6.3) are: the project's folder, or ModRoot for a mod of several
-         projects under one mod.xml (a simulation and a client assembly) -->
+    <!-- where mod.xml, intents.xml, assets/, patches/, defs/, data/ (the data-stage Lua files, mods.md §6.3) and scripts/
+         (the Lua libraries map scripts require) are: the project's folder, or ModRoot for a mod of several projects under
+         one mod.xml (a simulation and a client assembly) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
-    <!-- a "tools project" for Godot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
+    <!-- a mod that lies in the game's mods folder itself (a project beside a source mod's files, for the editor) is the
+         game's copy already: a build only checks it -->
+    <_SadkModParent>$([MSBuild]::NormalizeDirectory($(ModRoot), '..'))</_SadkModParent>
+    <_SadkModInGame Condition="'$(_SadkModParent)' == '$(GameModsFolder)'">true</_SadkModInGame>
+    <CopyModToGame Condition="'$(CopyModToGame)' == '' and '$(_SadkModInGame)' == 'true'">false</CopyModToGame>
+    <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
+    <!-- a "tools project" for Godot's generators: no res:// script paths (a mod's files are not in the game's project,
+         and the paths of two mods would collide; the mod's node types become scripts without a path when first made) and
+         no game entry point (mods.md §7.1) -->
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
   </PropertyGroup>
 
@@ -51,8 +74,18 @@
        settings.xml yet, trace-intents, ...; see sdk/README.md), GameEngineArguments Godot's (the renderer, ...). Set
        them before the import, or in <project>.csproj.user when the paths are your machine's only. -->
   <PropertyGroup Condition="'$(SadkSourceRepository)' != ''">
+    <!-- the Godot .NET editor that runs the development game: GodotExecutable, else $GODOT, else the usual place on the
+         Linux build machine -->
+    <GodotExecutable Condition="'$(GodotExecutable)' == ''">$(GODOT)</GodotExecutable>
+    <GodotExecutable Condition="'$(GodotExecutable)' == '' and Exists('$(HOME)/tools/godot-4.7.2/godot')">$(HOME)/tools/godot-4.7.2/godot</GodotExecutable>
     <GameExecutable Condition="'$(GameExecutable)' == ''">$(GodotExecutable)</GameExecutable>
     <_SadkRunPrefix>--path "$(GameFolder)" </_SadkRunPrefix>
+    <!-- whether the development game is built with the mod, so that `dotnet run` has a game to start: not for the mods
+         the game builds itself (src/Mods: Sadk.Game references them, a reference back would be a cycle) -->
+    <_SadkProjectFolder>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory)))</_SadkProjectFolder>
+    <_SadkShippedMods>$([MSBuild]::NormalizeDirectory($(SadkSourceRepository), 'Mods'))</_SadkShippedMods>
+    <ModBuildsGame Condition="'$(ModBuildsGame)' == '' and $(_SadkProjectFolder.StartsWith('$(_SadkShippedMods)'))">false</ModBuildsGame>
+    <ModBuildsGame Condition="'$(ModBuildsGame)' == ''">true</ModBuildsGame>
   </PropertyGroup>
   <PropertyGroup>
     <GameExecutable Condition="'$(GameExecutable)' == '' and '$(OS)' == 'Windows_NT'">$(GameFolder)/SAdK Remake.exe</GameExecutable>
@@ -73,8 +106,8 @@
   </Target>
 
   <!-- the game's own assemblies, from the exported game's data folder; the base game is part of them (core.game's
-       simulation Sadk.Simulation, its renderer Sadk.Client, core.mainmenu's Sadk.MainMenu), so a mod that names core.game
-       in mod.xml uses its types without referencing anything more -->
+       simulation Sadk.Simulation, its renderer Sadk.Client, core.mainmenu's Sadk.MainMenu, core.mapeditor's
+       Sadk.MapEditor), so a mod that names core.game in mod.xml uses its types without referencing anything more -->
   <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
     <Reference Include="$(SadkGameData)/Sadk.Engine.dll" Private="false" />
     <Reference Include="$(SadkGameData)/Sadk.Session.dll" Private="false" />
@@ -101,29 +134,34 @@
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
   </ItemGroup>
 
-  <!-- in the source repository: the engine's projects instead (Harmony and Godot come with them), and the development
-       game, built with the mod so that `dotnet run` has a game to start -->
+  <!-- in the source repository: the engine's projects instead (Harmony comes with them), the generators and analyzers as
+       projects, and the development game, built with the mod (ModBuildsGame) so that `dotnet run` has a game to start;
+       a mod's dependencies on other mods of the repository are project references of its own project -->
   <ItemGroup Condition="'$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Session/Sadk.Session.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Net/Sadk.Net.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
-    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" Condition="'$(ModBuildsGame)' == 'true'" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- (a project with SadkOpenByDefault gets the analyzers from the repository's Directory.Build.props) -->
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      Condition="'$(SadkOpenByDefault)' != 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Client/Sadk.Client.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.MainMenu/Sadk.MainMenu.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.MapEditor/Sadk.MapEditor.csproj" Private="false" />
+    <!-- Godot's API to compile against; the game brings its runtime -->
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- the mods mod.xml depends on: their assemblies as references (also in the editor's design-time builds, which run
-       ResolveAssemblyReferences), never copied. In the source repository the projects of those mods are referenced
-       instead (src/Sdk/Directory.Build.targets). -->
+       ResolveAssemblyReferences), never copied. In the source repository a mod references the projects of those mods
+       itself (ProjectReference with Private="false"). -->
   <Target Name="ReferenceModDependencies" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SadkSourceRepository)' == ''">
     <ItemGroup>
       <_GameEngine Include="$(SadkGameData)/Sadk.Engine.dll" />
@@ -136,52 +174,52 @@
       <Output TaskParameter="Result" ItemName="_ModDependency" />
     </XmlPeek>
     <ItemGroup>
-      <_ModDependencyAssembly Include="$(GameFolder)/mods/%(_ModDependency.Identity)/bin/*.dll" />
+      <_ModDependencyAssembly Include="$(GameModsFolder)%(_ModDependency.Identity)/bin/*.dll" />
       <Reference Include="@(_ModDependencyAssembly)" Private="false" />
     </ItemGroup>
-    <!-- the base game's ids (base/<id>/: core.game, core.mainmenu) are the engine's, referenced above -->
-    <Warning Condition="!Exists('$(GameFolder)/mods/%(_ModDependency.Identity)') and !Exists('$(GameFolder)/base/%(_ModDependency.Identity)')"
-             Text="mod.xml names %(_ModDependency.Identity), which is not in $(GameFolder)/mods: its types are not available" />
+    <!-- the base game's ids (base/<id>/: core.game, core.mainmenu, core.mapeditor) are the engine's, referenced above -->
+    <Warning Condition="!Exists('$(GameModsFolder)%(_ModDependency.Identity)') and !Exists('$(GameFolder)/base/%(_ModDependency.Identity)')"
+             Text="mod.xml names %(_ModDependency.Identity), which is not in $(GameModsFolder): its types are not available" />
   </Target>
 
-  <!-- after a build: mod.xml, intents.xml, assets/, patches/, defs/ (the XML definitions), data/ (the data-stage Lua files)
-       and the mod's own assembly into mods/<id>/ -->
+  <!-- after a build: mod.xml, intents.xml, assets/, patches/, defs/ (the XML definitions, mods.md §14.1), data/ (the
+       data-stage Lua files, mods.md §6.3), scripts/ (the Lua libraries map scripts require, mods.md §2) and the mod's own
+       assembly into mods/<id>/; a file the mod no longer has is removed from the game's copy. A mod without code
+       (ModHasCode false) ships no assembly, and the bin/ of an older build of it goes. -->
   <Target Name="CopyModToGame" AfterTargets="Build" Condition="'$(CopyModToGame)' == 'true'">
     <Error Condition="'$(ModId)' == ''" Text="set ModId in the mod's project (its id from mod.xml)" />
+    <PropertyGroup>
+      <_ModTarget>$(GameModsFolder)$(ModId)/</_ModTarget>
+    </PropertyGroup>
     <ItemGroup>
       <_ModTop Include="$(ModRoot)mod.xml" />
       <_ModTop Include="$(ModRoot)intents.xml" Condition="Exists('$(ModRoot)intents.xml')" />
-      <_ModAssets Include="$(ModRoot)assets/**/*" />
-      <_ModPatches Include="$(ModRoot)patches/**/*" />
-      <_ModDefs Include="$(ModRoot)defs/**/*" />
-      <_ModData Include="$(ModRoot)data/**/*" />
+      <_ModFolderFile Include="$(ModRoot)assets/**/*" Folder="assets" />
+      <_ModFolderFile Include="$(ModRoot)patches/**/*" Folder="patches" />
+      <_ModFolderFile Include="$(ModRoot)defs/**/*" Folder="defs" />
+      <_ModFolderFile Include="$(ModRoot)data/**/*" Folder="data" />
+      <_ModFolderFile Include="$(ModRoot)scripts/**/*" Folder="scripts" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(ModHasCode)' != 'false'">
       <_ModCode Include="$(TargetPath)" />
       <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
       <!-- the documentation file: a mod that depends on this one gets its descriptions in the editor -->
       <_ModCode Include="$(TargetDir)$(TargetName).xml" Condition="Exists('$(TargetDir)$(TargetName).xml')" />
     </ItemGroup>
-    <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameFolder)/mods/$(ModId)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(_ModTarget)" SkipUnchangedFiles="true" />
     <ItemGroup>
-      <_ModAssetsCopied Include="$(GameFolder)/mods/$(ModId)/assets/**/*" />
-      <_ModAssetsKept Include="@(_ModAssets->'$(GameFolder)/mods/$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" />
-      <_ModAssetsStale Include="@(_ModAssetsCopied)" Exclude="@(_ModAssetsKept)" />
-      <_ModPatchesCopied Include="$(GameFolder)/mods/$(ModId)/patches/**/*" />
-      <_ModPatchesKept Include="@(_ModPatches->'$(GameFolder)/mods/$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" />
-      <_ModPatchesStale Include="@(_ModPatchesCopied)" Exclude="@(_ModPatchesKept)" />
-      <_ModDefsCopied Include="$(GameFolder)/mods/$(ModId)/defs/**/*" />
-      <_ModDefsKept Include="@(_ModDefs->'$(GameFolder)/mods/$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" />
-      <_ModDefsStale Include="@(_ModDefsCopied)" Exclude="@(_ModDefsKept)" />
-      <_ModDataCopied Include="$(GameFolder)/mods/$(ModId)/data/**/*" />
-      <_ModDataKept Include="@(_ModData->'$(GameFolder)/mods/$(ModId)/data/%(RecursiveDir)%(Filename)%(Extension)')" />
-      <_ModDataStale Include="@(_ModDataCopied)" Exclude="@(_ModDataKept)" />
+      <_ModFolderCopied Include="$(_ModTarget)assets/**/*;$(_ModTarget)patches/**/*;$(_ModTarget)defs/**/*;$(_ModTarget)data/**/*;$(_ModTarget)scripts/**/*" />
+      <_ModFolderKept Include="@(_ModFolderFile->'$(_ModTarget)%(Folder)/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ModFolderStale Include="@(_ModFolderCopied)" Exclude="@(_ModFolderKept)" />
     </ItemGroup>
     <!-- files the mod no longer has (deleted or moved elsewhere): removed from the game's copy, so they do not linger in
          the mod's layer and shadow another layer's file -->
-    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale);@(_ModDefsStale);@(_ModDataStale)" />
-    <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameFolder)/mods/$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameFolder)/mods/$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModDefs)" DestinationFiles="@(_ModDefs->'$(GameFolder)/mods/$(ModId)/defs/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModData)" DestinationFiles="@(_ModData->'$(GameFolder)/mods/$(ModId)/data/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameFolder)/mods/$(ModId)/bin" SkipUnchangedFiles="true" />
+    <Delete Files="@(_ModFolderStale)" />
+    <Copy SourceFiles="@(_ModFolderFile)" DestinationFiles="@(_ModFolderFile->'$(_ModTarget)%(Folder)/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(_ModTarget)bin" SkipUnchangedFiles="true" />
+    <RemoveDir Directories="$(_ModTarget)bin" Condition="'$(ModHasCode)' == 'false' and Exists('$(_ModTarget)bin')" />
+    <!-- in the source repository the game folder is the game's Godot project, which must not import its mods folder -->
+    <WriteLinesToFile File="$(GameModsFolder).gdignore" Lines="" Overwrite="true"
+                      Condition="'$(SadkSourceRepository)' != '' and !Exists('$(GameModsFolder).gdignore')" />
   </Target>
 </Project>

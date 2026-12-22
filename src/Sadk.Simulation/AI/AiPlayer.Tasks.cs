@@ -8,8 +8,10 @@ public sealed partial class AiPlayer
 {
     // the tasks of an AI tick: the base tasks in their order, and after each the profile's tasks anchored there; per base task its
     // steps (none for a task that is one function of the original) and after each step the profile's tasks anchored there
+    // Alone: every task and step is the base game's class and the profile adds none, so the tick runs their work directly
+    // (RunBaseAlone)
     sealed record TaskSchedule(AiProfileDef? Profile, IAiTask[] Base, (IAiTask Task, SlotUse Use)[][] After, IAiTask[][] Steps,
-        (IAiTask Task, SlotUse Use)[][][] AfterSteps);
+        (IAiTask Task, SlotUse Use)[][][] AfterSteps, bool Alone);
 
     static readonly SlotUse NoParameters = new();
     static readonly int CellsIndex = IndexOf(AiTaskNames.Cells);
@@ -61,9 +63,23 @@ public sealed partial class AiPlayer
                 throw new InvalidOperationException($"the computer player task '{use.Use}' runs after '{anchor}', which is no base task ({string.Join(", ", AiTaskNames.Base)}) or step of one");
             afterSteps[owner][step].Add((task, use));
         }
+        bool alone = after.All(l => l.Count == 0) && afterSteps.All(a => a.All(l => l.Count == 0))
+            && AiTaskNames.Base.Select((name, i) => IsBase(name, tasks[i])).All(b => b)
+            && AiTaskNames.Base.Select((name, i) => AiTaskNames.StepsOf(name).Select((step, j) => IsBase(step, steps[i][j])).All(b => b)).All(b => b);
         return new TaskSchedule(Profile, tasks, after.Select(l => l.ToArray()).ToArray(), steps,
-            afterSteps.Select(a => a.Select(l => l.ToArray()).ToArray()).ToArray());
+            afterSteps.Select(a => a.Select(l => l.ToArray()).ToArray()).ToArray(), alone);
     }
+
+    // the task is the base game's class of its name itself (a mod's class that wraps or replaces it is another; the base
+    // game's are sealed, so a subclass cannot pass for one)
+    static bool IsBase(string name, IAiTask task) => BaseTasks.TryGetValue(name, out var b) && task.GetType() == b.Type;
+
+    /// <summary>
+    /// Whether every task and step of this player's AI tick is the base game's class and its profile adds none: the tick then
+    /// runs their work directly, without asking each through <see cref="IAiTask.Run"/> (the same results; a mod's task, step or
+    /// profile task makes it ask every one).
+    /// </summary>
+    public bool TasksRunAlone => Schedule().Alone;
 
     static int IndexOfStep(IReadOnlyList<string> steps, string name)
     {
@@ -76,54 +92,56 @@ public sealed partial class AiPlayer
     /// The base implementations by name, for a catalog built without core.game's registrations (a test's): each base task
     /// and step's class.
     /// </summary>
-    static readonly Dictionary<string, Func<IAiTask>> BaseTasks = new()
+    static readonly Dictionary<string, (Type Type, Func<IAiTask> Make)> BaseTasks = new()
     {
-        [AiTaskNames.Arrangement] = () => new ArrangementTask(),
-        [AiTaskNames.Selection] = () => new SelectionTask(),
-        [AiTaskNames.Cells] = () => new CellsTask(),
-        [AiTaskNames.Expansion] = () => new ExpansionTask(),
-        [AiTaskNames.Military] = () => new MilitaryTask(),
-        [AiTaskNames.Construction] = () => new ConstructionTask(),
-        [AiTaskNames.Destruction] = () => new DestructionTask(),
-        [AiTaskNames.NeedCreation] = () => new NeedCreationTask(),
-        [AiTaskNames.Economy] = () => new EconomyTask(),
-        [AiTaskNames.Conquered] = () => new ConqueredTask(),
-        [AiTaskNames.Sacrifices] = () => new SacrificesTask(),
-        [AiTaskNames.CellFullMarks] = () => new CoreGameCellFullMarksStep(),
-        [AiTaskNames.CellExpansion] = () => new CoreGameCellExpansionStep(),
-        [AiTaskNames.CellDepotCreation] = () => new CoreGameCellDepotCreationStep(),
-        [AiTaskNames.CellValidator] = () => new CoreGameCellValidatorStep(),
-        [AiTaskNames.CellClearing] = () => new CoreGameCellClearingStep(),
-        [AiTaskNames.ExpansionResourceTarget] = () => new CoreGameExpansionResourceTargetStep(),
-        [AiTaskNames.ExpansionRequests] = () => new CoreGameExpansionRequestsStep(),
-        [AiTaskNames.MilitaryCreation] = () => new CoreGameMilitaryCreationStep(),
-        [AiTaskNames.MilitaryAllocation] = () => new CoreGameMilitaryAllocationStep(),
-        [AiTaskNames.MilitaryAttack] = () => new CoreGameMilitaryAttackStep(),
-        [AiTaskNames.MilitarySoldiers] = () => new CoreGameMilitarySoldiersStep(),
-        [AiTaskNames.MilitaryCatapults] = () => new CoreGameMilitaryCatapultsStep(),
-        [AiTaskNames.MilitaryCatapultProduction] = () => new CoreGameMilitaryCatapultProductionStep(),
-        [AiTaskNames.MilitaryWeapons] = () => new CoreGameMilitaryWeaponsStep(),
-        [AiTaskNames.MilitaryCoins] = () => new CoreGameMilitaryCoinsStep(),
-        [AiTaskNames.MilitaryUpgrade] = () => new CoreGameMilitaryUpgradeStep(),
-        [AiTaskNames.MilitaryCasern] = () => new CoreGameMilitaryCasernStep(),
-        [AiTaskNames.MilitaryAttackWatches] = () => new CoreGameMilitaryAttackWatchesStep(),
-        [AiTaskNames.MilitaryLimiter] = () => new CoreGameMilitaryLimiterStep(),
-        [AiTaskNames.ConstructionStreets] = () => new CoreGameConstructionStreetsStep(),
-        [AiTaskNames.ConstructionStreetOptimizer] = () => new CoreGameConstructionStreetOptimizerStep(),
-        [AiTaskNames.ConstructionRouteOptimizer] = () => new CoreGameConstructionRouteOptimizerStep(),
-        [AiTaskNames.ConstructionForester] = () => new CoreGameConstructionForesterStep(),
-        [AiTaskNames.ConstructionShips] = () => new CoreGameConstructionShipsStep(),
-        [AiTaskNames.ConstructionSacrificeSite] = () => new CoreGameConstructionSacrificeSiteStep(),
-        [AiTaskNames.ConstructionOrders] = () => new CoreGameConstructionOrdersStep(),
-        [AiTaskNames.EconomyLockSmith] = () => new CoreGameLockSmithStep(),
-        [AiTaskNames.EconomyFoodArrangement] = () => new CoreGameFoodArrangementStep(),
-        [AiTaskNames.EconomyGoodsArrangement] = () => new CoreGameGoodsArrangementStep(),
-        [AiTaskNames.EconomyProductionControl] = () => new CoreGameProductionControlStep(),
+        [AiTaskNames.Arrangement] = Base<ArrangementTask>(),
+        [AiTaskNames.Selection] = Base<SelectionTask>(),
+        [AiTaskNames.Cells] = Base<CellsTask>(),
+        [AiTaskNames.Expansion] = Base<ExpansionTask>(),
+        [AiTaskNames.Military] = Base<MilitaryTask>(),
+        [AiTaskNames.Construction] = Base<ConstructionTask>(),
+        [AiTaskNames.Destruction] = Base<DestructionTask>(),
+        [AiTaskNames.NeedCreation] = Base<NeedCreationTask>(),
+        [AiTaskNames.Economy] = Base<EconomyTask>(),
+        [AiTaskNames.Conquered] = Base<ConqueredTask>(),
+        [AiTaskNames.Sacrifices] = Base<SacrificesTask>(),
+        [AiTaskNames.CellFullMarks] = Base<CoreGameCellFullMarksStep>(),
+        [AiTaskNames.CellExpansion] = Base<CoreGameCellExpansionStep>(),
+        [AiTaskNames.CellDepotCreation] = Base<CoreGameCellDepotCreationStep>(),
+        [AiTaskNames.CellValidator] = Base<CoreGameCellValidatorStep>(),
+        [AiTaskNames.CellClearing] = Base<CoreGameCellClearingStep>(),
+        [AiTaskNames.ExpansionResourceTarget] = Base<CoreGameExpansionResourceTargetStep>(),
+        [AiTaskNames.ExpansionRequests] = Base<CoreGameExpansionRequestsStep>(),
+        [AiTaskNames.MilitaryCreation] = Base<CoreGameMilitaryCreationStep>(),
+        [AiTaskNames.MilitaryAllocation] = Base<CoreGameMilitaryAllocationStep>(),
+        [AiTaskNames.MilitaryAttack] = Base<CoreGameMilitaryAttackStep>(),
+        [AiTaskNames.MilitarySoldiers] = Base<CoreGameMilitarySoldiersStep>(),
+        [AiTaskNames.MilitaryCatapults] = Base<CoreGameMilitaryCatapultsStep>(),
+        [AiTaskNames.MilitaryCatapultProduction] = Base<CoreGameMilitaryCatapultProductionStep>(),
+        [AiTaskNames.MilitaryWeapons] = Base<CoreGameMilitaryWeaponsStep>(),
+        [AiTaskNames.MilitaryCoins] = Base<CoreGameMilitaryCoinsStep>(),
+        [AiTaskNames.MilitaryUpgrade] = Base<CoreGameMilitaryUpgradeStep>(),
+        [AiTaskNames.MilitaryCasern] = Base<CoreGameMilitaryCasernStep>(),
+        [AiTaskNames.MilitaryAttackWatches] = Base<CoreGameMilitaryAttackWatchesStep>(),
+        [AiTaskNames.MilitaryLimiter] = Base<CoreGameMilitaryLimiterStep>(),
+        [AiTaskNames.ConstructionStreets] = Base<CoreGameConstructionStreetsStep>(),
+        [AiTaskNames.ConstructionStreetOptimizer] = Base<CoreGameConstructionStreetOptimizerStep>(),
+        [AiTaskNames.ConstructionRouteOptimizer] = Base<CoreGameConstructionRouteOptimizerStep>(),
+        [AiTaskNames.ConstructionForester] = Base<CoreGameConstructionForesterStep>(),
+        [AiTaskNames.ConstructionShips] = Base<CoreGameConstructionShipsStep>(),
+        [AiTaskNames.ConstructionSacrificeSite] = Base<CoreGameConstructionSacrificeSiteStep>(),
+        [AiTaskNames.ConstructionOrders] = Base<CoreGameConstructionOrdersStep>(),
+        [AiTaskNames.EconomyLockSmith] = Base<CoreGameLockSmithStep>(),
+        [AiTaskNames.EconomyFoodArrangement] = Base<CoreGameFoodArrangementStep>(),
+        [AiTaskNames.EconomyGoodsArrangement] = Base<CoreGameGoodsArrangementStep>(),
+        [AiTaskNames.EconomyProductionControl] = Base<CoreGameProductionControlStep>(),
     };
+
+    static (Type, Func<IAiTask>) Base<T>() where T : IAiTask, new() => (typeof(T), static () => new T());
 
     // the base task or step when the set registers none under its name (a catalog built without core.game's registrations)
     static IAiTask BaseTask(string name) =>
-        BaseTasks.TryGetValue(name, out var make) ? make() : throw new InvalidOperationException($"no base computer player task '{name}'");
+        BaseTasks.TryGetValue(name, out var b) ? b.Make() : throw new InvalidOperationException($"no base computer player task '{name}'");
 
     /// <summary>
     /// Runs the steps of the base task <paramref name="task"/> (<see cref="AiTaskNames.StepsOf"/>) in their order, each as the
@@ -178,11 +196,64 @@ public sealed partial class AiPlayer
         if (!Enabled) return;
         uint t = unchecked((uint)(tick + GamePlayer.Index * 5));
         var s = Schedule();
+        if (s.Alone)
+        {
+            RunBaseAlone(t);
+            return;
+        }
         for (int i = 0; i < s.Base.Length; i++)
         {
             s.Base[i].Run(new AiTaskContext(this, t, NoParameters));
             if (i == CellsIndex && Cells.All.Count == 0) return;
             foreach (var (task, use) in s.After[i]) task.Run(new AiTaskContext(this, t, use));
         }
+    }
+
+    /// <summary>
+    /// <see cref="Update"/> while every task and step is the base game's class and the profile adds none: the tasks' and
+    /// steps' work in <see cref="AiTaskNames.Base"/>'s and <see cref="AiTaskNames.StepsOf"/>'s order, each the static step its
+    /// class's <see cref="IAiTask.Run"/> calls too, so the results are the same as through the schedule. A mod's task or step
+    /// (a wrapper, a replacement, a profile's task) makes the schedule run every one through <see cref="IAiTask.Run"/>.
+    /// [decision: closed — hot path, every computer player every tick; a mod's task goes through the schedule]
+    /// </summary>
+    void RunBaseAlone(uint t)
+    {
+        ArrangementTask.Step(this, t);
+        SelectionTask.Step(this, t);
+        CoreGameCellFullMarksStep.Step(this, t);
+        CoreGameCellExpansionStep.Step(this, t);
+        CoreGameCellDepotCreationStep.Step(this, t);
+        CoreGameCellValidatorStep.Step(this, t);
+        CoreGameCellClearingStep.Step(this, t);
+        if (Cells.All.Count == 0) return;
+        CoreGameExpansionResourceTargetStep.Step(this, t);
+        CoreGameExpansionRequestsStep.Step(this, t);
+        CoreGameMilitaryCreationStep.Step(this, t);
+        CoreGameMilitaryAllocationStep.Step(this, t);
+        CoreGameMilitaryAttackStep.Step(this, t);
+        CoreGameMilitarySoldiersStep.Step(this, t);
+        CoreGameMilitaryCatapultsStep.Step(this, t);
+        CoreGameMilitaryCatapultProductionStep.Step(this, t);
+        CoreGameMilitaryWeaponsStep.Step(this, t);
+        CoreGameMilitaryCoinsStep.Step(this, t);
+        CoreGameMilitaryUpgradeStep.Step(this, t);
+        CoreGameMilitaryCasernStep.Step(this, t);
+        CoreGameMilitaryAttackWatchesStep.Step(this, t);
+        CoreGameMilitaryLimiterStep.Step(this, t);
+        CoreGameConstructionStreetsStep.Step(this, t);
+        CoreGameConstructionStreetOptimizerStep.Step(this, t);
+        CoreGameConstructionRouteOptimizerStep.Step(this, t);
+        CoreGameConstructionForesterStep.Step(this, t);
+        CoreGameConstructionShipsStep.Step(this, t);
+        CoreGameConstructionSacrificeSiteStep.Step(this, t);
+        CoreGameConstructionOrdersStep.Step(this, t);
+        DestructionTask.Step(this, t);
+        NeedCreationTask.Step(this, t);
+        CoreGameLockSmithStep.Step(this, t);
+        CoreGameFoodArrangementStep.Step(this, t);
+        CoreGameGoodsArrangementStep.Step(this, t);
+        CoreGameProductionControlStep.Step(this, t);
+        ConqueredTask.Step(this, t);
+        SacrificesTask.Step(this, t);
     }
 }

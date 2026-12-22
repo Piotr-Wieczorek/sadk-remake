@@ -134,13 +134,16 @@ public sealed partial class TextTableTests
                 if (s.Choices is { } choices) keys.UnionWith(choices.Select(s.ChoiceKey));
             }
         }
-        // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
+        // the mods' declared settings the options panel and the set-ups' slot column list: !<name> and !<name>.<choice>, a
+        // setting of a registry kind's entries its default's !<name>.default (core.game's, its client's and its simulation's)
         var mods = new ModSettings();
         Core.Game.Rendering.CoreGameSettings.DeclareAll(mods);
+        mods.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly });
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);
             if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
+            if (d.Entries is not null) keys.Add($"!{d.Name}.default");
         }
         keys.UnionWith(ModSettingKeys());
         return keys;
@@ -185,7 +188,8 @@ public sealed partial class TextTableTests
                                     typeof(NetworkSettings), typeof(UpdateSettings) }
             .Select(t => t.GetCustomAttributes(typeof(SettingsSectionAttribute), false).Cast<SettingsSectionAttribute>().Single().TextPrefix));
         // keys built from values: one per value
-        var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}");
+        var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}").Concat(Enum.GetValues<LeftOutReason>().Select(LeftOutMod.TextKey))
+            .Concat(Enum.GetNames<Sadk.Convert.DifferenceKind>().Select(k => $"!engine.differences.{k}"));
         // and the shipped mods' setting labels and section headings, which the options panel shows
         var named = literals.Concat(built).Concat(ModSettingKeys()).ToList();
         var missing = new List<string>();

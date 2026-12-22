@@ -48,7 +48,7 @@ files: decrypted, the `.dds` files hold 756 MiB. 55 file names occur more than o
 |---|---|---|
 | the installation | never | the player's copy of the original |
 | `<conversion folder>/<install id>/` | the converter | the converted tree in open formats, plus `conversion.json` (the source list and what each output was made from); the conversion folder is chosen at the first start (below) |
-| the game's folder: `settings.xml` | the game, at the first start and after each change | the installation's path and the conversion folder [implemented, maintainer 2026-10-15]; the language, `<Window>` (mode, size, screen, V-Sync, frame limit), `<Graphics>` ([renderer.md](renderer.md) §19) and `<Input>` (key bindings, [godot-capabilities.md](godot-capabilities.md) §6) [implemented 2026-10-15] |
+| the game's folder: `settings.xml` | the game, at the first start and after each change | the installation's path and the conversion folder [implemented, maintainer 2026-10-15]; the language, `<Window>` (mode, size, screen, V-Sync, frame limit), `<Graphics>` ([renderer.md](renderer.md) §19) and `<Input>` (key bindings, [godot-capabilities.md](godot-capabilities.md) §6) [implemented 2026-10-15]; a mod's own settings sections under `<Mod id>` [implemented, 0.4.0]; of each section only the settings the player chose ([mods.md](mods.md) §6.2 "What is stored") [implemented, 0.4.0] |
 | `<user data>/cache/` | the game, on demand | engine-native forms of converted and modded assets (Godot binary meshes, baked animation textures, compiled shader variants), keyed by `(content hash, converter version, engine version)`; may be deleted at any time |
 | the game's folder | the installer | the engine (with `engine/` and the built-in base game's data in `base/`: `core.game`, `core.mainmenu`, later `core.lobby`) and, in `mods/`, the mods that ship with it: `tools.assetbrowser` (assemblies, shaders, the remake's own layouts) |
 | `<user data>/mods/`; the game's folder: `mods/received/` | the player; assetshare | mods ([mods.md](mods.md) §4); those received from a host ([multiplayer.md](multiplayer.md) §4) |
@@ -63,8 +63,11 @@ folder** is the player's choice at the first start (maintainer, 2026-10-15): the
 elsewhere, shows the free space, and keeps the choice with the installation's path in `settings.xml` next to the
 executable (on macOS beside the app bundle `SAdK Remake.app`; the project folder when run from the editor; the user folder
 when the game folder is not writable).
-Every setting is written, so the file lists all that can be set; a value that does not parse or lies out of range is
-reported at start and replaced by its default, and elements the game does not know are kept when it saves.
+The file keeps the settings the player chose, a choice equal to today's default included, and no untouched one, so a
+default a later version changes reaches it ([mods.md](mods.md) §6.2 "What is stored"); a file written before 0.4 holds every
+value, and all of them are kept. A value that does not parse or lies out of range is reported at start, runs at its default
+and leaves the file at the next save; elements the game does not know, and the `<Mod id>` element of a mod that is not
+loaded, are kept when it saves.
 Deleting `settings.xml` makes the next start ask again; `--conversion=<folder>` sets it for unattended runs. The `<install id>`
 is a hash of the installation's path and its identity, so two installations (another language, another patch)
 convert side by side. A conversion folder holds [implemented]:
@@ -337,7 +340,7 @@ everything the original's look depends on; engine-native forms only in the dispo
 | settler and avatar colour-index maps (`*_colorindices_*`) | `.dds` A8R8G8B8 unchanged (including the original's mip chain); the lobby's R8G8B8 ones expanded to A8R8G8B8, levels as they are | point sampled | never filtered, compressed or re-mipped (AM §3.15) |
 | `.tga` | `.png` (top-left origin; grey, RGB or RGBA as the source) | `Image.LoadPngFromBuffer` | colour ramps, the building colour map and UI atlases keep their exact texels; also `game/animals/pig.dds`, which holds a BMP, and the one encrypted `.png` |
 | `.bmp` map previews | `.png` inside the map package | — | §7 |
-| `.ogg`, PCM16 `.wav` | unchanged | `AudioStreamOggVorbis`, `AudioStreamWav` | |
+| `.ogg`, PCM16 `.wav` | unchanged | `AudioStreamOggVorbis`, `AudioStreamWav` | an Ogg file of a folder on disk (the converted data, a folder mod) is read by Godot from its path, an import's bytes are handed over as they are, any other (an archive's, a file in memory) is read into a pooled buffer: no managed copy of a music track per load (`GodotLoaders.LoadOgg`) |
 | IMA ADPCM and float `.wav` (23) | PCM16 `.wav` | `AudioStreamWav` | converted always, so the question whether Godot reads them as they are (AU §10 Q11) does not arise |
 | `.fnt` + `_00.tga` page | `.fnt` with glyph ids mapped from Windows-1252 to Unicode, the original's padding arithmetic applied once (padding and spacing then 0), a `page` line naming the page, kerning kept; page as `.png`, with a border where a padded glyph reaches past the page's edge that holds what the original's wrapping sampler reads there (the opposite edge), the glyph positions and `scaleW`/`scaleH` moved by its width [implemented, font job version 2] | own reader building a `FontFile` (Godot's `LoadBitmapFont` reads only real files) | the original's glyph ids are cp1252 bytes and its reader ignores kerning and the `page` line (FI §3.6); its font passes sample with Wrap addressing, Godot's canvas clamps, so without the border the edge column repeats into the glyph (430 glyphs in 13 of the 15 fonts reach past an edge); a page whose size differs from `scaleW` × `scaleH` gets no border [TODO] (no shipped font has one) |
 | language `.txt` tables | UTF-8 `.txt` with the original's syntax (`key<TAB>value`, later wins, `\n`) | own loader | keys verbatim, `!` included; a missing key shows the key, as in the original; `info.txt` and `dialogs.txt` are loaded by no code and not converted |

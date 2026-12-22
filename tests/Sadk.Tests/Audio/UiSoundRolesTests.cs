@@ -10,8 +10,7 @@ namespace Sadk.Tests.Audio;
 /// </summary>
 public sealed class UiSoundRolesTests
 {
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     [Fact]
     public void TheBaseDocumentNamesTheOriginalsSoundOfEveryRole()

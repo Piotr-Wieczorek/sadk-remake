@@ -246,14 +246,14 @@ public sealed partial class SelectionRing : Node
     /// <summary>
     /// The globals core.game declares for the markers.
     /// </summary>
-    public static IEnumerable<(string Name, RenderingServer.GlobalShaderParameterType Type, Variant Value)> Globals =>
-        MarkerGlobals.Select(n => (n, RenderingServer.GlobalShaderParameterType.Vec4, (Variant)Vector4.Zero))
-            .Append((AngleGlobal, RenderingServer.GlobalShaderParameterType.Float, (Variant)0f))
-            .Append((TexturesGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant)));
+    public static IEnumerable<RenderGlobals.Global> Globals =>
+        MarkerGlobals.Select(n => new RenderGlobals.Global(n, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero))
+            .Append(new RenderGlobals.Global(AngleGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f))
+            .Append(new RenderGlobals.Global(TexturesGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant)));
 
     readonly MapRenderer renderer = null!;
     readonly MenuSelection selection = null!;
-    readonly ISimHost? host;
+    readonly IMatchHost? host;
     readonly WatchedAnswer<SelectionMarksQuery, SelectionMarks> marks = new();
     readonly int local;
     // the markers' question is asked and not answered yet; a ship or route is selected (its markers follow every frame)
@@ -275,7 +275,7 @@ public sealed partial class SelectionRing : Node
     /// <param name="selection">the selection marked</param>
     /// <param name="local">the local player (an enemy's building gets style 2)</param>
     /// <param name="host">the host the markers' question is asked of; null answers it at once from the selection's world</param>
-    public SelectionRing(MapRenderer renderer, MenuSelection selection, int local, ISimHost? host = null)
+    public SelectionRing(MapRenderer renderer, MenuSelection selection, int local, IMatchHost? host = null)
     {
         Name = "SelectionRing";
         this.renderer = renderer;

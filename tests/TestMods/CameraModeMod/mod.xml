@@ -1,0 +1,8 @@
+<Mod id="cameramodemod" version="1.0.0">
+  <Title>Camera mode test mod</Title>
+  <Description>A match camera mode of its own (a slow turn around the focus) and a wrap of the original's standard mode that counts the wheel's notches before the original's zoom takes them.</Description>
+  <Dependencies><Requires id="core.game" version="^0.4"/></Dependencies>
+  <Assemblies>
+    <Client>bin/CameraModeMod.dll</Client>
+  </Assemblies>
+</Mod>

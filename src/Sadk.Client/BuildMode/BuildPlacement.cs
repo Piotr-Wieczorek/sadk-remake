@@ -20,7 +20,7 @@ namespace Core.Game.Rendering.BuildMode;
 public sealed class BuildPlacement
 {
     readonly MapRenderer renderer;
-    readonly ISimHost host;
+    readonly IMatchHost host;
     // the world's mod set, whose placement classes' looks (PlotLooks) the menu's tabs and help read
     readonly NamedImplementations? named;
 
@@ -72,13 +72,13 @@ public sealed class BuildPlacement
     /// <param name="iconConfig">the match's <c>iconconfig.xml</c></param>
     /// <param name="players">the match's roster (the local player's tribe and whether he plays); without one there is no
     /// build menu</param>
-    public BuildPlacement(MapRenderer renderer, ISimHost host, IntentEmitter intents, MenuSelection selection, Func<MapPos, uint> flags,
+    public BuildPlacement(MapRenderer renderer, IMatchHost host, IntentEmitter intents, MenuSelection selection, Func<MapPos, uint> flags,
                           int local, BuildMenuView menu, Control worldUi, Panels.IconConfig iconConfig, PlayerRoster? players = null)
     {
         this.players = players;
         this.renderer = renderer;
         this.host = host;
-        named = (host as SimHost)?.Named;
+        named = host.Named;
         this.intents = intents;
         this.selection = selection;
         this.flags = flags;

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Debug;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -12,12 +13,15 @@ namespace Core.Game.Village;
 /// <remarks>
 /// <para>
 /// What the village asks of the systems that are built beside it (village-buildings.md §5.3). Each side is an interface; the
-/// village uses the first system in tick order that implements it (as the world finds its INewPlayerHandlers). Without one the
+/// village asks the world for its service once at the start (<see cref="World.Service{T}"/>: core.game's, or a mod's system
+/// that implements it, which replaces or wraps core.game's). Without one the
 /// village behaves as the original does in a world without that subsystem: every sacrifice factor is neutral. The settlers, the
 /// street net, the resources and the transport are core.game's own systems, called directly (VillageWorkplaces.cs,
 /// VillageStreetNetHooks.cs, VillageSystem.Resources.cs, VillageTransport.cs).
 /// </para>
 /// </remarks>
+[ModApi(Since = "0.4")]
+[Service("village.sacrifices")]
 public interface IVillageSacrifices
 {
     /// <summary>
@@ -72,6 +76,8 @@ public interface IVillageSacrifices
 /// owner, and the remake's god mode (<see cref="GodModeSystem"/>) answers it for its players. Without an implementation every
 /// placement takes the normal branch.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("village.batchEditing")]
 public interface IVillageBatchEditing
 {
     /// <summary>

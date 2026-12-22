@@ -76,7 +76,7 @@ public sealed class MatchPieceTests
 
     /// <summary>
     /// A class switched by a match setting is in a match's stack while the setting is on there, with its parameter set from the
-    /// match; off, the name keeps the class below and the set records nothing (a single mod registered every class that runs).
+    /// match; off, the name keeps the class below and the set records nothing (the base game's class alone runs).
     /// Each match gets objects of its own for the whole stack of such a name; the set's own objects stay as they were made.
     /// </summary>
     [Fact]
@@ -84,7 +84,8 @@ public sealed class MatchPieceTests
     {
         var settings = PieceSettings();
         var errors = new Diagnostics();
-        var set = NamedImplementations.Resolve(Sources(("base", new[] { typeof(SwitchedBelow) }), ("m", new[] { typeof(MatchSwitchedAbove) })), errors, settings);
+        var set = NamedImplementations.Resolve(Sources(("base", new[] { typeof(SwitchedBelow) }), ("m", new[] { typeof(MatchSwitchedAbove) })), errors, settings,
+            null, new HashSet<string> { "base" });
         Assert.Empty(errors);
         Assert.Equal(new[] { "m.factor", "m.on" }, set.MatchBound.Order(StringComparer.Ordinal));
         Assert.Equal(3, Assert.IsType<MatchSwitchedAbove>(Rule(set)).Factor);                // the profile's (the defaults)
@@ -184,7 +185,6 @@ public sealed class MatchPieceTests
 
         // switched off, the match checksums as the base game's: the toll's settings are not hashed by their values
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
-        Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
         Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
         Assert.Equal(original.ComputeStateHash(), Mapless(catalog, Values(false, 9)).ComputeStateHash());
         Assert.NotEqual(original.ComputeStateHash(), on.ComputeStateHash());

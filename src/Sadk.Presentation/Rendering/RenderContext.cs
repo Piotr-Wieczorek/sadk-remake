@@ -78,8 +78,10 @@ public sealed class RenderContext
     }
 
     /// <summary>
-    /// A presentation document: merged and patched when the mod set has documents, else the top layer's file.
+    /// A presentation document by its logical path: merged and patched when the mod set has documents, else the top layer's
+    /// file; null when no layer has it.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public System.Xml.Linq.XDocument? Document(string logicalPath)
     {
         if (Documents is not null) return Documents.Get(logicalPath);

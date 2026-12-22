@@ -229,8 +229,8 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     IShipExpedition? expedition;
 
     /// <summary>
-    /// The systems beside the navy it asks, each the first of the world's systems that is one (null: none), taken once at the
-    /// set-up, when every system of the world exists.
+    /// The systems beside the navy it asks, taken once at the set-up, when every system of the world exists: core.game's own
+    /// systems (null: none) and the computer players' service <c>navy.ai</c> (<see cref="World.Service{T}"/>).
     /// </summary>
     public override void Start(MatchSetup setup)
     {
@@ -240,7 +240,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         Transport = systems.OfType<TransportSystem>().FirstOrDefault();
         Settlers = systems.OfType<SettlerSystem>().FirstOrDefault();
         Military = systems.OfType<MilitarySystem>().FirstOrDefault();
-        Ai = systems.OfType<INavyAi>().FirstOrDefault();
+        Ai = World.Service<INavyAi>();
     }
 
     public ShipRoute? RouteById(EntityId id) => id.IsValid ? routeById.GetValueOrDefault(id) : null;

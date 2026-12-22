@@ -28,6 +28,10 @@ namespace Core.Game.Rendering.Selection;
 /// cursor again).</description></item>
 /// <item><description><c>core.game.infoboxtab {page}</c>: a click on the info box's tab button <c>page</c> (the store's
 /// soldier tab is page 1), when the box has that button and it is shown.</description></item>
+/// <item><description><c>core.game.infobox.check {frames}</c>: the shown info box compared with one built anew for the same
+/// object (<see cref="InfoBoxView.Check"/>); <c>core.game.infobox.kept {drop}</c>: the kept boxes counted (and dropped);
+/// <c>core.game.infobox.walk {rounds, wait, gap, per, direct, site, shots, measure, furnish}</c>: the local player's buildings selected in turn and
+/// their boxes checked (<see cref="InfoBoxWalk"/>).</description></item>
 /// </list>
 /// <code><![CDATA[
 /// "--emit=core.game.match?map=MP_2P_steinfjord;core.game.street?x=46&y=55;core.game.select?x=50&y=55;core.game.hover?x=52&y=58"
@@ -93,6 +97,28 @@ public sealed class SelectionHandlers
     {
         bool clicked = Build.Target?.Box.ClickTab(p.Page) ?? false;
         GD.Print($"core.game.infoboxtab: page {p.Page}: {(clicked ? "selected" : "no such shown tab")}");
+    }
+
+    [Handler("core.game.infobox.check")]
+    void CheckBox(BoxCheckParams p)
+    {
+        if (!(Build.Target?.Box.Check(p.Frames) ?? false)) GD.Print("core.game.infobox.check: no box shown");
+    }
+
+    [Handler("core.game.infobox.kept")]
+    void KeptBoxes(KeptBoxesParams p)
+    {
+        if (Build.Target?.Box is not { } box) return;
+        GD.Print($"core.game.infobox.kept: {box.KeptCount} boxes, {box.KeptNodes()} controls; Godot's memory {OS.GetStaticMemoryUsage()} B, " +
+                 $"{Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes, managed {GC.GetTotalMemory(true)} B{(p.Drop ? "; dropped" : "")}");
+        if (p.Drop) box.DropKept();
+    }
+
+    [Handler("core.game.infobox.walk")]
+    void Walk(BoxWalkParams p)
+    {
+        if (Build.Target is not { } b) return;
+        b.Box.AddChild(new InfoBoxWalk(b, p));
     }
 
     [Handler("core.game.hover")]
@@ -172,6 +198,26 @@ public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string 
 /// A tab page of the info box.
 /// </summary>
 public sealed record TabParams(int Page = 0);
+
+/// <summary>
+/// The frames the info box's check writes the box built anew before it compares (<c>core.game.infobox.check</c>).
+/// </summary>
+public sealed record BoxCheckParams(int Frames = 3);
+
+/// <summary>
+/// Whether <c>core.game.infobox.kept</c> drops the kept boxes after it counted them.
+/// </summary>
+public sealed record KeptBoxesParams(bool Drop = false);
+
+/// <summary>
+/// The kept boxes' walk (<c>core.game.infobox.walk</c>, <see cref="InfoBoxWalk"/>): its rounds over the local player's buildings
+/// (forward, back, …), the frames from a selection to its check, the frames between two selections after it, the buildings of
+/// each box type it takes (0: all), whether the next building is selected while the box shows, whether it follows a new site
+/// to its finished building, a folder for a picture of each box (none when empty), whether it measures the kept boxes' memory
+/// at its end (then drops them), and whether it first places a building of each type (a god player).
+/// </summary>
+public sealed record BoxWalkParams(int Rounds = 2, int Wait = 20, int Gap = 40, int Per = 2, bool Direct = false, bool Site = false, string Shots = "",
+    bool Measure = false, bool Furnish = false);
 
 /// <summary>
 /// A cell of the map.

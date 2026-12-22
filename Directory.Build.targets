@@ -1,0 +1,57 @@
+<Project>
+  <!-- The fast loop's settings (tools/build.sh, docs/development.md "Building fast"). Nothing here applies without the
+       property SadkFast, which the script passes: a plain `dotnet build` is the build the suite, CI and a release use, and the
+       export copies its sources without this file (tools/export-game.sh). -->
+  <PropertyGroup Condition="'$(SadkFast)' == 'true'">
+    <!-- the analyzers are left to the plain build; the compiler notes a build without them, and the next build with them
+         compiles again whatever this one compiled -->
+    <RunAnalyzers>false</RunAnalyzers>
+    <!-- a warning of the compiler is an error, and a compilation that fails is not kept: a hit in the cache below repeats no
+         warnings -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- a doc comment's reference that does not resolve or is ambiguous is the plain build's to report -->
+    <NoWarn>$(NoWarn);CS0419;CS1574;CS1580;CS1734</NoWarn>
+  </PropertyGroup>
+
+  <!-- The compiler's own output cache (Roslyn's use-global-cache, an experiment of theirs written for worktrees): the outputs
+       of a compilation kept by the content of everything that went into it, for every worktree of this machine, so what one
+       worktree compiled another one copies. The key holds the sources, the references, the analyzers and generators by the
+       identity of their assembly, the options and the resources; the repository's root is mapped to /_/, so the same content
+       has the same key in every worktree (and a stack trace names /_/src/...). One input is missing from the key of this
+       SDK's compiler (10.0.4xx): the analyzer configuration, which holds the properties the source generators read. Its hash
+       is part of the cache's folder, and the folder is part of the key. SadkCompileCache=false switches the cache off, a path
+       names another folder. -->
+  <PropertyGroup Condition="'$(SadkFast)' == 'true'">
+    <SadkRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))</SadkRoot>
+    <PathMap>$(SadkRoot)=/_/</PathMap>
+    <SadkCompileCache Condition="'$(SadkCompileCache)' == ''">$([MSBuild]::NormalizeDirectory('$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))', 'sadk-build-cache'))</SadkCompileCache>
+  </PropertyGroup>
+  <Target Name="SadkCompileCache" BeforeTargets="CoreCompile" DependsOnTargets="GenerateMSBuildEditorConfigFile"
+          Condition="'$(SadkFast)' == 'true' and '$(SadkCompileCache)' != 'false'">
+    <ItemGroup>
+      <!-- a worktree below the main checkout also gets the main checkout's .editorconfig, which the worktree's own (root = true)
+           makes void -->
+      <_SadkOuterConfig Include="@(EditorConfigFiles->WithMetadataValue('Filename', '')->WithMetadataValue('Extension', '.editorconfig'))" />
+      <_SadkOuterConfig Remove="$(SadkRoot).editorconfig" />
+      <EditorConfigFiles Remove="@(_SadkOuterConfig)" />
+      <_SadkConfig Include="@(EditorConfigFiles->Distinct())" />
+      <_SadkConfig Remove="$(GeneratedMSBuildEditorConfigFile)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_SadkConfig)" Condition="'@(_SadkConfig)' != ''">
+      <Output TaskParameter="Items" ItemName="_SadkConfigHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_SadkGenerated Condition="Exists('$(GeneratedMSBuildEditorConfigFile)')">$([System.IO.File]::ReadAllText('$(GeneratedMSBuildEditorConfigFile)').Replace('$(SadkRoot)', '/_/'))</_SadkGenerated>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SadkKey Include="@(_SadkConfigHash->'%(FileHash)')" />
+      <_SadkKey Include="$([MSBuild]::Escape('$(_SadkGenerated)'))" />
+    </ItemGroup>
+    <Hash ItemsToHash="@(_SadkKey)">
+      <Output TaskParameter="HashResult" PropertyName="_SadkKeyHash" />
+    </Hash>
+    <PropertyGroup>
+      <Features>$(Features);use-global-cache=$(SadkCompileCache)$(_SadkKeyHash.Substring(0, 16))</Features>
+    </PropertyGroup>
+  </Target>
+</Project>

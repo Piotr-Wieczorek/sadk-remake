@@ -77,7 +77,7 @@ public sealed partial class ComputerPlayerSystem
     /// <c>FloodFillSearch::Run_StreetFlag</c> S 005a2db0 with an <see cref="AiFlagSearch"/>: the breadth-first search from the
     /// cell for a target flag; the flag or null.
     /// </summary>
-    public Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), query) ? query.Found : null;
+    public Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), new AiFlagSearch.Direct(query)) ? query.Found : null;
 
     AiFlagSearch? flagSearch;
 

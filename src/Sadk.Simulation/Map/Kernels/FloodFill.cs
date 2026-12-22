@@ -71,7 +71,14 @@ public sealed class FloodFill
     /// <summary>
     /// Runs one search from <paramref name="start"/>; true when <see cref="IFloodFillPredicate.Visit"/> stopped it.
     /// </summary>
-    public bool Run(GridCell start, IFloodFillPredicate predicate)
+    public bool Run(GridCell start, IFloodFillPredicate predicate) => Run(start, new Dispatched(predicate));
+
+    /// <summary>
+    /// <see cref="Run(GridCell, IFloodFillPredicate)"/> with the predicate as a value type: the search is compiled for that
+    /// type, so a predicate struct over a sealed class (the computer players' flag search, <c>AiFlagSearch.Direct</c>) is
+    /// called without an interface dispatch per cell. The same search, step for step.
+    /// </summary>
+    public bool Run<TPredicate>(GridCell start, TPredicate predicate) where TPredicate : struct, IFloodFillPredicate
     {
         generation++;
         queue.Clear();
@@ -98,6 +105,14 @@ public sealed class FloodFill
             }
         }
         return false;
+    }
+
+    // a predicate of any class, asked through its interface
+    readonly struct Dispatched(IFloodFillPredicate inner) : IFloodFillPredicate
+    {
+        public bool CanExpand(GridCell from, GridCell to) => inner.CanExpand(from, to);
+
+        public bool Visit(GridCell cell) => inner.Visit(cell);
     }
 
     bool IsMarked(GridCell c) => stamps[c.Y * grid.Width + c.X] == generation;

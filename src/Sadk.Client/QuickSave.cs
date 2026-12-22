@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering;
 
@@ -37,7 +38,7 @@ public sealed partial class QuickSave : Node
     /// </summary>
     public const int MessageType = Autosave.MessageType;
 
-    readonly SimHost? host;
+    readonly IMatchHost? host;
     readonly CurrentMatch match = null!;
     readonly Messages.MessageStore messages = null!;
     readonly IntentEmitter intents = null!;
@@ -46,13 +47,13 @@ public sealed partial class QuickSave : Node
 
     public QuickSave() { }
 
-    /// <param name="host">the match's session</param>
+    /// <param name="host">the match's host (whether the session is local)</param>
     /// <param name="match">the match (which keys the game screen takes)</param>
     /// <param name="messages">the local player's message list</param>
     /// <param name="intents">where the save and the load go</param>
     /// <param name="local">the local player</param>
     /// <param name="back">the match's way back, kept by the loaded match</param>
-    public QuickSave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, IntentEmitter intents, int local, string? back)
+    public QuickSave(IMatchHost? host, CurrentMatch match, Messages.MessageStore messages, IntentEmitter intents, int local, string? back)
     {
         this.host = host;
         this.match = match;
@@ -81,7 +82,8 @@ public sealed partial class QuickSave : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        bool save = e.IsActionPressed(CurrentMatch.SaveAction), load = !save && e.IsActionPressed(CurrentMatch.QuickLoadAction);
+        bool save = e.IsActionPressed(InputActions.Name(CurrentMatch.SaveAction)),
+             load = !save && e.IsActionPressed(InputActions.Name(CurrentMatch.QuickLoadAction));
         if (!save && !load) return;
         GetViewport().SetInputAsHandled();
         if (host is null || !match.TakesKey(save ? CurrentMatch.SaveAction : CurrentMatch.QuickLoadAction)) return;

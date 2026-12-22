@@ -10,6 +10,7 @@ namespace Sadk.Session;
 /// local time scale (<see cref="SimHost.SetPaused"/>, <see cref="SimHost.SetHeld"/>, <see cref="SimHost.SetLocalTimeScale"/>),
 /// a save (<see cref="SaveTicket"/>) and the log's end (<see cref="LogTicket"/>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public abstract class HostRequest
 {
     private protected HostRequest() { }

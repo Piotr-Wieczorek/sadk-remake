@@ -64,7 +64,7 @@ public sealed class SimThreadTests
         var watch = Stopwatch.StartNew();
         while (!done())
         {
-            Assert.True(watch.Elapsed.TotalSeconds < seconds, $"waited {seconds} s for {what}");
+            Check.True(watch.Elapsed.TotalSeconds < seconds, $"waited {seconds} s for {what}");
             Thread.Sleep(1);
         }
     }
@@ -143,7 +143,7 @@ public sealed class SimThreadTests
         host.StartThread();
         Assert.True(host.Shown.Sealed);
         Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
-        Assert.Throws<InvalidOperationException>(() => ((ISimHost)host).World.View<IMapView>());
+        Assert.Throws<InvalidOperationException>(() => ((IMatchHost)host).World.View<IMapView>());
         SimKit.Frame(host, clock, SimKit.Interval * 3);
         Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
         Assert.Throws<InvalidOperationException>(() => world.TryGetSystem<SimSystem>(out _));
@@ -159,8 +159,8 @@ public sealed class SimThreadTests
         Assert.Throws<InvalidOperationException>(() => host.Step());
         Assert.Throws<InvalidOperationException>(() => host.PublishNow());
         // what the main thread may read is the facade's: the fixed values, the shown tick
-        Assert.Same(world.Setup, ((ISimHost)host).World.Setup);
-        Assert.Equal(host.Clock.Tick, ((ISimHost)host).World.Tick);
+        Assert.Same(world.Setup, ((IMatchHost)host).World.Setup);
+        Assert.Equal(host.Clock.Tick, ((IMatchHost)host).World.Tick);
         // another thread may not call the host
         Exception? refused = null;
         var other = new Thread(() =>
@@ -175,7 +175,7 @@ public sealed class SimThreadTests
         Assert.Equal(0, world.GuardedThread);
         Assert.False(host.Shown.Sealed);
         Assert.NotNull(world.View<IMapView>());   // every thread's again
-        Assert.NotNull(((ISimHost)host).World.View<IMapView>());
+        Assert.NotNull(((IMatchHost)host).World.View<IMapView>());
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public sealed class SimThreadTests
         var log = host.FinishLog();
         host.StopThread();
         Assert.NotEmpty(log.Commands);
-        Assert.True(log.EndTick > 100, $"tick {log.EndTick}");
+        Check.True(log.EndTick > 100, $"tick {log.EndTick}");
         Assert.Equal(world.Tick, log.EndTick);
         var result = Replay.Run(world.Catalog, log, SimKit.Options());
         Assert.Equal(log.EndTick, result.EndTick);
@@ -226,7 +226,7 @@ public sealed class SimThreadTests
         double took = watch.Elapsed.TotalMilliseconds;
         Assert.InRange(frame.Ticks, 1, 9);
         Assert.InRange(frame.Owed, 1, 9);
-        Assert.True(took < 10 * 20, $"the frame took {took} ms");
+        Check.True(took < 10 * 20, $"the frame took {took} ms");
         // the shown tick holds at its end while the next ones are late
         Assert.Equal(1f, host.Clock.Alpha(true));
         host.AwaitIdle();
@@ -257,7 +257,7 @@ public sealed class SimThreadTests
         host.StopThread();
         // tick 0 at once, then one per interval; a loaded machine may run late, never early
         Assert.InRange(frame.Ticks, 3, (int)(seconds / 0.05) + 2);
-        Assert.True(turns <= frame.Ticks * 4 + 8, $"{turns} turns for {frame.Ticks} ticks");
+        Check.True(turns <= frame.Ticks * 4 + 8, $"{turns} turns for {frame.Ticks} ticks");
         // the records reach the tick the world stands at, but for a tick that ran between the take and the stop
         Assert.InRange(world.Tick - frame.Records[^1].Tick, 0, 1);
     }
@@ -344,7 +344,7 @@ public sealed class SimThreadTests
         Assert.InRange(frame.Owed, 1, (int)(host.Options.MaxFrameSeconds / SimKit.Interval) + 1);
         host.AwaitIdle();
         host.Advance(0, 0);
-        Assert.True(world.Tick < fed, $"tick {world.Tick} of {fed} fed");
+        Check.True(world.Tick < fed, $"tick {world.Tick} of {fed} fed");
         host.StopThread();
     }
 
@@ -395,7 +395,7 @@ public sealed class SimThreadTests
         }
         Assert.Equal(40, world.Tick);
         Assert.InRange(host.RecordsWaiting, 8, 9);   // the build's record may ride with the first tick's
-        Assert.True(host.KeptBack.Records >= 30, $"{host.KeptBack.Records} kept back");
+        Check.True(host.KeptBack.Records >= 30, $"{host.KeptBack.Records} kept back");
         var taken = new List<TickRecord>();
         taken.AddRange(host.Advance(0, 0).Records);
         Assert.InRange(taken.Count, 8, 9);
@@ -442,14 +442,17 @@ public sealed class SimThreadTests
             host.AwaitIdle();
         }
         var stalled = host.MotionPool;
-        Assert.True(stalled.Out >= 60, $"{stalled.Out} arrays out while the main thread stood still");
+        Check.True(stalled.Out >= 60, $"{stalled.Out} arrays out while the main thread stood still");
         // within the keep time the arrays stay for a need that comes back
         Frames((int)(keep / 2 / SimKit.Interval));
+        // the readout is read while the simulation thread is idle: after a frame it still takes the frame's arrays back
+        host.AwaitIdle();
         var kept = host.MotionPool;
-        Assert.True(kept.Free + kept.Out >= 60, $"{kept.Free} arrays free, {kept.Out} out half the keep time after the stall");
+        Check.True(kept.Free + kept.Out >= 60, $"{kept.Free} arrays free, {kept.Out} out half the keep time after the stall");
         Frames((int)(keep / SimKit.Interval) + 10);
+        host.AwaitIdle();
         var after = host.MotionPool;
-        Assert.True(after.Free <= 4, $"{after.Free} arrays free, {after.Out} out after the stall (were {stalled.Out} out)");
+        Check.True(after.Free <= 4, $"{after.Free} arrays free, {after.Out} out after the stall (were {stalled.Out} out)");
         host.StopThread();
     }
 
@@ -477,6 +480,8 @@ public sealed class SimThreadTests
             int ticks = frame % every == 0 ? large : 1;
             if (ticks == large && madeAfterFirst >= 0)
             {
+                // the readout is read while the simulation thread is idle: the last frame woke it to take its arrays back
+                host.AwaitIdle();
                 var pool = host.MotionPool;
                 leastBefore = Math.Min(leastBefore, pool.Free + pool.Out);
             }
@@ -494,8 +499,8 @@ public sealed class SimThreadTests
         host.AwaitIdle();
         var end = host.MotionPool;
         host.StopThread();
-        Assert.True(leastBefore >= large, $"the pool held {leastBefore} arrays before a frame of {large} ticks");
-        Assert.True(end.Made == madeAfterFirst, $"{end.Made - madeAfterFirst} arrays made after the first large frame");
+        Check.True(leastBefore >= large, $"the pool held {leastBefore} arrays before a frame of {large} ticks");
+        Check.True(end.Made == madeAfterFirst, $"{end.Made - madeAfterFirst} arrays made after the first large frame");
     }
 
     /// <summary>
@@ -534,8 +539,8 @@ public sealed class SimThreadTests
             most = Math.Max(most, pool);
         }
         host.StopThread();
-        Assert.True(most >= 5, $"the pool held at most {most} arrays, the round's largest frame takes 5");
-        Assert.True(least >= most - 1, $"the pool fell to {least} arrays where the frames need {most}");
+        Check.True(most >= 5, $"the pool held at most {most} arrays, the round's largest frame takes 5");
+        Check.True(least >= most - 1, $"the pool fell to {least} arrays where the frames need {most}");
     }
 
     /// <summary>
@@ -664,7 +669,7 @@ public sealed class SimThreadTests
         // turns of this loop than the random posts need.
         while (host.Clock.Tick < ticks || posted <= 3)
         {
-            Assert.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
+            Check.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
             if (r.Next(4) == 0) Thread.Sleep(r.Next(0, 6));
             foreach (var record in host.Advance(0, 0).Records)
                 if (!record.BetweenTicks) seen.Add(record.Tick);
@@ -676,7 +681,7 @@ public sealed class SimThreadTests
         }
         var log = host.FinishLog();
         host.StopThread();
-        Assert.True(posted > 3, $"{posted} commands posted");
+        Check.True(posted > 3, $"{posted} commands posted");
         Assert.True(log.Commands.Count(c => c.Command is SetGameSpeed) >= posted - 1);
         Assert.Equal(Enumerable.Range(0, seen.Count), seen);
         Assert.True(log.EndTick >= ticks);
@@ -723,12 +728,12 @@ public sealed class SimThreadTests
         Thread.Sleep(3000);
         Assert.InRange(host.RecordsWaiting, 1, 34);
         var kept = host.KeptBack;
-        Assert.True(kept.Records > 200, $"{kept.Records} records kept back in three seconds");
-        Assert.True(kept.MotionSamples < 400, $"{kept.MotionSamples} motion samples kept back");
+        Check.True(kept.Records > 200, $"{kept.Records} records kept back in three seconds");
+        Check.True(kept.MotionSamples < 400, $"{kept.MotionSamples} motion samples kept back");
         // back again: everything follows within a few frames
         Take();
         Until(() => { Take(); return host.KeptBack.Records == 0 && host.RecordsWaiting == 0; }, "the kept-back records");
-        Assert.True(host.Clock.Tick > before + 200, $"tick {before} before the stall, {host.Clock.Tick} after");
+        Check.True(host.Clock.Tick > before + 200, $"tick {before} before the stall, {host.Clock.Tick} after");
         var log = host.FinishLog();
         Take();
         host.StopThread();
@@ -759,7 +764,7 @@ public sealed class SimThreadTests
             for (int p = 0; p < (grid.PerPlayer ? MatchSetup.SlotCount : 1); p++)
             {
                 grid.Copy(again, new GridRect(0, 0, w - 1, h - 1), grid.PerPlayer ? p : -1, live);
-                Assert.True(live.AsSpan().SequenceEqual(mirror.Values<byte>(grid.Layer, grid.PerPlayer ? p : -1)), $"{grid.Layer} of player {p}");
+                Check.True(live.AsSpan().SequenceEqual(mirror.Values<byte>(grid.Layer, grid.PerPlayer ? p : -1)), $"{grid.Layer} of player {p}");
             }
         }
     }
@@ -782,7 +787,7 @@ public sealed class SimThreadTests
         var watch = Stopwatch.StartNew();
         while (ticket is not { IsCaptured: true } || host.Clock.Tick < ticket.Tick + 50)
         {
-            Assert.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
+            Check.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
             host.Advance(0, 0);
             if (ticket is null && host.Clock.Tick > 700) ticket = host.RequestSave(null);
             Thread.Sleep(1);
@@ -797,7 +802,6 @@ public sealed class SimThreadTests
         var mine = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(ticket.Bytes!, MatchKit.Registry));
         var theirs = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(sync.Save(), MatchKit.Registry));
         Assert.Equal(ticket.Tick, mine.Tick);
-        Assert.Equal(theirs.ComputeStateHash(), mine.ComputeStateHash());
         Assert.Equal(theirs.ComputeStateHash(), mine.ComputeStateHash());
     }
 }

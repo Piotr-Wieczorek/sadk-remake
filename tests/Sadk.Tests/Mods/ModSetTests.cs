@@ -8,7 +8,7 @@ namespace Sadk.Tests.Mods;
 /// Loading and unloading mod sets in the process (decision 2026-10-15): patches applied and taken back, code
 /// collected, leaks named. The test mods are real assemblies loaded into collectible contexts.
 /// </summary>
-[Collection("harmony")]   // patches are process-wide: these tests must not run in parallel with each other
+[Collection("harmony")]
 public sealed class ModSetTests : IDisposable
 {
     readonly ModTestKit kit = new();
@@ -136,6 +136,12 @@ public sealed class ModSetTests : IDisposable
     }
 }
 
+/// <summary>
+/// The tests that patch with Harmony: one after another, and after the rest of the suite. A patch is process-wide, and from the
+/// first one on HarmonyX's hook of the JIT runs managed code on every thread that compiles a method, so the tests that measure
+/// a thread's allocations would find it there. A test of a mod without a patch needs no collection: its set registers into a
+/// scope of its own (<see cref="TestScope"/>).
+/// </summary>
 [CollectionDefinition("harmony", DisableParallelization = true)]
 public sealed class HarmonyCollection { }
 

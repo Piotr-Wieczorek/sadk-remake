@@ -62,6 +62,22 @@ public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, 
         return this with { Values = values };
     }
 
+    /// <summary>
+    /// This slot without the values its kind cannot hold: those whose setting <paramref name="declaration"/> finds and which does
+    /// not apply to <see cref="Kind"/> (<see cref="Settings.SettingDescriptor.AppliesTo"/>: a computer's setting on a slot that
+    /// is no computer's). A name it does not find stays (the world's build warns of it). This slot itself when nothing goes, or
+    /// without <paramref name="declaration"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public MatchSlot Applicable(Func<string, Settings.SettingDescriptor?>? declaration)
+    {
+        if (declaration is null || Values.Count == 0) return this;
+        var slot = this;
+        foreach (var (name, _) in Values)
+            if (declaration(name) is { } d && !d.AppliesTo(Kind)) slot = slot.WithValue(name, null);
+        return slot;
+    }
+
     public bool Equals(MatchSlot? other) =>
         other is not null && Kind == other.Kind && Tribe == other.Tribe && Colour == other.Colour && Team == other.Team
         && AiLevel == other.AiLevel && Name == other.Name && Values.Count == other.Values.Count

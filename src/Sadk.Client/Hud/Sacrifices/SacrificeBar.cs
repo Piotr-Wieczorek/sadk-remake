@@ -38,7 +38,7 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// </summary>
 public sealed partial class SacrificeBar : Control
 {
-    readonly ISimHost host = null!;
+    readonly IMatchHost host = null!;
     readonly int local;
     readonly UiBuilder ui = null!;
     readonly GoodIcons icons = null!;
@@ -75,7 +75,7 @@ public sealed partial class SacrificeBar : Control
     /// <param name="icons">the sacrifices' icons (<c>iconconfig.xml &lt;Sacrifices&gt;</c>)</param>
     /// <param name="host">the world the bar reads</param>
     /// <param name="local">the local player</param>
-    public SacrificeBar(UiBuilder ui, Control panel, UiElement e, GoodIcons icons, ISimHost host, int local)
+    public SacrificeBar(UiBuilder ui, Control panel, UiElement e, GoodIcons icons, IMatchHost host, int local)
     {
         Name = "sacrificeBar";
         this.ui = ui;

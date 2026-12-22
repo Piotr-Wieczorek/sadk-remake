@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Reflection;
 using System.Xml.Linq;
@@ -118,19 +118,39 @@ public sealed class SettingInfo
 
     public object Get(object section) => Property.GetValue(section)!;
 
-    public void Set(object section, object value) => Property.SetValue(section, value);
+    /// <summary>
+    /// Sets the value as a choice of the player's (a control, a preset): the file keeps it, even when it equals the default
+    /// (<see cref="SettingsSection.IsChosen"/>).
+    /// </summary>
+    public void Set(object section, object value)
+    {
+        Property.SetValue(section, value);
+        if (section is SettingsSection s) s.Choose(Name);
+    }
+
+    /// <summary>
+    /// Puts the setting back to its default and makes it untouched: the file keeps no value for it, so a default a later
+    /// version changes reaches it.
+    /// </summary>
+    public void Reset(object section)
+    {
+        Property.SetValue(section, Default);
+        if (section is SettingsSection s) s.Unchoose(Name);
+    }
 }
 
 /// <summary>
 /// The settings of a <see cref="SettingsSection"/> type, in declaration order, and how they are read from and written to
 /// the section's element of the settings file (docs/remake/assets.md §3). Reading keeps the defaults for what the file
-/// does not have and reports what it has wrong; writing sets every setting's attribute and leaves every other element and
+/// does not have and reports what it has wrong; writing sets the attribute of every chosen setting
+/// (<see cref="SettingsSection.IsChosen"/>), takes away that of every untouched one, and leaves every other element and
 /// attribute as it is, so a file written by a newer version keeps what this one does not know.
 /// </summary>
 [ModApi(Since = "0.4")]
 public sealed class SettingsSchema
 {
-    static readonly ConcurrentDictionary<Type, SettingsSchema> cache = new();
+    // by type, without holding it: a mod's section type goes with its unloaded assembly
+    static readonly ConditionalWeakTable<Type, SettingsSchema> cache = new();
 
     SettingsSchema(Type type)
     {
@@ -139,6 +159,7 @@ public sealed class SettingsSchema
                       ?? throw new ArgumentException($"{type.FullName} has no [SettingsSection]");
         Element = section.Element;
         TextPrefix = section.TextPrefix;
+        Tab = section.Tab;
         var defaults = Activator.CreateInstance(type)
                        ?? throw new ArgumentException($"{type.FullName} has no constructor without parameters");
         var list = new List<SettingInfo>();
@@ -156,9 +177,9 @@ public sealed class SettingsSchema
     }
 
     /// <summary>
-    /// The schema of a section type (made once per type).
+    /// The schema of a section type (made once per type, kept while the type lives).
     /// </summary>
-    public static SettingsSchema Of(Type type) => cache.GetOrAdd(type, t => new SettingsSchema(t));
+    public static SettingsSchema Of(Type type) => cache.GetValue(type, t => new SettingsSchema(t));
 
     public static SettingsSchema Of<T>() where T : SettingsSection => Of(typeof(T));
 
@@ -171,6 +192,11 @@ public sealed class SettingsSchema
 
     public string TextPrefix { get; }
 
+    /// <summary>
+    /// The options tab a mod's section stands on (<see cref="SettingsSectionAttribute.Tab"/>); null: its owner's own.
+    /// </summary>
+    public string? Tab { get; }
+
     public IReadOnlyList<SettingInfo> Settings { get; }
 
     /// <summary>
@@ -179,8 +205,10 @@ public sealed class SettingsSchema
     public SettingInfo? Find(string propertyName) => Settings.FirstOrDefault(s => s.Name == propertyName);
 
     /// <summary>
-    /// Takes the values the section's element has into <c>target</c>. An absent element or attribute keeps the target's
-    /// value; one that does not parse or is not valid is reported in <c>problems</c> and the setting gets its default.
+    /// Takes the values the section's element has into <c>target</c>, each a chosen setting (a file of before 0.4 wrote every
+    /// setting, and which of them the player chose cannot be told, so all are kept). An absent element or attribute keeps the
+    /// target's value; one that does not parse or is not valid is reported in <c>problems</c>, the setting gets its default and
+    /// is untouched, so the next write takes the wrong value out of the file.
     /// </summary>
     public void Read(XElement? section, SettingsSection target, ICollection<string> problems)
     {
@@ -198,35 +226,42 @@ public sealed class SettingsSchema
                         : null;
             if (why is null) { s.Set(target, value); continue; }
             problems.Add($"{s.Where(Element)}: {why}; the default {SettingValue.Format(s.Default)} is used");
-            s.Set(target, s.Default);
+            s.Reset(target);
         }
         target.ReadElement(section, problems);
     }
 
     /// <summary>
-    /// Writes every setting of <c>target</c> into the section's element (made when missing), keeping what else is there.
+    /// Writes the chosen settings of <c>target</c> into the section's element, keeping what else is there: a setting that
+    /// differs from its default is chosen now (code set its property), a chosen one gets its attribute (made with its child
+    /// element when missing), an untouched one loses it (a value the file had wrong, a setting put back), and a child element
+    /// of the settings that is left without attributes and content goes.
     /// </summary>
     public void Write(XElement section, SettingsSection target)
     {
         foreach (var s in Settings)
         {
-            var at = section;
-            if (s.Element.Length > 0)
+            var value = s.Get(target);
+            if (!Equals(value, s.Default)) target.Choose(s.Name);
+            var at = s.Element.Length == 0 ? section : section.Element(s.Element);
+            if (!target.IsChosen(s.Name))
             {
-                at = section.Element(s.Element);
-                if (at is null) section.Add(at = new XElement(s.Element));
+                at?.Attribute(s.Attribute)?.Remove();
+                if (at is not null && at != section && !at.HasAttributes && at.IsEmpty) at.Remove();
+                continue;
             }
-            at.SetAttributeValue(s.Attribute, SettingValue.Format(s.Get(target)));
+            if (at is null) section.Add(at = new XElement(s.Element));
+            at.SetAttributeValue(s.Attribute, SettingValue.Format(value));
         }
         target.WriteElement(section);
     }
 
     /// <summary>
-    /// Sets every setting of <c>target</c> back to its default.
+    /// Sets every setting of <c>target</c> back to its default and makes it untouched (<see cref="SettingInfo.Reset"/>).
     /// </summary>
     public void Reset(SettingsSection target)
     {
-        foreach (var s in Settings) s.Set(target, s.Default);
+        foreach (var s in Settings) s.Reset(target);
     }
 
     static string Describe(SettingInfo s) =>

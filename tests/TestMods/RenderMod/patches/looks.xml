@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The render mod's looks as documents (docs/remake/mod-api.md api-35, M12): an entry beside the base game's and one over
+     it in each of the four look documents of the buildings, the streets, the borders and the ground, and a minimap symbol
+     of its own. -->
+<Patches>
+  <!-- the look of a street kind the base game does not have (the causeway of the tests' street kinds, number 4), and the
+       water street drawn as a strip beside its buoys -->
+  <Patch file="visuals/streets.xml">
+    <Add xpath="/StreetLooks">
+      <Look kind="test.streetKind.causeway" paved="true" texture="rendermod/causeway.dds"/>
+    </Add>
+    <SetAttribute xpath="/StreetLooks/Look[@kind='net.streetKind.water']" name="strip" value="true"/>
+  </Patch>
+  <!-- the buoys of the border drawn with a shader of the mod's -->
+  <Patch file="visuals/borders.xml">
+    <SetAttribute xpath="/BorderLooks/Post[@kind='water']" name="shader" value="shaders/objects/rendermod/border_buoy.gdshader"/>
+  </Patch>
+  <!-- a building type without a descriptor drawn as the tribe's castle, and a flag of soldier kind 2 of its own (three
+       meshes: none, one and two or more soldiers) -->
+  <Patch file="visuals/buildings.xml">
+    <SetAttribute xpath="/BuildingLooks/Default" name="building" value="Castle"/>
+    <Add xpath="/BuildingLooks/MilitaryFlags">
+      <Kind number="2">
+        <Mesh file="[data]\buildings\MilitaryFlagSword00.KEX"/>
+        <Mesh file="[data]\buildings\MilitaryFlagSword01.KEX"/>
+        <Mesh file="[data]\buildings\MilitaryFlagBow02.KEX"/>
+      </Kind>
+    </Add>
+  </Patch>
+  <!-- a minimap symbol of its own, without a number: the list numbers it after the original's -->
+  <Patch file="game/ui/layout/mapSymbols.xml">
+    <Add xpath="/mapSymbols">
+      <symbol name="rendermod.beacon" texture="ui_ingame4" mapping="852 460 22 18" center="2 3" lifetime="-1"/>
+    </Add>
+  </Patch>
+  <!-- a ground look of the mod's, which draws a texture whose look is missing -->
+  <Patch file="shaders/terrain/types.xml">
+    <Add xpath="/TerrainTypes">
+      <Type name="rendermod.glow" title="Glow" solid="shaders/terrain/plain.gdshader" blend="shaders/terrain/plain_blend.gdshader"/>
+    </Add>
+    <SetAttribute xpath="/TerrainTypes/Default" name="type" value="rendermod.glow"/>
+  </Patch>
+</Patches>

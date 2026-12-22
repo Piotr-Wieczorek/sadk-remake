@@ -1,6 +1,5 @@
 using Core.Game;
 using Core.Game.Map;
-using Core.Game.Map.Kernels;
 using Core.Game.Navy;
 using Core.Game.Net;
 using Core.Game.Village;
@@ -91,7 +90,6 @@ internal sealed class HarbourTakeover
     readonly PlayerTable players;
     readonly VillageSystem? village;
     readonly StreetNetSystem? net;
-    AStar? search;
     StreetSearch? costs;
 
     public HarbourTakeover(World world)
@@ -237,24 +235,20 @@ internal sealed class HarbourTakeover
     /// <c>takeover.cpp</c> <c>street_path</c>: the game's street search from the harbour cell to the colony's entrance flag
     /// (<c>StreetPlanner::ExtendTo</c> S 00663bf0: <c>NMap::AStar::FindPath</c> and <c>BuildPath</c> with
     /// <c>AStarStreet</c>'s costs for a land street of the colonist, the path so far the start, no street that may be
-    /// crossed). The original borrows the navy planner's search object and restores its fields; this one has its own.
-    /// <paramref name="path"/> gets the cells, both ends included.
+    /// crossed). The original borrows the navy planner's search object and restores its fields; this one has its own
+    /// (<see cref="StreetSearch.FindPath"/>). <paramref name="path"/> gets the cells, both ends included.
     /// </summary>
     bool StreetPath(Colony c, MapPos to, List<MapPos> path)
     {
         path.Clear();
         if (net is null) return false;
-        search ??= new AStar(map.Grid);
         costs ??= new StreetSearch(net);
         var from = c.Harbour.Cell;
         costs.SetFrom(c.Player, StreetType.Land, new[] { from }, EntityId.None);
-        bool found = search.FindPath(MapGrid.Of(from), MapGrid.Of(to), costs, 0) == AStarState.Found;
+        // not randomised: no draw from the world's generator
+        bool found = costs.FindPath(from, to, path);
         if (found)
         {
-            var cells = new List<GridCell>();
-            // not randomised: no draw from the world's generator
-            search.BuildPath(cells, false, world.Random);
-            foreach (var g in cells) path.Add(MapGrid.Of(g));
             path.Add(from);
             path.Add(to);
         }

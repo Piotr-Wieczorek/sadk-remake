@@ -1,6 +1,7 @@
 using Godot;
 using Core.Game.Rendering.Terrain;
 using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Buildings;
 
@@ -22,6 +23,18 @@ public sealed class PlotCoverLayer : IMapLayer
     /// </summary>
     public const string TextureGlobal = "sadk_plot_cover", TilesGlobal = "sadk_plot_cover_tiles", MappingGlobal = "sadk_plot_cover_map",
         OnGlobal = "sadk_plot_cover_on";
+
+    /// <summary>
+    /// The cover's globals with their values before a map sets them (the ground the house decals cover, renderer.md §8.2, read
+    /// by the streets' shader).
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
+    {
+        new(TextureGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(MappingGlobal, GlobalType.Vec4, new Vector4(0, 0, 0, 0)),
+        new(OnGlobal, GlobalType.Bool, false),
+    };
 
     /// <summary>
     /// A tile's side in texels, before the device's layer limit makes it larger (<see cref="TileLayout.Fit"/>) [the remake's

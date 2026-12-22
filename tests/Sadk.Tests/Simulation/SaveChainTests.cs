@@ -13,14 +13,6 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class SaveChainTests
 {
-    static readonly (string Map, int[] SaveTicks, int EndTick)[] HumanRoundTripCases =
-    {
-        ("MP_2P_steinfjord", new[] { 500, 1500, 2500 }, 3500),
-        ("MP_4P_quicksand", new[] { 500, 1500, 2500 }, 3500),
-        ("MP_6P_ship_ahoi", new[] { 500, 1500, 2500 }, 3500),
-        ("sp03_the_sun", new[] { 0, 200 }, 500),
-    };
-
     [Fact]
     public void ModContentHashDiffersBetweenBaseAndModdedCatalog()
     {
@@ -30,43 +22,46 @@ public sealed class SaveChainTests
         Assert.NotEqual(baseHash, moddedHash);
     }
 
+    /// <summary>
+    /// A free-game map without computer players saved at several ticks of one run: each save, loaded, saves to the same bytes
+    /// and goes on with the uninterrupted run's state hash after every tick.
+    /// </summary>
     [Heavy]
-    [Fact]
-    public void RepresentativeFreeGameMapsRoundTripWithoutComputersAtMultipleTicks()
+    [Theory]
+    [InlineData("MP_2P_steinfjord", new[] { 500, 1500, 2500 }, 3500)]
+    [InlineData("MP_4P_quicksand", new[] { 500, 1500, 2500 }, 3500)]
+    [InlineData("MP_6P_ship_ahoi", new[] { 500, 1500, 2500 }, 3500)]
+    [InlineData("sp03_the_sun", new[] { 0, 200 }, 500)]
+    public void AFreeGameMapRoundTripsWithoutComputersAtSeveralTicks(string mapName, int[] saveTicks, int endTick)
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        foreach (var (mapName, saveTicks, endTick) in HumanRoundTripCases)
+        var map = MatchKit.Map(mapName);
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map), catalog);
+        var host = MatchKit.GameSpeedHost(world);
+        var reference = new Dictionary<int, uint>();
+        var saves = new List<(int Tick, byte[] Bytes)>();
+
+        for (int t = world.Tick; t <= endTick; t++)
         {
-            var map = MatchKit.Map(mapName);
-            var world = MatchKit.Build(map, MatchKit.WithoutComputers(map), catalog);
-            var host = MatchKit.GameSpeedHost(world);
-            var reference = new Dictionary<int, (uint Checksum, uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
-            var saves = new List<(int Tick, byte[] Bytes)>();
+            reference[t] = world.ComputeStateHash();
+            if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
+            if (t < endTick) host.Step(1);
+        }
 
-            for (int t = world.Tick; t <= endTick; t++)
+        foreach (var (tick, bytes) in saves)
+        {
+            var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
+            Assert.Empty(loaded.BuildWarnings);
+            Assert.Equal(tick, loaded.Tick);
+            var loadedHost = MatchKit.GameSpeedHost(loaded);
+            loadedHost.Flush();
+            Assert.True(loadedHost.Save().AsSpan().SequenceEqual(bytes), $"{mapName} @{tick}: re-saved bytes differ");
+
+            for (int t = tick; t <= endTick; t++)
             {
-                reference[t] = (world.ComputeStateHash(), world.ComputeStateHash(), world.ComputeStateHashes());
-                if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
-                if (t < endTick) host.Step(1);
-            }
-
-            foreach (var (tick, bytes) in saves)
-            {
-                var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
-                Assert.Empty(loaded.BuildWarnings);
-                Assert.Equal(tick, loaded.Tick);
-                var loadedHost = MatchKit.GameSpeedHost(loaded);
-                loadedHost.Flush();
-                Assert.True(loadedHost.Save().AsSpan().SequenceEqual(bytes), $"{mapName} @{tick}: re-saved bytes differ");
-
-                for (int t = tick; t <= endTick; t++)
-                {
-                    var r = reference[t];
-                    Assert.Equal(r.Checksum, loaded.ComputeStateHash());
-                    Assert.Equal(r.State, loaded.ComputeStateHash());
-                    if (t < endTick) loadedHost.Step(1);
-                }
+                Assert.True(reference[t] == loaded.ComputeStateHash(), $"{mapName} @{tick}: diverged at tick {t}");
+                if (t < endTick) loadedHost.Step(1);
             }
         }
     }
@@ -162,6 +157,7 @@ public sealed class SaveChainTests
     /// (<c>World.LoadLogic</c>) leaves the clock as saved. The Pentagon save stands past 8192 s, where float32 adds 0.1 as
     /// 0.0996, so a sum kept in double parted from the saved one by more than an interval within 300 ticks.
     /// </summary>
+    [Heavy]
     [Fact]
     public void ALateSaveAtTheGamesTickIntervalReSavesByteEqual()
     {

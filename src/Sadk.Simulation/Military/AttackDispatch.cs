@@ -145,7 +145,9 @@ public sealed class AttackDispatch : MilitaryPart
         var c = SeaContext(persistent);
         float reach = Reach(c, b, target);
         if (reach <= 0f) return 0;
-        float n = Garrisons.GarrisonOf(b).Count(Garrisons.IsAvailableInBuilding);
+        int n = 0;
+        for (int i = 0; i < b.Military.Garrison.Count; i++)
+            if (Garrisons.GarrisonAt(b, i) is { } s && Garrisons.IsAvailableInBuilding(s)) n++;
         int result = (int)(n * reach);
         if (result > 0 && (b == target || IsTargetReachable(c, target, b, true))) return result;
         return 0;

@@ -163,6 +163,12 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
     IReadOnlyList<int> IStatisticsView.Series(int player, int series) =>
         PlayerTable.IsSlot(player) && SeriesOf(series) is { } s ? players[player].Series(s.Index) : Array.Empty<int>();
 
+    // the mod's series as the interface lists them, made once: the series are resolved once per world
+    StatisticSeriesInfo[]? modSeries;
+
+    IReadOnlyList<StatisticSeriesInfo> IStatisticsView.ModSeries => modSeries ??=
+        ResolveSeries().Where(s => s.Id >= StatisticSeries.BaseCount).Select(s => new StatisticSeriesInfo(s.Id, s.Name)).ToArray();
+
     int IStatisticsView.LatestValue(int player, int series) =>
         PlayerTable.IsSlot(player) && SeriesOf(series) is { } s ? players[player].LatestValue(s.Index) : 0;
 

@@ -16,7 +16,8 @@
      own shaders, whose planar lookup then finds nothing, so the pattern is drawn without reflection.
        environmentCube="true"  the material gets graphics.xml <Enviroment><Cubemap> as env_cube (has_env_cube false
                                when the file names none)
-     A pattern whose type has no entry here is reported and not drawn.
+     A pattern whose type has no entry here (a mod's texture whose look its mod does not give) is drawn with the type
+     <Default type> names and reported; without a <Default> it is not drawn.
 
      A type is numbered (id) or named (no id, only name): a mod's or a map's look, named "<mod id>.<name>", gets its number
      when the table is read, after the highest numbered one, in the order of the names, so the looks of two mods or maps never
@@ -34,4 +35,5 @@
   <Type id="6" name="ice" solid="shaders/terrain/ice.gdshader" blend="shaders/terrain/ice_blend.gdshader" mirror="true">
     <Reflection mode="ScreenSpace" solid="shaders/terrain/ice_ssr.gdshader" blend="shaders/terrain/ice_ssr_blend.gdshader"/>
   </Type>
+  <Default type="plain"/>
 </TerrainTypes>

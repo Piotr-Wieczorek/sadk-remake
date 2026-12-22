@@ -145,3 +145,18 @@ public sealed class SpareDockedShips(ISacrificeEffect below) : DestroyShipsEffec
     protected override bool Sinks(in SacrificeEffectContext c, EntityId ship) =>
         c.World.System<NavySystem>().ShipById(ship)?.State != FleetFerry.Docked && base.Sinks(c, ship);
 }
+
+/// <summary>
+/// The docked ships of a save made before 0.4, where a mod's states were numbered from 0x100 on instead of by their names.
+/// </summary>
+public sealed class DockedBefore04 : ISaveUpgrade
+{
+    const int Docked = 0x100;
+
+    public void Upgrade(SaveLoad load)
+    {
+        var navy = load.World.System<NavySystem>();
+        foreach (var ship in navy.Ships)
+            if (ship.State == Docked) new FerryContext(navy, ship).Enter(FleetFerry.Docked);
+    }
+}

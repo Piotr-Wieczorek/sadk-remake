@@ -13,7 +13,6 @@ namespace Sadk.Tests.MapEditor;
 /// A map's C# script in the editor (docs/remake/map-editor.md §6.2): its files in the package and in their folder, the undo steps, the
 /// template, Check map's rule, and the project beside the files.
 /// </summary>
-[Collection("harmony")]
 public sealed class ScriptTests : IDisposable
 {
     readonly string folder = Path.Combine(Path.GetTempPath(), "sadk-mapeditor-scripts-" + Guid.NewGuid().ToString("N"));

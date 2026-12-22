@@ -121,6 +121,7 @@ static partial class Program
             Console.WriteLine($"map {read.Ref.Path}: {read.Map.Info.Name}, {read.Map.Width} × {read.Map.Height} cells, content {read.Ref.ContentHash[..16]}…, " +
                               $"{read.Map.Sections.Count} sections, {read.CodeFiles.Count} C# scripts");
             foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
+            world.Drop();   // built to be checked, never driven: dropped here, its maker (World.Drop)
             return 0;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException or InvalidOperationException or MissingTribeException)

@@ -139,9 +139,11 @@ public sealed record InputBinding
 ///   <Action name="engine.camera.zoom_in"><Mouse button="WheelUp"/><Key code="Plus"/><Key code="KpAdd"/></Action>
 /// </Input>
 /// ]]></code>
-/// Every action declared through <see cref="InputActions"/> is written with what it is bound to, so the file shows what
-/// can be rebound; an action of a mod that is not loaded keeps its line. A binding the file has wrong is reported and left
-/// out. Godot does not keep changes to its <c>InputMap</c> made at run time; this section does.
+/// The file keeps the actions the player bound (<see cref="IsBound"/>: rebound, or read from the file, which before 0.4 wrote
+/// every action) and no other, so a default binding a later version changes reaches an action the player never rebound; an
+/// action put back to its defaults (<see cref="InputActions.ResetToDefault"/>) leaves the file, an action of a mod that is not
+/// loaded keeps its line. A binding the file has wrong is reported and left out. Godot does not keep changes to its
+/// <c>InputMap</c> made at run time; this section does.
 /// </summary>
 [SettingsSection("Input", "!engine.input")]
 public sealed class InputSettings : SettingsSection
@@ -149,6 +151,8 @@ public sealed class InputSettings : SettingsSection
     readonly Dictionary<string, List<InputBinding>> bindings = new(StringComparer.Ordinal);
     // the file's order, then actions added later
     readonly List<string> order = new();
+    // the actions the player bound (IsBound): the file keeps them
+    readonly HashSet<string> bound = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The game's bindings (bound to the game folder's <c>settings.xml</c> at the start).
@@ -166,9 +170,31 @@ public sealed class InputSettings : SettingsSection
     public IReadOnlyList<InputBinding>? Of(string action) => bindings.TryGetValue(action, out var b) ? b : null;
 
     /// <summary>
-    /// Sets an action's bindings (the caller announces the change with <see cref="SettingsSection.NotifyChanged"/>).
+    /// Sets an action's bindings as the player's (the caller announces the change with
+    /// <see cref="SettingsSection.NotifyChanged"/>): the file keeps them.
     /// </summary>
     public void Set(string action, IEnumerable<InputBinding> list)
+    {
+        Put(action, list);
+        bound.Add(action);
+    }
+
+    /// <summary>
+    /// Sets an action's bindings as its defaults (its declaration's, <see cref="InputActions"/>): the file keeps none for it, so
+    /// a later version's other defaults reach it.
+    /// </summary>
+    public void SetDefault(string action, IEnumerable<InputBinding> list)
+    {
+        Put(action, list);
+        bound.Remove(action);
+    }
+
+    /// <summary>
+    /// Whether the player bound the action (the file keeps its bindings); false for one at its declaration's defaults.
+    /// </summary>
+    public bool IsBound(string action) => bound.Contains(action);
+
+    void Put(string action, IEnumerable<InputBinding> list)
     {
         if (!bindings.ContainsKey(action)) order.Add(action);
         bindings[action] = list.ToList();
@@ -199,6 +225,11 @@ public sealed class InputSettings : SettingsSection
         foreach (var name in order)
         {
             var a = element.Elements("Action").FirstOrDefault(x => (string?)x.Attribute("name") == name);
+            if (!bound.Contains(name))
+            {
+                a?.Remove();
+                continue;
+            }
             if (a is null) element.Add(a = new XElement("Action", new XAttribute("name", name)));
             a.RemoveNodes();
             foreach (var b in bindings[name]) a.Add(b.ToXml());
@@ -209,19 +240,43 @@ public sealed class InputSettings : SettingsSection
 /// <summary>
 /// The game's input actions (Godot's <c>InputMap</c>) with the player's bindings: an action is declared once with its
 /// default events, and the player's bindings from <see cref="InputSettings.Current"/> take their place where the file
-/// has them. A rebinding goes into the map at once and into <c>settings.xml</c> shortly after.
+/// has them. A rebinding goes into the map at once and into <c>settings.xml</c> shortly after. An input handler tests an
+/// action by its <see cref="Name"/>, the name Godot takes, kept here once made:
 /// <code><![CDATA[
 /// InputActions.Declare("mymod.toggle_grid", new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.G } });
 /// InputActions.Rebind("mymod.toggle_grid", new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.H } });
+///
+/// public override void _UnhandledInput(InputEvent e)
+/// {
+///     if (e.IsActionPressed(InputActions.Name("mymod.toggle_grid"))) ToggleGrid();
+/// }
 /// ]]></code>
 /// </summary>
 public static class InputActions
 {
     static readonly Dictionary<string, InputEvent[]> defaults = new(StringComparer.Ordinal);
+    // the actions' names as Godot's StringName (Name), made once per name on the main thread
+    static readonly Dictionary<string, StringName> names = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Declares an action unless it exists: the player's bindings when the settings have them, else <c>defaults</c>.
-    /// The bindings in effect are recorded in the settings, so the file lists the action. False when the action existed.
+    /// An action's name as Godot's <c>StringName</c>, which <c>InputEvent.IsActionPressed</c>, <c>Input.IsActionPressed</c> and
+    /// the others take: made at the action's first use and kept, the same object for every later call, for the game's actions,
+    /// a mod's and Godot's own (<c>ui_cancel</c>). A string passed where Godot takes a <c>StringName</c> makes a new one per
+    /// call (a tracked object with a finalizer, the analyzer's <c>SADK1004</c> in a hot path); this asks a dictionary by the
+    /// string and makes nothing. A removed action keeps its name, which a later declaration reuses. Main thread only, as
+    /// Godot's input is.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static StringName Name(string action)
+    {
+        if (!names.TryGetValue(action, out var name)) names[action] = name = new StringName(action);
+        return name;
+    }
+
+    /// <summary>
+    /// Declares an action unless it exists: the player's bindings when the settings have them, else <c>defaults</c>, which
+    /// the settings hold as the action's defaults (<see cref="InputSettings.SetDefault"/>: the file keeps none for it). False when
+    /// the action existed.
     /// </summary>
     [ModApi]
     public static bool Declare(string action, IEnumerable<InputEvent> defaultEvents)
@@ -233,7 +288,7 @@ public static class InputActions
         var own = InputSettings.Current.Of(action);
         var events = own is null ? fallback : own.Select(b => b.ToEvent()).OfType<InputEvent>().ToArray();
         foreach (var e in events) InputMap.ActionAddEvent(action, e);
-        if (own is null) InputSettings.Current.Set(action, Bindings(events));
+        if (own is null) InputSettings.Current.SetDefault(action, Bindings(events));
         return true;
     }
 
@@ -243,19 +298,27 @@ public static class InputActions
     public static void Rebind(string action, IEnumerable<InputEvent> events)
     {
         var list = events.ToArray();
-        if (!InputMap.HasAction(action)) InputMap.AddAction(action);
-        InputMap.ActionEraseEvents(action);
-        foreach (var e in list) InputMap.ActionAddEvent(action, e);
+        Map(action, list);
         InputSettings.Current.Set(action, Bindings(list));
         InputSettings.Current.NotifyChanged();
     }
 
+    static void Map(string action, InputEvent[] events)
+    {
+        if (!InputMap.HasAction(action)) InputMap.AddAction(action);
+        InputMap.ActionEraseEvents(action);
+        foreach (var e in events) InputMap.ActionAddEvent(action, e);
+    }
+
     /// <summary>
-    /// Puts an action back to the events it was declared with.
+    /// Puts an action back to the events it was declared with: the file keeps no bindings for it again.
     /// </summary>
     public static void ResetToDefault(string action)
     {
-        if (defaults.TryGetValue(action, out var events)) Rebind(action, events);
+        if (!defaults.TryGetValue(action, out var events)) return;
+        Map(action, events);
+        InputSettings.Current.SetDefault(action, Bindings(events));
+        InputSettings.Current.NotifyChanged();
     }
 
     /// <summary>

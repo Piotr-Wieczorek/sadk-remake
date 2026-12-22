@@ -50,7 +50,8 @@ public sealed partial class SacrificeSystem
         }
         else if (s.State == VillageSacrifice.Ordered && IsAutomaticClass(b.Definition) && CheckCanStart(b) == 0)
         {
-            if (Definition(s.SacrificeDefId) is { } e && DefOf(e).Target == SacrificeTarget.Enemies && !PlayerTable.IsSlot(s.TargetPlayer)) return;
+            if (Definition(s.SacrificeDefId) is { } e && DefOf(e).Target == SacrificeTarget.Enemies
+                && (!PlayerTable.IsSlot(s.TargetPlayer) || TargetRule is not null && !MayTarget(b.Owner, e, s.TargetPlayer))) return;
             StartOrdered(b);
         }
     }
@@ -75,7 +76,7 @@ public sealed partial class SacrificeSystem
             ResearchHere = owner.Research.IsAtBuilding(b.Id),
             Researched = owner.Research.Researched.ContainsKey(defId),
             CoolingDown = owner.Regenerations.ContainsKey(defId),
-            HasEnemy = HasEnemy(b.Owner),
+            HasEnemy = HasTarget(b.Owner, entry, DefOf(entry)),
             Locked = owner.IsLocked(defId),
         });
     }
@@ -135,7 +136,7 @@ public sealed partial class SacrificeSystem
             Paid = s.FreeTicket || b.InputStock.HasAll(def.Costs),
             CoolingDown = owner.Regenerations.ContainsKey(s.SacrificeDefId),
             RunsOne = owner.HasSacrificeOf(s.SacrificeDefId),
-            HasEnemy = HasEnemy(b.Owner),
+            HasEnemy = HasTarget(b.Owner, entry, def),
             Locked = owner.IsLocked(s.SacrificeDefId),
         });
     }

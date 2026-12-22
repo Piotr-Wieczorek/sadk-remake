@@ -22,7 +22,6 @@ namespace Sadk.Tests.Mods;
 /// owner's only), a save in between loads with the stock and continues in step with the uninterrupted match, and the mod
 /// unloads cleanly. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class ComponentModTests : IDisposable
 {
     const string Map = "MP_2P_ladybird_isle", Yeast = "brewery.yeast";

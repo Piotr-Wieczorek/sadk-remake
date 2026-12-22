@@ -1,18 +1,79 @@
 # Writing mods for SAdK Remake
 
-The base game is built into the engine as two built-in mods that always load first: `core.game` (the game's content,
-rules and how it looks) and `core.mainmenu` (the main menu). They keep everything a mod has: your mod names them as
-dependencies by id, listens to and replaces their intents, overrides their game rules by name, patches their layouts
-and assets (their files lie directly above the installation, below every mod), and changes their registry entries in
-the data stage. Your mod sits in the game's `mods` folder and can use, extend or replace what they do. The full design is in
-[docs/remake/mods.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/mods.md).
+The base game is built into the engine as built-in mods that always load first: `core.game` (the game's content, rules,
+simulation and how it looks), `core.mainmenu` (the main menu) and `core.mapeditor` (the map editor). They keep everything a
+mod has: your mod names them as dependencies by id, listens to and replaces their intents, layers their rules and pieces by
+name, patches their layouts and assets (their files lie directly above the installation, below every mod), and changes
+their registry entries in the data stage. Your mod sits in the game's `mods` folder and can use, extend or replace what
+they do. The full design is in
+[docs/remake/mods.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/mods.md) and
+[docs/remake/mod-api.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/mod-api.md).
 
-This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Godot's source generator,
-which the game also runs over [source mods](#source-mods)) and `example/` (a mod that adds a tribe). The game's own `salzfeld` mod (`mods\salzfeld`) is the example of a content mod:
-a building in XML with its worker's job as a step list, a presentation patch and its texts, without any code
-([Work behaviours](#work-behaviours) shows its job, and the same job in C#).
+This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (the source generators and the
+game's analyzers, which the game also runs over [source mods](#source-mods)), `example/` (a mod that adds a tribe), the
+reference of what a mod can name by mechanism ([surface.md](surface.md), generated from the game's code) and of every
+definition field ([definitions.md](definitions.md)), and `api/` (every marked signature in `modapi.txt`, the breaks of each
+version in `breaking.md`, and [migrating-0.4.md](api/migrating-0.4.md): what a mod written for 0.3 changes). The game's own
+`salzfeld` mod (`mods\salzfeld`) is the example of a content mod: a building in XML with its worker's job as a step list,
+a presentation patch and its texts ([Work behaviours](#work-behaviours) shows its job, and the same job in C#).
 
-## What you need
+This guide goes by mechanism, the way a mod reaches the game, in this order:
+
+1. [Start a mod](#start-a-mod): the project, `mod.xml`, the entry point, source mods, which mechanism to use.
+2. [Data: definitions and overlays](#data-definitions-and-overlays): content in XML, C# and Lua, the executable's
+   constants, kinds of your own, files over the game's.
+3. [Rules and layers](#rules-and-layers): the game's decisions by name, replaced or wrapped.
+4. [Pieces and kinds](#pieces-and-kinds): behaviours and kinds by name (work, carriers, settlers, ships, military,
+   victory, placement, streets, sacrifices).
+5. [Services and systems](#services-and-systems): code that runs every tick, and the sides systems offer each other.
+6. [Events, operations and commands](#events-operations-and-commands): reacting to the game, acting on it, a player's
+   actions.
+7. [State and saving](#state-and-saving): `[Saved]`, components, mod states, grid layers, a map's sections.
+8. [Settings](#settings): startup, match, slot and user settings.
+9. [The interface](#the-interface): intents, layouts, widgets, the HUD, info boxes, the match's screen, sounds, looks.
+10. [The editor and maps](#the-editor-and-maps): the map editor's kinds, mods in maps, map scripts.
+11. [The session and the network](#the-session-and-the-network).
+12. [Testing a mod](#testing-a-mod).
+13. [Compatibility](#compatibility): the supported surface, versions, `breaking.md`, Harmony.
+
+Every part starts with an example from a mod that is built and run in the source repository (`src/Mods`, `tests/TestMods`,
+`tests/SimTestTypes`, this folder's `example`): the block below an `excerpt` note is that file's text, kept equal to it by
+the tests. [surface.md](surface.md) lists every name each mechanism has.
+
+## Start a mod
+
+A mod is a folder with a `mod.xml`, and for code a project that imports this folder's `Mod.props`. The SDK's example is
+a whole mod: a tribe added in C# in the data stage, with a startup setting on the options' Game tab. Its project:
+
+<!-- excerpt: src/Sdk/example/Example.Tribe.csproj -->
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModId>example.tribe</ModId>
+    <RootNamespace>Example.Tribe</RootNamespace>
+    <!-- simulation code: runs headless too, so no Godot -->
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+</Project>
+```
+
+and its code:
+
+<!-- excerpt: src/Sdk/example/TribeMod.cs -->
+```csharp
+[OptionsSection("exampleTribe", Tab = "game")]
+[StartupSetting("startWithBoats", Default = false, Section = "exampleTribe", Description = "The Vikings start with boats (an example setting)")]
+public sealed class TribeMod : IMod, IDataStage
+{
+    public void OnLoad(ModContext ctx) => ctx.AddDataStage(this);
+
+    public void Definitions(DataStageContext ctx) =>
+        ctx.Registry.Define(BaseKinds.Tribe, "example_vikings", new TribeDef { Name = "Wikinger" }, ctx.ModId);
+}
+```
+
+### What you need
 
 - the .NET 10 SDK or newer (`dotnet --version`). Nothing else is downloaded: the game's assemblies, Godot's and the
   source generator come from the game folder. With an SDK newer than 10, the first build fetches .NET 10's reference
@@ -20,7 +81,7 @@ a building in XML with its worker's job as a step list, a presentation patch and
 - this game folder, started once, so the converted files exist;
 - an editor with C# support (VS Code with C# Dev Kit, Visual Studio, Rider).
 
-## Quick start
+### Quick start
 
 1. Copy `example` anywhere, for instance to `C:\Mods\vikings`.
 2. In `Example.Tribe.csproj`, point the import at this folder's `Mod.props`:
@@ -31,10 +92,10 @@ a building in XML with its worker's job as a step list, a presentation patch and
    so after the next build "Apply" again picks up the new version.
 
 Keep your project out of the game's `mods\` folder: the build copies the finished mod there. In the remake's source
-repository, put it under `src/Mods/<Name>/` and import `../Mod.props` there (as `src/Mods/BuilderProfession` does): it
-builds into `src/Sadk.Game/mods/<id>/`.
+repository, put it under `src/Mods/<Name>/` and import `../../Sdk/Mod.props` there (as `src/Mods/BuilderProfession` does):
+the same file, which there builds against the repository's projects and into `src/Sadk.Game/mods/<id>/`.
 
-## Mods that already exist
+### Mods that already exist
 
 Before you write a mod, look whether one already does it, or most of it: extending one is quicker than starting again,
 and each is written on the supported surface. The game ships these (`mods\`; their sources in the source repository's
@@ -59,19 +120,18 @@ and each is written on the supported surface. The game ships these (`mods\`; the
 | `Salzfeld` | `salzfeld` | the Bavarians' salt works by the shore |
 | `ScotsRoads` | `scotsroads` | the Scots' busy streets are upgraded too: their carrier runs a fifth faster and keeps his speed on slopes |
 | `WarehouseBan` | `warehouseban` | a depot refuses a good: no free good goes there, its stock of it is carried to the nearest depot that takes it; the refusal buttons in the depot's info box |
-| `SadkMcp` | `sadk-mcp` | an MCP server through which an AI agent plays a free game |
 | `Tools.AssetBrowser` | `tools.assetbrowser` | the asset browser |
 
 Each is off until you tick it on the Mods screen (the tool is on by default). Maps are viewed and edited in the built-in
 map editor (`core.mapeditor`, *MAP EDITOR* in the main menu). The gameplay mods ship as source mods
 (below: plain `.cs` files in `mods\<id>\src\`), so you can read their code and change it without a build; the tool,
-`navalcombatfix`, `builderprofession`, `salzfeld` and `sadk-mcp` ship built. The source repository's
+`navalcombatfix`, `builderprofession` and `salzfeld` ship built. The source repository's
 `tests/TestMods/` shows one technique each: `ComponentMod` (a building component with its own state, info box section and
 command), `XmlDefsMod` (a data-only mod: a tribe from XML definitions), `RuleLayersMod` (rule layers switched by match
 settings), `MatchPieceMod` (a named piece switched per match), `DemoMod` and `CombatDemoMod` (scripted demonstrations of
 the shipped mods above); the rest of the folder are fixtures of the tests.
 
-## The project file
+### The project file
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -86,12 +146,20 @@ the shipped mods above); the rest of the folder are fixtures of the tests.
 
 `Mod.props` gives the project:
 
-- the game's assemblies (`Sadk.Engine`, `Sadk.Presentation`, Godot as `GodotSharp`, Harmony) as references. They are
-  never copied into your mod: the game provides them;
-- the assemblies of every mod your `mod.xml` lists under `<Dependencies>` as `<Requires>` or `<Optional>`. Their
-  types complete in the editor and are checked by the build; in the game your code uses the copies those mods loaded;
-- Godot's source generator, so you can write your own node types;
-- after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\` and your dll copied into `mods\<id>\`.
+- the game's assemblies as references: the engine's (`Sadk.Engine`, `Sadk.Formats`, `Sadk.Lua`, `Sadk.Session`,
+  `Sadk.Net`), Harmony, the base game's simulation (`Sadk.Simulation`); unless `ModUsesGodot` is `false`, also the
+  presentation (`Sadk.Presentation`), the base game's renderer and screens (`Sadk.Client`, `Sadk.MainMenu`,
+  `Sadk.MapEditor`) and Godot (`GodotSharp`). They are never copied into your mod: the game provides them;
+- the assemblies of every mod your `mod.xml` lists under `<Dependencies>` as `<Requires>` or `<Optional>`, from the game's
+  `mods\`. Their types complete in the editor and are checked by the build; in the game your code uses the copies those
+  mods loaded;
+- the source generators (Godot's, so you can write your own node types; the slots', which writes the layer class of a rule
+  of your own; the read model's) and the game's analyzers (`SADK1003`: simulation code reads no setting by its name;
+  `SADK1004` to `SADK1012`: what allocates in a hot path, [Your own node types](#your-own-node-types); `SADK0005` and the
+  other `[Obsolete]` ids of the marked surface);
+- after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\`, `defs\`, `data\`, `scripts\` and your dll (with its
+  `.pdb` and documentation file) copied into `mods\<id>\`; a file your mod no longer has is removed from that copy. A
+  project that lies in a folder of the game's `mods\` (beside a source mod's files, for the editor) copies nothing.
 
 One build runs everywhere the game runs: your dll is .NET code (IL) for any processor, so the same `mods\<id>\` works on
 Windows and Linux. Only a native library makes a mod platform-specific: a C or C++ library (`.dll`, `.so`) or a NuGet
@@ -106,11 +174,12 @@ Properties you may set before the import:
 | `GameFolder` | the folder above `sdk` | the game this project builds against |
 | `SadkGameData` | `data_Sadk.Game_*` in `GameFolder` (on macOS inside `SAdK Remake.app`) | where that game's assemblies are |
 | `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
-| `CopyModToGame` | `true` | `false` to build without copying |
-| `ModRoot` | the project's folder | the folder with `mod.xml`, `intents.xml`, `assets\` and `patches\`, for a mod of several projects (below) |
+| `CopyModToGame` | `true` (`false` for a project in the game's `mods\`) | `false` to build without copying |
+| `ModHasCode` | `true` | `false` for a mod of data alone: its folders are copied, no assembly (and an older build's `bin\` goes) |
+| `ModRoot` | the project's folder | the folder with `mod.xml`, `intents.xml`, `assets\`, `patches\`, `defs\`, `data\` and `scripts\`, for a mod of several projects (below) |
 | `GameArguments`, `GameEngineArguments` | | options for the game `dotnet run` starts (below) |
 
-## Starting the game from your project
+### Starting the game from your project
 
 `dotnet run` (or Run in the editor) builds the mod and starts the game of `GameFolder` with your mod switched on for
 that run; the profile stays as it is. The game takes its installation and conversion folder from `settings.xml`
@@ -136,7 +205,7 @@ Put an option whose path has spaces in double quotes, as above.
 The game runs where the build runs: a project built in a remote session (VS Code over SSH) starts the game on that
 machine, without a window there unless it has a desktop.
 
-## mod.xml
+### mod.xml
 
 ```xml
 <Mod id="vikings" version="1.0.0">
@@ -168,7 +237,7 @@ The load order puts every `Requires` and every present `Optional` before your mo
 (so that mod wraps your rules and its files cover yours), ties by id; the built-in mods come first, and no mod can load
 before them.
 
-## The entry point
+### The entry point
 
 A class of your simulation assembly that implements `IMod` (and of a client assembly, `IClientMod`) is called three times:
 
@@ -201,7 +270,7 @@ and `^0.4` refuses the first version that may break your mod, at load and with a
 changed code first runs, perhaps in a match. `validate-mods` warns of a mod that names a built-in mod, or whose code uses
 one's assembly, without a range.
 
-## Source mods
+### Source mods
 
 A mod may ship its C# as plain `.cs` files instead of a built dll: no project, no build step, no SDK. The game compiles
 them when the mod loads, as `Mod.props` would build them (.NET 10, C# 14, nullable on, the usual implicit usings),
@@ -234,18 +303,54 @@ as a built mod.
 Ship a source mod when the code is small or should be read and changed by players; build it with the SDK when you
 want the editor's checks at build time, or when it is large (every new version of the files compiles once).
 
-## What goes where
+### Which mechanism to use
 
-| You want to | Use |
-|---|---|
-| add or change content: tribes, goods, buildings, AI profiles, sounds | the **data stage**: XML (`defs\*.xml`, below), C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players |
-| change how something works | **Harmony** (`ctx.Harmony`) on the engine's or another mod's methods |
-| let a player act in a match | a **game command**: a record with `[GameCommand]` (below) |
-| run simulation code every tick | a **system**: a class with `[SimSystem]`, placed between two named systems (below) |
-| show a screen, a window, a menu entry; react to what happens | **intents**: modes, overlays, handlers, events, listeners (below) |
-| replace or add files: textures, sounds, layouts | `assets\` with the same logical path as the file you replace |
-| change how the UI looks (colours, panels, check boxes, spacing) | `assets\ui\theme.tres`, a Godot theme merged over the engine's (below) |
-| change an XML document of the game or of another mod | `patches\*.xml` (XPath: `Add`, `Insert`, `Replace`, `Remove`, `SetAttribute`) |
+| You want to | Use | Part |
+|---|---|---|
+| add or change content: tribes, goods, buildings, AI profiles, sounds, a number the base game reads | **definitions** in the data stage: XML (`defs\*.xml`), C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players | [Data](#data-definitions-and-overlays) |
+| replace or add files: textures, sounds, layouts | `assets\` with the same logical path as the file you replace | [Data](#data-definitions-and-overlays) |
+| change an XML document of the game or of another mod | `patches\*.xml` (XPath: `Add`, `Insert`, `Replace`, `Remove`, `SetAttribute`) | [Data](#data-definitions-and-overlays) |
+| change one decision of the game: a value, a yes or no, a choice | a **rule layer** over the rule's name (`[SlotImplementation]`) | [Rules](#rules-and-layers) |
+| change or add a behaviour or a kind of thing: a worker's job, a settler class, a placement class, a victory condition | a **piece** by name (`[SlotImplementation("name")]`) | [Pieces](#pieces-and-kinds) |
+| run simulation code every tick, or take over a side one system offers the others | a **system** (`[SimSystem]`), a **service** (`[Service]`) | [Services](#services-and-systems) |
+| react to what happens, act on the world, let a player act | **events** (`On<T>`), **operations** (`building.ChangeType(…)`), a **game command** (`[GameCommand]`) | [Events](#events-operations-and-commands) |
+| keep state on a building, a settler, a player, the map | `[Saved]`, **components**, **mod states**, **grid layers** | [State](#state-and-saving) |
+| let the player choose a value | a **setting** by attribute | [Settings](#settings) |
+| show a screen, a window, a menu entry, a HUD widget, an info box; change how the UI looks | **intents**, layouts and widget kinds, the open **registries**, `assets\ui\theme.tres` | [The interface](#the-interface) |
+| add to the map editor, or come with a map | the editor's registries, a map's section, a map script | [The editor](#the-editor-and-maps) |
+| send a message of your own in a network room | a **session message** | [The session](#the-session-and-the-network) |
+| change code no mechanism reaches | **Harmony** (`ctx.Harmony`), last | [Compatibility](#compatibility) |
+
+## Data: definitions and overlays
+
+Content is data the mods define while they load: definitions in the registry (XML, C# or Lua, in three sub-stages),
+files over the game's (`assets\`), and patches of its XML documents (`patches\`). The Salzfeld's landlocked Salt Works,
+a building that copies another and states what differs, in XML; and the Bavarians given it to build:
+
+<!-- excerpt: src/Mods/Salzfeld/defs/salzfeld.xml -->
+```xml
+<Building key="salzfeld.saltworksLandlocked" parent="salzfeld.saltworks">
+  <Production StockLimit="6" IgnoreGoodCosts="false">
+    <Recipe><Item Good="water" Amount="1"/></Recipe>
+    <Behaviour use="work.steps">
+      <Take good="water"/>
+      <Act kind="work" ticks="3500"/>
+      <Produce/>
+      <Otherwise/>
+      <Rest ticks="rest"/>
+    </Behaviour>
+  </Production>
+  <Placement>
+    <Rules/>
+  </Placement>
+</Building>
+<Update kind="tribe" key="bavarians">
+  <Buildings><Add>salzfeld.saltworksLandlocked</Add></Buildings>
+</Update>
+```
+
+Every kind and field a definition has: [definitions.md](definitions.md); the definition classes by namespace:
+[surface.md](surface.md#definitions).
 
 ### Content in C#
 
@@ -415,7 +520,6 @@ A check that is not a name's (two entries that exclude each other, a value out o
 `ILoadCheck`, registered in `OnLoad` with `ctx.AddLoadCheck(…)`: it runs once the registry is frozen and the set's rules
 and pieces are resolved, and an error it reports stops the load like any other.
 
-
 Every mod's `data\*.lua` has the engine's `properties` table, the original's API (`tp_create`, `gp_setName`, ...) plus
 `X_createNamed(name)`, which derives the id from the name so a mod needs no hex id of its own:
 
@@ -431,539 +535,75 @@ change its entries):
 properties.bp_setProductionTime(brauhaus, 300)
 ```
 
-### Intents
+### Assets and the conversion
 
-An intent is a name with plain parameters (`string`, `int`, `float`, `bool`). Declare yours with attributes or in
-`intents.xml`; both work the same, and your ids must start with your mod's id.
+The player's installation is converted once into open formats (`docs/remake/assets.md` §4, §6.1). What you put into
+`assets\` may be in those formats or in the original's: a raw `.tga` or `.bmp` (read as the `.png` the conversion makes
+of it), `.kex` (as its `.glb`, textures found by the original's bare-name rule), `.dds` (BC1 with one-bit alpha becomes
+BC7, missing mip levels are completed), ADPCM or float `.wav`, a `.fnt` with its `_00.tga` page, a Windows-1252 text table
+under `game\language\<lang>\`, a `.pfx`. Each goes through the same importer the conversion runs (`BaseImporters`), once
+per content, so a mod made for the original works as the converted game does. A format of your own gets an importer the
+same way: `ctx.AddAssetImporter(new MyImporter())` (an `IAssetImporter`: the extensions it takes, `Import` returning the
+files it makes, the asset's own first, which the loader of its extension reads).
 
-- **Mode**: replaces the current screen (`[Mode("vikings.overview")]` on a class deriving from `Mode`).
-  A mode that shows or plays a map also implements `IMapMode` and names the map, so the mods the map brings are loaded and the
-  player is asked before its code runs (`docs/remake/map-editor.md` §6); any other mode has the player's own mods.
-  A mode's view that makes its first picture in the background after it is shown (a world, a 3D backdrop) implements
-  `IPreparingView`: a loading panel over it (the start's, a match's) waits while `Preparing` is true, at most ten seconds,
-  sweeps the load's garbage (`MemorySweep`; `MemorySweep.Cancel` drops a sweep asked for with `After` that your own sweep
-  covers) and fades out over it once the picture stands.
-- **Overlay**: opens over the current screen and closes with it (`[Overlay("vikings.panel", Modal = true)]`, a class
-  deriving from `Overlay`). Emitting it while it is open calls `Reopen`.
-- **Handler**: a command without a view (`[Handler("vikings.reset")]` on a method).
-- **Event**: something happened (`[Event("vikings.raided")]` on a record); other mods listen to it.
-- **Listener**: reacts to an event by emitting an intent (`[On("engine.start", Emit = "…")]`, or `<On>` in
-  `intents.xml`).
-- **Route**: sends another mod's intent to yours instead (`Replaces = "core.mainmenu.main"` on your mode).
-
-Parameters come from a record: `class Panel : Overlay<PanelParams>` with `record PanelParams(string Title, int Page = 1)`
-declares `title` (required) and `page`. Emit with `Intents.Emit("vikings.panel", ("title", "Raids"))`.
-
-A main-menu entry, written as data in `intents.xml`:
-
-```xml
-<Intents>
-  <Listeners>
-    <On id="vikings.menu" event="engine.start" emit="core.mainmenu.addmenuitem">
-      <Set name="id" value="vikings.overview"/>
-      <Set name="text" value="Vikings"/>
-      <Set name="emit" value="vikings.overview"/>
-    </On>
-  </Listeners>
-</Intents>
-```
-
-The entry becomes a button of the main menu made like the original's: without `panel` and `order` it stands on the main
-panel above "Exit". The whole menu is made of such entries: the original's buttons are entries too, declared the same way
-in core.mainmenu's `intents.xml` (and core.game's, for free game and load game), so your mod can put its entries anywhere
-among them, replace them or take them away:
-
-| Parameter | What it does |
-|---|---|
-| `id` | the entry; adding one of the same id again replaces it |
-| `text`, `tip` | its caption and what the hover help shows (a text or a text key) |
-| `emit`, `params` | the intent its click emits, with `name=value&name=value` (`&amp;` in XML); an entry without `emit` is shown disabled |
-| `panel` | the panel it stands on: `PanelMain` (the default), `PanelSinglePlayer`, `PanelCampaign`, `core.mainmenu.extras` ("Mods & tools", where the tools go), or a panel of yours |
-| `order` | its place on the panel, lower first: the original's buttons are 100, 200, …, the panel's last button ("Exit", "Back") 1000; without one it stands above that last button (900) |
-| `button` | a button of `menumain.xml` (`BtSinglePlayer`, `BtFreegame`, `BtCampaign`, `CampaignBack0`, …) whose look, caption, hover help and hotkey it takes; of the entries on one panel naming the same button the one added last stands, so naming `BtFreegame` replaces core.game's free game |
-| `hotkey` | a key that clicks it: one character, or two digits for a key code (`27` Esc) |
-| `enabled` | a condition it is enabled by (below) |
-
-The panels stack their entries in the layout's rows; entries that do not fit above the banner's logo scroll above the
-panel's last one. To take one of the base game's buttons away, remove the listener that adds it
-(`<On id="core.mainmenu.menu.credits" remove="true"/>`; the ids are in core.mainmenu's `intents.xml`), or emit
-`core.mainmenu.removemenuitem { id }`.
-
-A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, preset?, limit?, rows?, controller? }` (`back`
-the panel "Back" returns to, `PanelMain` by default; `preset` the lobby camera's preset, −1 none: the exe's 0 to 2 or one of
-yours, `ctx.Register(LobbyCameraPresets.Registry, "3", new LobbyCameraPreset(target, pitch, yaw))`; `controller` the
-panel's behaviour beyond its entries, an `IMenuPanelController` registered on `MenuPanelControllers.Registry`, which the menu
-makes at every build and tells when the panel is built, shown, left and drawn, as core.mainmenu's campaign panel is
-`core.mainmenu.campaign`); give it a way there and a way back:
-
-```xml
-<On id="vikings.menu.panel" event="engine.start" emit="core.mainmenu.addmenupanel">
-  <Set name="id" value="vikings.sagas"/>
-</On>
-<On id="vikings.menu.open" event="engine.start" emit="core.mainmenu.addmenuitem">
-  <Set name="id" value="vikings.sagas"/>
-  <Set name="text" value="Sagas"/>
-  <Set name="emit" value="core.mainmenu.panel"/>
-  <Set name="params" value="id=vikings.sagas"/>
-</On>
-<On id="vikings.menu.back" event="engine.start" emit="core.mainmenu.addmenuitem">
-  <Set name="id" value="vikings.sagas.back"/>
-  <Set name="panel" value="vikings.sagas"/>
-  <Set name="text" value="!BACK"/>
-  <Set name="emit" value="core.mainmenu.back"/>
-  <Set name="hotkey" value="27"/>
-  <Set name="order" value="1000"/>
-</On>
-```
-
-The menu's own actions are intents your entries may emit too: `core.mainmenu.panel { id }`, `core.mainmenu.back`,
-`core.mainmenu.credits`, `core.mainmenu.continue`, `core.mainmenu.exit`. A condition is code: register it in your
-`OnLoad` with `ctx.Register(MainMenuConditions.Registry, "vikings.online", () => …)` (it goes with your mod);
-core.mainmenu's own is `core.mainmenu.lastsave` ("Continue").
-
-A mission tile's click is the event `core.mainmenu.campaignmap { map, resources, campaign, index }`; core.game's listener
-`core.game.campaignmap` starts the match on it. Replace that listener by its id, or listen with a condition
-(`when="campaign=Vikings"`), to start your campaign's maps your own way.
-
-The campaign panel shows the campaign `menumain.xml` names (`campaignName="Main"`) from `game/ui/layout/campaigns.xml`
-(`Sadk.Presentation.Campaign.CampaignTable`; a mod changes it or adds a campaign of its own through the data stage), and
-reads the player's profile, `Sadk.Presentation.Campaign.UserProfile` (a service of the set: `ctx.Services.Get<UserProfile>()`):
-the last save, the campaign difficulty and the state of every map ever played (`MapStates`: started, completed, the highest
-difficulty won with). A mod's campaign keeps its maps' states there too, so its prerequisites may name maps of any campaign.
-Anything else your mod keeps per player goes in a section of its own, `profile.Section("mymod")` (an XML element under the
-profile's root, written with `profile.Save()` and kept while your mod is not loaded).
-
-The difficulties are the buttons `DiffButton0` .. `DiffButton3` (their `data` 0 .. 3 is the match's start resources; 3, the
-diamond, is hardcore). The base game shows the diamond from the start (`patches/campaign.xml` of `base/core.mainmenu` takes the
-layout's `visible="false"` away); the original shows it only once the campaign's last map is won, and so does the remake for a
-layout that hides it: patch `<SetAttribute xpath="/*/Banner/PanelCampaign/DiffContainer/DiffButton3" name="visible" value="false"/>`
-on `game/ui/layout/menumain.xml` to bring that unlock back. The free game offers the same four levels (`patches/free-game.xml`
-of `base/core.game`).
-
-Emitting another mod's intents needs that mod in your `<Dependencies>`.
-
-### Game commands and systems
-
-A player changes a match only through game commands: records with `[GameCommand]` in a simulation assembly (no Godot).
-The session carries a command to the tick where it runs on every machine, checks it there again (`Validate`; a refusal
-changes nothing) and records it, so a replay runs it again. Its fields are the record's constructor parameters; add new
-fields only at the end and with a default, and logs written before stay readable. The id starts with your mod's id.
+The conversion's kinds of jobs are a registry too: a kind of your own converts files
+of the installation the base game leaves (or ignores on purpose) into your mod's folder of the conversion (reference
+`Sadk.Convert.dll`):
 
 ```csharp
-[GameCommand("vikings.raid")]
-public sealed record Raid(int TargetPlayer) : IGameCommand
+sealed class PresetJob(string path) : ConversionJob("mymod.presets:" + path, new[] { path })
 {
-    public CommandResult Validate(CommandContext ctx) =>
-        ctx.Sender != TargetPlayer ? CommandResult.Ok : CommandResult.Refused("own-player");
+    public override string Kind => "mymod.presets";
+    public override void Run(ConversionContext ctx) => ctx.Write(this, "mods/mymod/" + path + ".xml", ToXml(ctx.Read(path)));
+}
 
-    public void Execute(CommandContext ctx) => ctx.World.System<RaidSystem>().Start(ctx.Sender, TargetPlayer);
+ctx.Register(ConversionKinds.Registry, "mymod.presets", new ConversionKind("mymod.presets", 1,
+    new PerFileFactory(p => PerFileFactory.HasExtension(p, ".lep"), (_, p) => new PresetJob(p))));
+ctx.Register(ConversionKinds.Ignored, "mymod.backups", new IgnoreRule("*.bak", "backup copies"));
+```
+
+- Your kinds claim after the base game's, from what those left and from what the base game ignores (`*.lep`, `*.psd`, …:
+  `ConversionKinds.BaseIgnored`), less what your own ignore rules take; a kind under a base game's name is left out.
+- Raise the version when your kind's output changes: the next conversion runs its jobs again and nothing else.
+- Your outputs go to `mods/<your id>/` beside the conversion's `data/`; the record (`conversion.json`) names your mod as
+  their owner, and a conversion without your mod leaves them alone.
+- Not yet: the game itself runs only the base game's kinds at its start; a loaded mod set's kinds run through
+  `Converter.RunAsync(…, registry: ConversionRegistry.Of(scope, mods))` (tools, tests) and their folder is not yet laid
+  over the installation (`docs/known-bugs.md`).
+
+A kind of asset of your own, an extension to one of the engine's kinds, what Godot gets for your kind through
+`ResourceLoader.Load("vfs://…")`, and an element of your own in the settings files are registrations too:
+
+```csharp
+var track = new AssetKind("mymod.track", ".trk");
+ctx.Register(AssetKinds.Registry, track.Name, track);
+ctx.AddAssetLoader(new AssetLoader<Track>(track, ".trk", s => Track.Read(s.ReadAllBytes())));
+AssetKinds.AddExtension(ctx.Registrar, AssetKinds.Texture, ".basis");        // after the kind's own extensions
+ctx.Register(VfsResourceFactories.Registry, track.Name,
+    new VfsResourceFactory("AudioStream", r => ((Track)r.Asset).Stream));
+ctx.Register(GameSettingsSections.Registry, "mymod.mist",
+    new GameSettingsSection("mymod.mist", "graphics.xml", doc => doc.Root?.Element("MyModMist") is { } e ? new Mist(e) : null));
+// in a layer: rc.GameSettings().Section<Mist>("mymod.mist")
+```
+
+## Rules and layers
+
+A **rule** is one decision of the game by name (`transport.flagOverflow`: how many packages a full flag still takes). A
+mod's class marked `[SlotImplementation]` replaces it, or wraps it when its constructor takes the rule below: it derives
+from the rule's layer class (generated from the contract, `FlagOverflowLayer`) and changes the answer of the one below.
+The AntiStall's flags hold one package more than whatever the rules below give:
+
+<!-- excerpt: src/Mods/AntiStall/AntiStallMod.cs -->
+```csharp
+[SlotImplementation]
+public sealed class OneOverflowPlace(IFlagOverflowRule below) : FlagOverflowLayer(below)
+{
+    public override int Capacity(in FlagOverflowQuery query) => base.Capacity(query) + 1;
 }
 ```
 
-The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
-match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event. The simulation runs on a thread
-of its own (below, "Which thread"), so the command does not run inside `Submit`: it is posted, runs between two ticks a
-moment later, and what it changed shows with a later frame. `Submit` tells at once only whether the session would drop it
-(a hang, a watcher).
-
-**Changing another command.** What a command does is looked up by its id: a class with `[SlotImplementation("<command id>")]`
-(`ICommandHandler`) handles the base game's or another mod's command while the record stays as it is (its fields, its
-place in logs and replays). As every named piece (see "Named pieces stack"), a handler whose constructor takes
-`ICommandHandler` wraps the one before it, the record's own `Validate` and `Execute` at the bottom; `CommandHandler<T>`
-does the typing for one command:
-
-```csharp
-[SlotImplementation("core.game.placebuilding")]
-public sealed class NoBuildingsInWinter(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
-{
-    public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>
-        ctx.World.System<Seasons>().Winter ? CommandResult.Refused("winter") : base.Validate(c, ctx);
-}
-```
-
-A handler of a command id no loaded mod declares stops the load; a match records which mods' handlers ran.
-
-A system runs once per logic tick in a fixed order. The base game's systems keep their order (the list below); yours is
-slotted in beside the one it names: `After = "core.game.military"` runs it right after the military, `Before =
-"core.game.navy"` right before the navy. Mods that name the same system go in load order (yours behind the systems of
-mods loaded before it); with both `After` and `Before` it runs right after the first, which must run before the second;
-without either at the end of the tick. Name a base system or one of a mod you depend on (it loads first). The order is
-the same for every player of a match:
-
-```csharp
-[SimSystem("vikings.raids", After = "core.game.military")]
-public sealed class RaidSystem : SimSystem
-{
-    [Saved] public Dictionary<int, int> RaidsByPlayer = new();       // saved, loaded and in the desync check
-    public override void Update() { /* World.Tick, World.Random — the simulation's own generator */ }
-}
-```
-
-**Saving your state.** Mark what your system remembers with `[Saved]` and the engine saves it (in the remake's part of the
-save, under your system's id), loads it and puts it in the lockstep checksum and the state hash; you write no save code.
-A member may hold numbers, `bool`, `string`, enums, `EntityId`, `MapPos`, a `RegistryEntry`, a class of your own with
-`[Saved]` members, and lists, arrays, sets and dictionaries of them (sets and dictionaries are written in key order, so
-every machine writes the same bytes). Each member is saved under its name (`[Saved(Name = "raids")]` keeps it when you
-rename the field), so a save of an older version of your mod still loads: a member it lacks keeps its starting value, one
-you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`; state
-that belongs to one entity or player is a component, not a dictionary by id in your system ("Components and panel
-sections"). Write
-your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
-may be combined, the marked members follow your own section.
-
-**A layer of your own in a map.** A system that implements `IMapSectionSource` keeps something in the maps the map editor makes
-(places, objects, rules of your mod): it names its section, `ExportSection` gives the content as XML when the editor saves, and
-`WorldBuild.Section` hands it back when a world is built from the map. The section goes into the map's package as
-`world/sections/<id>.xml`; a player without your mod can open and save the map, and your section stays in it unchanged.
-Implement `MoveSection` when it names cells, so Resize map moves them. In the editor your client part registers an `ObjectSection`
-(`ObjectParts.Sections`): its entries stand in the object list, and Add, Fill, Brushes, Remove and Undo work them through its
-`Place`, `Take` and `At`. Say `RemakeOnly => true`, for the Original format has no place for a mod's layer; what is no object of
-the list says so with a `MapSectionPart` (`MapSectionParts.Registry`). A whole mod that does all of it, beacons a map's author places
-and a match lights: [tests/TestMods/BeaconMod](https://github.com/S2-modders/sadk-remake/tree/master/tests/TestMods/BeaconMod);
-[docs/remake/assets.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md) §7.2 has the rules.
-
-**Places a map names.** A map's author can give places names in the map editor (Objects, Named points). Your system finds them
-with `World.System<MapPoints>().Find("ambush")` (its `Cell`) or `.At(cell)`; `.All` lists them. They are there from the map's
-load on and never change in a match, so a mod made for a map names its places instead of their coordinates.
-
-**Turning an object.** A tree, stone, doodad, animal or cave is turned by chance, as in the original. `World.System<MapDirections>().Turn(entity, 180)`
-gives it a direction of its own (degrees, clockwise seen from above, 0 towards the map's far side) and null takes it away; the
-renderer shows it and no rule reads it; the state hash holds it (the part `core.game.directions`). A map's author gives
-directions in the map editor.
-
-**Only simulation state in the state hash.** Every machine sends a check of each net tick: the random generator's state,
-the unique id counter and the state hash of one part of the world, the parts in turn (`World.CheckParts`: the world's own
-values, then every system by its id, a mod's as any other; `World.ComputeNetTickCheck`). A system's part is what its
-`WriteState` writes (by default its `WriteChecksum`) and its `[Saved]` members. So put only what the simulation reads and
-changes there. A mod
-with a client side keeps that side's state in its client code: nodes, its HUD, `User` settings, presentation documents.
-Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
-themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
-simulation only by commands, which every machine runs at the same tick. The engine helps: a mod's simulation assembly
-may not reference Godot, and simulation code sees startup and match settings, never `User` ones. A match setting is read
-from the match (`World.MatchSettings`, or a `[MatchSetting]` property), never through `ctx.Settings`: `Get` and `Value`
-throw for one, since the profile's value differs between machines; `ctx.Settings.GetMatchDefault<T>(name)` is the value
-the next match starts with (a setup screen's). Your settings are named `<your mod id>.<name>`; a dotted name in another
-mod's namespace is refused.
-
-**Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
-named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
-section and its checksum, so every other system (and yours) calls it as before; only its tick is yours. One mod replaces a
-system; a later mod replaces the replacement. A replacement names no `After` or `Before`. To change one decision of a system,
-a game rule or a named piece is the smaller tool; replace the tick when the whole schedule is yours.
-
-`Sadk.Headless validate-mods` lists every command and the order of the systems. The base game's systems, in their
-order:
-
-<!-- base systems: kept by BaseSystemListTests -->
-
-- `core.game.map` (`MapSystem`)
-- `core.game.streetplanners` (`StreetPlannerSystem`)
-- `core.game.players` (`PlayerTable`)
-- `core.game.godmode` (`GodModeSystem`)
-- `core.game.mapbatch.begin` (`MapBatchBeginSystem`)
-- `core.game.village` (`VillageSystem`)
-- `core.game.village.remakestate` (`VillageRemakeStateSystem`)
-- `core.game.streetnet` (`StreetNetSystem`)
-- `core.game.mapbatch.end` (`MapBatchEndSystem`)
-- `core.game.settlers` (`SettlerSystem`)
-- `core.game.transport` (`TransportSystem`)
-- `core.game.resources` (`ResourceSystem`)
-- `core.game.doodads` (`DoodadSystem`)
-- `core.game.ambients` (`AmbientSystem`)
-- `core.game.points` (`MapPoints`)
-- `core.game.military` (`MilitarySystem`)
-- `core.game.navy` (`NavySystem`)
-- `core.game.statistics` (`StatisticsSystem`)
-- `core.game.ai` (`ComputerPlayerSystem`)
-- `core.game.ai.remakestate` (`AiRemakeStateSystem`)
-- `core.game.sacrifices` (`SacrificeSystem`)
-- `core.game.spawns` (`SpawnPointSystem`)
-- `core.game.chests` (`ChestSystem`)
-- `core.game.directions` (`MapDirections`)
-- `core.game.victory` (`VictorySystem`)
-- `core.game.mapscript` (`MapScriptSystem`)
-
-
-A world built from a map goes through the original's phases before tick 0 (`WorldBuildPhase`: the map read, its script,
-the post-load that announces every stored object, the new game's players and start buildings, the whole-map refresh, then
-`onStarted` and `onLoaded`); a system takes part by overriding `Build`, and moves itself within one phase with
-`[BuildOrder]` where the original's order there differs from the tick order. What the build announces (`EntityAdded`,
-`MapChanged`, `PlayerAdded`, ...) reaches the presentation with the first frame, the same events a running match sends:
-
-```csharp
-public override void Build(WorldBuildPhase phase, WorldBuild build)
-{
-    if (phase == WorldBuildPhase.PostLoad)
-        foreach (var camp in camps) World.Emit(new EntityAdded(camp.Id, new EntityKind("vikings.camp"), camp.Type, camp.Owner,
-                                                               camp.Cell, camp.Cell.SampleVertex, AddReason.Loaded));
-}
-```
-
-The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
-`SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
-
-### Publishing a view (the read model)
-
-The interface reads the world through view interfaces (`IBuildingView`, `IPlayerContactsView`, your own). The simulation
-is moving to its own clock, where the main thread no longer touches the live world: it reads a **frame** the simulation
-thread publishes at a tick boundary, which implements the same interfaces (docs/remake/sim-boundary.md §4.4). A view of
-your simulation part joins the frame by an attribute; the SDK's source generator (`analyzers/Sadk.ReadModel.Generator.dll`,
-run for built and source mods alike) writes its snapshot class and its publisher:
-
-```csharp
-using Sadk.Engine.Simulation.ReadModel;
-
-[Published]                          // a system view: what World.View<IAlchemyView>() returns
-public interface IAlchemyView
-{
-    int Slots { get; }
-    int Brewed { get; }
-    ViewList<RegistryEntry> Recipes { get; }                          // lists: walked without garbage
-    int StockOf([PublishedOver(nameof(Slots))] int slot);              // a table over 0 .. Slots - 1
-}
-
-[Published("alchemy.cauldron")]      // an entity view, published for every entity of that kind
-public interface ICauldronView : IEntityView { float Heat { get; } }
-```
-
-The generator writes `AlchemyViewSnapshot` (it implements `IAlchemyView` and copies every member in place, without garbage
-once it exists) and `AlchemyViewPublisher`, which the game finds in your assembly as it finds your systems. What a snapshot
-may hold: values and structs of plain data, strings, types marked `[SharedWithFrames]` (registry entries and definitions
-are), lists (`ViewList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`; prefer `ViewList<T>`: a caller's `foreach` takes no
-enumerator object), other `[Published]` interfaces, and methods whose `int` parameters are marked `[PublishedOver]`. Anything
-else is a compile error with its reason (`SADKRM001` to `SADKRM005`): a method with other parameters, a setter, an event, a
-live object. Two ways out: a question that is no state becomes a query (`IWorldQuery<T>`, a record with a pure
-`Answer(IWorldView live)`, asked with `host.Ask` once or `host.Watch` at every frame), or you implement the member yourself in
-the snapshot's partial class and copy what it needs:
-
-```csharp
-public sealed partial class RouteViewSnapshot
-{
-    int origin;
-    public int CostTo(int x, int y) { CheckFrame(); return origin + x + y; }
-    partial void CopyMore(IRouteView live) => origin = live.CostTo(0, 0);
-}
-```
-
-A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
-snapshot read after its frame moved on throws). Until a view's group is switched over, the game still reads it live.
-
-**Your own grid layer.** Per-cell state of the map is a declared grid layer: one value of an unmanaged type per cell (or per
-vertex of the height grid), for the map or per player slot. You declare it by name; the world keeps the values, sized to the
-map, saves them, writes them into the state hash and the lockstep's check, sends their changes as grid patches in the tick
-records and mirrors them on the main thread, as it does the map's own grids:
-
-```csharp
-[SlotImplementation("alchemy.heat")]                       // an int per cell
-public sealed class Heat : GridLayerType<int>;
-
-[SlotImplementation("alchemy.scent")]                      // a byte per cell and player
-public sealed class Scent : GridLayerType<byte> { public override bool PerPlayer => true; }
-
-[SimSystem("alchemy.fire")]
-public sealed class Fire : SimSystem
-{
-    GridLayer<int>? heat;
-
-    public override void Update()
-    {
-        heat ??= World.GridLayers.Layer<int>("alchemy.heat");   // fetched once, kept for the match
-        heat.Set(cell, heat.At(cell) + 1);                      // a write marks its cell for the patches
-        heat.Fill(GridRect.Around(cell, 3), 0);                 // and so does a rectangle
-    }
-}
-```
-
-A plane is made when it is first written and reads as zeros until then, so a per-player layer costs memory only for the
-players you write it for. A bulk write takes the plane with the rectangle it changes (`heat.Write(rect)`). The interface reads
-the mirror's copy by name, current with the frame shown: `c.World.Map.Layer<int>(new MapLayer("alchemy.heat"))` (a player's
-plane with `Layer<byte>(new MapLayer("alchemy.scent"), player)`); the same call on the live map in the simulation reads any grid
-of the map by name, the map's own (`MapLayer.Heights`, `MapLayer.ConstructionFlags`) among them. A save of a set without your
-mod skips your planes with a warning. Pick an unmanaged element type (no reference inside) and a name of your own: the load
-refuses a layer that takes a name of the map's grids.
-
-An entity kind of your own gets an object layer (one entity id per cell, as the map's flags, buildings, streets and deposits
-have theirs) by declaring a layer of `EntityId` under the kind's name: `[SlotImplementation("objects.wagons.wagon")]` for the
-kind `wagons.wagon` (`MapLayer.ObjectsOf(kind)` gives the name). Your system writes it through
-`World.GridLayers.ObjectsOf(kind)` or the map's `SetObject(cell, kind, id)` and `ClearObject(cell, kind)`; anyone reads it
-with `map.ObjectAt(cell, kind)` (the live map also gives a row, `ObjectsInRow(y, kind)`), which answers the map's own kinds
-from their layers. core.game's systems read the map's objects the same way, by the kind they mean.
-
-**In the map file.** A map the editor saves in the remake's format keeps each of your layers' planes in a section of its own
-(`world.grids.<your layer's name>`, owned by your mod; `GridLayerStore.MapSectionOf`), and a world built from that map (the
-editor's, a match's) starts with them. The editor's Resize moves them with the map; a map opened without your mod keeps the
-section as it is, and an Original-format map has none (Check map lists them). A layer whose name has characters other than
-letters, digits, `.`, `-` and `_` is not kept in the map file.
-
-**A grid you keep yourself.** A grid whose values live elsewhere (derived from your own state, recomputed) can still travel
-to the interface as patches: derive from `PublishedGrid` (or `MapSpanGrid<T>` for a span of `IMapView`), mark it
-`[PublishedGrid]` and give it a constructor without parameters. Its saving and hashing are yours. Its changes
-come from a `MapChanged` of its layer, or, when your writers announce nothing, from `TakeChanges`, where you hand over the
-rectangles your own dirty tracking collected (`DirtyTiles`; no state of the game: neither saved nor in a checksum):
-
-```csharp
-[PublishedGrid]
-sealed class RangeGrid() : PublishedGrid(new MapLayer("alchemy.range"), sizeof(int))
-{
-    public override (int Width, int Height) Size(IWorldView live) => live.View<IAlchemyView>() is { } a ? (a.Width, a.Height) : (0, 0);
-    public override void Copy(IWorldView live, GridRect rect, int player, Span<byte> into) => /* rect's values, row by row */;
-    public override void TakeChanges(IWorldView live, List<GridChange> into) => live.View<IAlchemyView>()?.TakeDirty(into);
-}
-```
-
-The interface reads its copy from the grid mirror by name, as a declared layer's: `c.World.Map.Layer<int>(new
-MapLayer("alchemy.range"))`; `World.Map` in a match is that mirror, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
-reach the live map.
-
-**Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
-nearest X) is a query: a record with a pure `Answer(IWorldView live)` that draws no random number, takes no id and fills no
-cache the checksum covers (the fenced test host throws otherwise). The thread that holds the world answers it between two
-ticks. An action button asks through its selection, which keeps the question as a standing query while the selection stays
-(pass a static lambda: it is the question's key, so asking every frame makes nothing):
-
-```csharp
-public sealed record CauldronBlockReason(EntityId Cauldron, int Player) : IWorldQuery<int>
-{
-    public int Answer(IWorldView live) => live.View<IAlchemyQueries>()?.BlockReason(Cauldron, Player) ?? -1;
-}
-
-Availability = s => s.Answer(static s => new CauldronBlockReason(s.Target.Id, s.Local)) switch { 0 => (true, 0), var code => (false, code) },
-```
-
-Elsewhere `Sadk.Session` has the same helpers core.game uses: `StandingAnswers` (the questions a part keeps for what it shows),
-`WatchedAnswer<TQuery, TResult>` (one standing question whose terms change, a cursor's cell) and `AskedAnswer<TQuery, TResult>`
-(a one-shot question asked again when its terms change; until the answer is handed over with a later frame, the last answer
-stands). Their records need value equality: a record whose terms include an array overrides `Equals` to compare it by content.
-
-### Reacting to the game
-
-Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
-`Start` to what happens to buildings and gets the building itself: `OnBuildingPlaced`, `OnBuildingCompleted`,
-`OnBuildingTypeChanged` (each hands over the `Building`) and `OnBuildingRemoved` (the `BuildingRemoved` event, as the
-building is gone by then); for settlers `OnSettlerSpawned` (the `Settler`, made in play, before its first update) and
-`OnSettlerRemoved` (the `EntityRemoved` event: it entered a depot, died or was removed):
-
-```csharp
-[SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
-public sealed class ChooseSaltWorks : GameSystem
-{
-    public override void Start(MatchSetup setup)
-    {
-        var coastal = World.Registry!.Building("salzfeld.saltworks");
-        OnBuildingPlaced(b =>
-        {
-            if (b.Is("salzfeld.saltworksLandlocked") && coastal.RulesAllowAt(World, b.Cell, b.Owner))
-                b.ChangeType(coastal);
-        });
-    }
-}
-```
-
-That is the Salzfeld's code (`src/Mods/Salzfeld/Salzfeld.cs`): the build menu offers a Salt Works that takes its water
-from its stock, and one placed by the sea becomes the one that fetches it from the shore, in the tick it was placed. It
-asks only the coastal type's placement rules (`RulesAllowAt`): the landlocked one already stands on the site, so the
-place command's whole test (`CanPlaceAt`) would find the site taken.
-
-A settler can be drawn as another profession while it keeps its own: `SettlerSystem.SetLook(settler, good)` (a good of a
-settler type; null or its own profession draws it as itself) sets `Settler.Look` and sends `SettlerLookChanged`, and the
-screen shows the look's model with the settler's own animations and tool. The look is saved with the settler and counted
-in the state hash, a change of profession drops it, and `EntityRemoved.Look` still holds it when the settler goes. The
-`builderprofession` mod (`src/Mods/BuilderProfession`) uses it to send a builder out in the look of the worker he is to
-become, and that look is all it remembers of the promise.
-
-Every other event the game sends to the screen (`ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
-`HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
-`SimEvent` records) is subscribed to with `On<T>` in any system's `Start`: `On<HitpointsChanged>(e => …)`. The events are
-plain records, as the screen reads them; `World.Building(e.Id)` finds the building one is about.
-
-- **When a handler runs:** a command's events right after the command; a system's events right after that system's
-  `Update`, before the next system runs. So a handler sees the world as the event left it, may change it (it runs between
-  systems, never inside one), and every later system in the tick sees the change. The events a handler emits are
-  delivered in the same pass.
-- **Which events a handler gets:** those of its type and of every type derived from it. `On<EntityRemoved>` gets every
-  removal, a building's `BuildingRemoved` included, and `On<SimEvent>` gets every event; `On<BuildingRemoved>` gets
-  buildings only. A handler of a base event that means one kind tests it: `if (e.Kind != EntityKind.Settler) return;`
-  (`OnSettlerRemoved` and `OnSettlerSpawned` of a `GameSystem` do that for settlers). The events that have derived types:
-  `EntityAdded` (`BuildingAdded`, `StreetAdded`, `RemainsAdded`, `ProjectileAdded`, `ShipRouteAdded`, `DepositShown`) and
-  `EntityRemoved` (`BuildingRemoved`).
-- **In which order:** the events in the order they were emitted; one event's handlers in the order they subscribed,
-  whatever type each asked for, which is the order of their systems (`Start` runs in the system order). That order is
-  the same on every machine, so lockstep holds.
-- **Stopping:** `On<T>` returns the subscription (`IEventSubscription`); dispose it to stop before the match ends. A
-  subscription is not saved: `Start` makes it again after a load, so one that is ended by a rule of your mod must follow
-  saved state (the same handlers, in the same order, on every machine and after a load).
-- **What it costs:** nothing for a match without handlers, and no allocation per event with them
-  (`EventDispatcher`, the one dispatcher of the world and of the match's `c.Events`); the base game subscribes none.
-- **What it does not get:** the events of the world's build (a map's or a save's buildings arriving); react to those in
-  `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
-- **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
-  handler captured.
-- **Which thread:** the ticks run on the simulation's own thread, by its own clock, whatever the frames do (a frame
-  never waits for a tick, and a tick never for a frame), so a handler (like every system's `Update` and command) runs
-  there. It may change the world, but it must not touch a Godot object: no node,
-  control, sound or resource (`GD.Print` is fine). To show what happened, emit an event
-  of your own (a `SimEvent` record) and react to it on the main thread with the match's `c.Events.On<T>` (the next
-  section): that handler runs with the frame that takes the tick's record, where nodes are safe to use; what it needs of
-  the world it takes from the event or asks ("What a part reads of the world").
-
-What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (listed under "The
-supported surface") are meant for it, each with a friendly form on the object it acts on (below), for example
-`building.ChangeType(type)`: the building's type replaced in place as an upgrade's completion does it (the same id, stocks
-and workers; the renderer, the panels and the computer players follow). More of them will be opened up; if your mod needs
-one that is not marked yet, ask for it.
-
-### Friendly forms
-
-Every operation the game opens to mods is on the object it acts on, so a mod reads as you would say it. Each form calls
-the operation it names (the original's code path, cited in its description) and adds nothing; the operation's own form
-(`VillageSystem.ChangeType(b, type)`) stays there too. With `using Core.Game;` and `using Core.Game.Village;`:
-
-| You have | You write | It is |
-|---|---|---|
-| the registry | `Registry.Get<BuildingDef>("woodcutter")`, `TryGet<T>(key, out def)` | the entry of that key in the kinds of `T`s, any kind, your own too |
-| the registry | `Registry.Building("woodcutter")`, `Registry.Good("plank")` | the same for the base game's building types and goods |
-| the world | `World.Building(id)`, `World.BuildingAt(cell)` | `VillageSystem.ById`, `BuildingAt` |
-| a building type | `type.CanPlaceAt(World, cell, player)` | the place command's whole site test (`CanPlaceBuildingTypeAt`, rules included) |
-| a building type | `type.RulesAllowAt(World, cell, player)` | only the type's placement rules, for a site a building already stands on |
-| a building | `b.Is("woodcutter")`, `b.Is(type)` | its type is that one |
-| a building | `b.ChangeType(type)` | `VillageSystem.ChangeType`: the type replaced in place |
-| a `GameSystem` | `OnBuildingPlaced(b => …)`, `OnBuildingCompleted`, `OnBuildingTypeChanged`, `OnBuildingRemoved` | `On<BuildingAdded>` and the others, the building resolved from the event |
-| a depot | `depot.SendOut(good)` | `TransportSystem.SendOut`: one unit out to the depot the return-depot choice gives it |
-| a depot | `depot.PullsIn(good)` | `VillageSystem.IsGoodFlagEnabled`: its flag for the good is on (`ToggleGoodFlag` switches it) |
-| a building | `b.Flag()` | `TransportSystem.EntranceFlagOf`: its entrance flag |
-| a ship | `ship.TakeOffRoute()`, `ship.SailTo(harbour)`, `ship.MoveTo(cell)`, `ship.ReturnToOwnHarbour()` | `NavySystem.TakeOffRoute`, `SailToHarbour` (S 005b97f0), `MoveToTile` (S 005b9920), `ReturnToOwnHarbour` (S 005bab60) |
-| a ship | `ship.LinkPassenger(s)`, `ship.Board(s)`, `ship.UnlinkPassenger(s)`, `ship.Disembark(s)`, `ship.DisembarkOne(out s)` | `ShipCargo.LinkCargoSettler` (S 0053c280), `EnterShip` (S 00657cd0), `UnlinkCargoSettler` (S 0053c2a0), `DisembarkAt` (S 00657d90), `DisembarkOneSettler` (S 005bcd10) |
-| a ship | `ship.IsEmpty()`, `ship.IsFull()`, `ship.LoadAtHarbour()`, `ship.UnloadStep()`, `ship.UnloadOnePackage(throttled)`, `ship.AssignWaitingPassengers()`, `ship.UnassignPendingPassengers()` | the cargo's tests and its harbour steps (`ShipCargo`, `NavyCargo` S 005bd4e0 and the others) |
-| a ship | `ship.LinkRoute(route)`, `ship.UnlinkRoute(route)`, `ship.LeaveService()` | `SeaRoutes.LinkMovementRoute` (S 0053c3d0), `UnlinkMovementRoute` (S 0053c3f0), `NavySystem.LeaveService` (S 005bb500) |
-| a sacrifice definition | `sacrifice.OfferTo(World, player)` | `SacrificeSystem.AddSacrificeOffer` (`menu.addSacrifice` S 005dac60) |
-| the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the modifiers your effects set |
-| the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
-| a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
-| a building | `b.SetTrainingSlot(slot, on)`, `b.SetTrainingUpgrade(on)` | `VillageSystem.SetTrainingSlot` (S 00566db0), `SetTrainingUpgrade` (S 00566dd0): a part of its soldier training switched, the requests following |
-| a building's training | `b.Training.SetSlotGood(slot, good)` | `SoldierTraining.SetSlotGood` (`SetGoodIdAndEnable` S 00569c70): the slot trains another soldier good |
-| a settler | `s.Kill()` | the dying path (the skeleton doodad, erased as died); false when it is dying already (`s.IsDying`) |
-| a building | `b.OutputOf(good)`, `b.InputOf(good)` | the units in its output (a store's stock, a workshop's products) or input stock |
-| a building | `b.AddOutput(good, n)`, `b.TakeOutput(good, n)`, `b.AddInput`, `b.TakeInput` | `VillageSystem.AddToStock`, `TakeFromStock` (`Stock::AddEntry` S 00539e10, `RemoveEntry` S 0053a2f0), announced |
-| a building | `b.RequestInput(good, n)` | `RequestMissingInput` S 005654f0: ware requests until stock and requests hold `n` |
-| a building | `b.SetProduction(on)` | `VillageSystem.SetProductionEnabled` (`Production::SetEnabled` S 00565ff0) |
-| a building | `b.Order(settlerGood)`, `b.CancelOrders()` | `VillageSystem.CreateBuildingOrder` (S 00562940), `CancelAllOrders` (S 0055bc10) |
-| a building | `b.AddWorker(settler)`, `b.SpawnWorker()` | `VillageSystem.LinkWorker` (S 0053c410), `SpawnWorker` (S 0055b6a0) |
-| a building | `b.Complete()`, `b.StartUpgrade()` | `VillageSystem.CompleteConstruction` (S 0055ef00), `StartUpgrade` when nothing blocks it |
-| a building | `b.Damage(n)`, `b.Heal(n)` | `VillageSystem.ApplyBuildingDamage` (S 0055b970), `HealBuilding` (up to the type's health), through `Hitpoints::OnChanged` S 0055b8b0 |
-| a building | `b.Destroy()`, `b.HandOver(player)` | `VillageSystem.DestroyBuilding` (S 0055a7a0), `TransferBuildingOwnership` (S 0055a210) |
-| the world | `World.ComputerPlayer(i)` | `ComputerPlayerSystem.Of`: the computer player of a slot, null without one |
-| a computer player | `ai.Want(good)` | `AiPlayer.Want`: a need for the good, as the build order makes one (S 0058d370) |
-| the world | `World.Settler(id)` | `SettlerSystem.ById` |
-| the world | `World.SpawnSettler(good, player, cell, leaveBuilding)` | `SettlerSystem.CreateSettler` (S 00656500): made by the good's settler class, announced, walking out of the building it stands in |
-| a building | `b.SpawnSettler(good)` | the same for the building's owner at its entrance, as the village sends one out (a carrier or soldier stands at the door) |
-| a settler | `s.SendHome()`, `s.Remove()` | `Settler.StopAndSetState3` (S 00656740: the job lost, home to the nearest depot), `SettlerSystem.RemoveSettler` (S 00654c20: erased at once) |
-| a map figure | `npc.MoveTo(cell)` | `Npc.SetMoveTargetCell` (`se_moveNPCTo` S 0065df90) |
-| the world | `World.SpawnAnimal(type, cell, walking)`, `animal.Kill(World)` | `ResourceSystem.SpawnAnimal` (S 00540f40), `SpawnAnimalWalking`, `Kill` (S 00541b00: dead as by a hunter's shot) |
-| the players | `players.ChangeTeam(player, team)`, `players.Rename(player, name)`, `players.SetRelation(a, b, relation)` (since 0.4) | `NLogic::System::SetPlayerTeam` (S 00527b30: the team, the shared view, the spotted allies, `PlayerTeamChanged`), `Player::SetName` announced; the relation is the remake's (`PlayerRelationChanged`) |
-
-The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
-rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
+Every rule with its contract, layer and base implementation, and the interface's presentation rules:
+[surface.md](surface.md#rules).
 
 ### Game rules
 
@@ -1032,7 +672,8 @@ match. The match saves, logs and checksums the values (`World.MatchSettings`), s
 
 A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
 random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
-and replay record which implementations ran. `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
+and replay record which implementations ran wherever a rule goes beyond the base game (your layer with the base game's
+below it, or one a match setting decides; a rule of the base game's layers alone is not recorded, `RuleSet.Record`). `validate-mods` lists every rule with its layers. The engine declares `production.productAmount`
 (`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
 buildings a goods distribution group serves); core.game implements both, with the original's bugs fixed
 (`CoreGameProductAmount`, `CoreGameGroupMembership`). A mod may declare rules of its own
@@ -1075,6 +716,9 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   upgraded to, null for none; core.game answers its type's `upgrade` (`UpgradeTargetQuery.Upgrade`). The block reason (1:
   none), the upgrade's start and the read model's `UpgradeTargetOf` ask it, so a layer upgrades one building of a type and
   not another, or skips a step of a chain (`base.Target(q)`'s own `upgrade`); `village.UpgradeTargetOf(b)` answers it;
+  the computer players and the interface ask it too (a building with a target gets the upgrade on its menu, a territory
+  building without one shows it disabled with block reason 1), and the building layer draws the target the upgrade's
+  start names; only the building gallery, which has no match, shows the types' own `upgrade`;
 - `production.mustEat` (`IMustEatRule`, base `CoreGameMustEat`, layer `MustEatLayer`; since 0.4): whether a mine must eat
   for its cycle (`MustEatQuery`: the mine, its type and owner, the owner's `MinesNeedFood` and sacrifice flag 7); core.game's
   is the original's (the flag is not 1 and the mines need food). A mine that must eat starts only with its food in stock
@@ -1177,6 +821,288 @@ generated `…Layer` base, but the class lives in your **client** assembly. They
 setting, and they are part of no match identity, save or checksum: two players of one network match may hear different
 things. A presentation rule in a simulation assembly is a load error. The audio's are listed under "Sounds and music".
 
+### Players and the match (since 0.4)
+
+The player table (`Core.Game.PlayerTable`, the system `core.game.players`) holds eight slots and the neutral player. Who is
+whose enemy is the rule `players.hostility` (`IHostilityRule`, core.game's `CoreGameHostility`): `IsEnemy` answers
+`Player.IsEnemyOf` (the victory rules, attack and catapult targets, sea attacks, sacrifice targets, the computer players),
+`SharesSight` answers `Player.SharesSightWith` (the shared exploration of `MapSystem.ExploreArea`, the spotting of
+`RevealAllies` and `ChangeTeam`). The original has one formula for both, `Player::IsEnemyOf` S 005be280: another team, or no
+team, and the base game keeps it.
+
+Beside the teams the table keeps a **relation** per pair of slots (`PlayerRelation`: `ByTeam`, the original's and every
+pair's at the start; `Hostile`, `Allied`, `Truce`; or one of your own by name, `PlayerRelation.Named("mymod.vassal")`), set
+for both players with `players.SetRelation(a, b, relation)` and read with `RelationOf(a, b)`, `IsEnemy(a, b)`,
+`SharesSight(a, b)`. A relation is saved with the players (their record tails) and hashed, only while one is set; a change
+is the event `PlayerRelationChanged`, a team change `PlayerTeamChanged`. Setting a relation changes who is an enemy at once;
+what the players have seen stays, the sight is shared from their next exploration on, and `RevealAllies()` marks the
+players that share it now as spotted. The interface reads the answer per slot from the players' rows
+(`PlayerRow.Enemies`, `IsEnemyOf`).
+
+A relation of your own means what your layer of the rule says; the base game reads it as `ByTeam`:
+
+```csharp
+[SlotImplementation]
+public sealed class Vassals(IHostilityRule below) : HostilityLayer(below)
+{
+    public static PlayerRelation Vassal => PlayerRelation.Named("mymod.vassal");
+
+    public override bool IsEnemy(in HostilityQuery q) => q.Relation != Vassal && base.IsEnemy(q);
+    public override bool SharesSight(in HostilityQuery q) => q.Relation != Vassal && base.SharesSight(q);
+}
+```
+
+The table asks the rule only while a mod layers it or a relation is set; a match of the base game computes the formula and
+records nothing new. The base game's `SharesSight` answers from its own `IsEnemy`: a layer that changes who is an enemy and
+wants the sight to follow overrides both.
+
+**A player's start.** What the start resources of the set-up mean beyond the level is the rule `players.startLevel`
+(`IStartLevelRule`, core.game's `CoreGameStartLevel`): `GetsStartBonus` (the tribe's bonus list in the start stock,
+`Player::IsStateDefault` S 005be350: a computer at level 3, anyone else at 0 or 1) and `MinesNeedFood`
+(`Player::IsStateNotDefault` S 005be330), asked by `Player.GetsStartBonus` and `Player.MinesNeedFood` with the slot, its kind
+as every machine sees it and its level (`StartLevelQuery`). The village's mines read it through `village.MineOwnerOf(b)` (the rule
+`production.mustEat`, "Game rules"). Where and with what each player of a new game starts is the rule
+`match.playerStart` (`IPlayerStartRule.Plan`, core.game's `CoreGamePlayerStart`): the query carries the slot, kind, tribe,
+level and the original's plan (`StartPlan`: the position, the start building type, the map's goods for the tribe, the bonus
+list; `Game_CreatePlayersFromDescriptor` S 005abb60 step 7, `Depot::AddInitialStock` S 0055b020); the answer is where the
+computer player starts and what the start building's depot holds. A plan outside the map, or a start building that is no
+building type, is refused. Each start is the event `PlayerStarted`.
+
+**Running short.** What a player is warned of running short of is the rule `players.lowStock` (`ILowStockRule`, core.game's
+`CoreGameLowStock`; `Player::Update` S 005bf8a0 phase 10): `Goods` lists the goods with their thresholds (`!low resources`
+for each whose building and mobile stocks together hold fewer; the original's: the costs of the tribe's construction good from
+20 down by 10, then the worker tool at 5, `PlayerTable.LowResourceThresholds`) and `Soldiers` the stocked soldiers below
+which `!low soldiers` is posted (the original's 5). The table asks it once per player and tribe and keeps the answer
+(`players.LowStockOf(player)`); the warnings' timing stays the original's.
+
+**Handing a realm over.** `players.TransferAssets(from, to)` gives everything of one active player to another, as the map
+scripts' `logic.pl_changePlayer` does (`NLogic::System::TransferPlayerAssets` S 00529040): the buildings change hands, the
+settlers of `from` are removed, its flags and land streets are laid again for `to` (each street with a new carrier,
+`StreetNetSystem.SpawnCarrier`, `NNet::Street::SpawnCarrier` S 00668be0), its ships change hands; then the event
+`PlayerAssetsTransferred`.
+
+**Cinematics.** While a campaign map's cinematic screen is open, the systems with the capability `ICinematicPause`
+(`Core.Game.MapScript`, `[Capability]`) stand still: `GameCinematic.Begin(world)` and `End(world)` call each one's
+`BeginCinematic` and `EndCinematic` in tick order (`nGame::System::BeginCinematic` S 00782b60, `EndCinematic` S 00782bb0:
+core.game's computer players, sacrifices and chests). A system of yours that should wait too implements it:
+
+```csharp
+[SimSystem("mymod.raids", After = "core.game.military")]
+public sealed class Raids : SimSystem, ICinematicPause
+{
+    [Saved] public bool Paused;
+
+    public void BeginCinematic() => Paused = true;
+    public void EndCinematic() => Paused = false;
+    public override void Update() { if (!Paused) { /* … */ } }
+}
+```
+
+```csharp
+[SlotImplementation]
+public sealed class ExtraPlanks(IPlayerStartRule below) : PlayerStartLayer(below)
+{
+    public override StartPlan Plan(in PlayerStartQuery q)
+    {
+        var plan = base.Plan(q);
+        return q.Kind == SlotKind.Computer ? plan : plan with { InitialGoods = [.. plan.InitialGoods, (PlankId, 10)] };
+    }
+}
+```
+
+### Computer players
+
+The computer players' decisions a mod changes are game rules of `Core.Game.AI` (see "Game rules"): `ai.goodPriority`
+(`IAiGoodPriorityRule`, how much a good is worth building: the good's `gp_setAiPriority` weight for the tribe, a good with 0
+is never built), `ai.producer` (`IAiProducerRule`, which building type builds a good: the first of the tribe that produces
+it), `ai.attack` (`IAiAttackRule`: `TooWeak`, then after the mode's draw `Attacks`, with the strength ratio, the mode
+factor and both players' strengths), `ai.strength` (`IAiStrengthRule`: one soldier's worth and the ratio of two tallied
+sides), `ai.siteScore` (`Core.Game.AI.Construction.IAiSiteScoreRule`, since 0.4: how good a site is for a building type,
+the score the place search ranks its candidates by and the demolition tests; the query carries the original's score,
+`ComputerPlayerSystem.ScoreSite`) and `ai.streetKind` (`Core.Game.AI.Streets.IAiStreetKindRule`, since 0.4: the kind of
+street a computer player lays, the plan's land or water street in the base game; a mod's `net.streetKind` laid by the
+computer players) and `ai.buildingRole` (`Core.Game.AI.Economy.IAiBuildingRoleRule`, since 0.4: whether a building type
+has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shipyard`, `plainDepot`, `hunter`,
+`gatherer`, `fisher`, `planter`, `sacrifice`; the base game answers the original's tests, so a mod's building of its own
+placement class is the computer players' mine where its layer says so) and `ai.profile` (`Core.Game.AI.IAiProfileRule`, since
+0.4: which AI profile a computer slot of a new match plays, by its key; the query carries the slot, its level, the tribe, the
+map type, the level's profile and the set-up's choice for the slot (`Chosen`: core.game's slot setting `core.game.aiProfile`,
+which a computer row's difficulty list sets); the base game plays the choice, else the level's profile; a per-slot choice of
+your own is a slot setting of the layer, the set-up's value for each slot; a key no profile has plays the level's, with a
+warning). A computer row of the free game and of a room has one difficulty list: the levels, then every profile of the data
+that is no level, by its `Title` (a text key), else its `ai_setName` name. Choosing a level sets the seat's level and no
+profile; choosing your profile sets it and the level its `Level` where that is a level the set-ups offer (0, the default, is
+the lowest), else the seat keeps its level. Your profile is listed without anything else; `Offered="false"` keeps a helper
+profile your map scripts start out of the list (core.game does so for the campaign's three), and `logic.ai_enable` still
+starts it. A copy of a level's profile (`parent="ai_strong"`) gives `LevelText=""` so that it stays no level even where the
+parent already has its text:
+
+```xml
+<Defs>
+  <AiProfile key="builders.builder" parent="ai_strong" Name="Builder" Level="2" LevelText="" Title="!builders.builder">
+    <Periods MilitaryCreation="400"/>
+  </AiProfile>
+  <AiProfile key="builders.scripted" parent="ai_weak" Name="Scripted" LevelText=""/>
+  <Update kind="aiProfile" key="builders.scripted" Offered="false"/>
+</Defs>
+```
+
+The list shows "Builder" (your text table's `!builders.builder`) after Hard; a seat that chooses it plays your profile
+on Hard's level. Four pure rules carry the original's formulas
+(since 0.4, each asked only while a mod layers it, the base class's `Original` the formula the base game runs):
+`ai.constructionScore` (`Core.Game.AI.Needs.IAiConstructionScoreRule`: how much a computer player wants another producer of
+a good, S 00593190), `ai.militaryRanking` (`Core.Game.AI.Expansion.IAiMilitaryRankingRule`: which building types are its
+military buildings and in which order, S 005a8310), `ai.siteRank` (`IAiSiteRankRule`: the rank of military building it
+wants at a site, from the facts the original weighs, S 005a8040; `CoreGameAiSiteRank`'s limits are properties a derived
+class changes) and `ai.soldierKind` (`Core.Game.AI.Military.IAiSoldierKindRule`: the soldier kind a military building should
+hold, the draw passed in, S 0059f370). Three of the computer players' decisions are pieces by name (since 0.4; derive from the base class
+and register it under the base name, or wrap the one below): the build order (`Core.Game.AI.Needs.IAiBuildOrder`,
+`AiBuildOrder` under `ai.buildOrder`: when a stage goes on, its needs, the growth's period and quota, S 0058d370), the attack
+targeting (`Core.Game.AI.Military.IAiAttackTargeting`, `AiAttackTargeting` under `ai.attackTargeting`: the target players, an
+area's worth, its radius, the candidates' key, S 005a8750 and S 005a0dd0) and the sacrifice policy
+(`Core.Game.AI.Sacrifices.IAiSacrificePolicy`, `AiSacrificePolicy` under `ai.sacrificePolicy`: whether a sacrifice is usable,
+its category's condition and the players it may be aimed at, the draw staying the game's, S 0059ce50, S 0059cb10, S 0059d120).
+A sacrifice effect names the good it gives (`ISacrificeEffect.GivenGood`), which the computer players score it by.
+A good's roles go by name as well
+(`AiGoodRolesDef.Has`: the original's `timber`, `stone`, `fish`, `ship` by their flags, a mod's own in `Names`), and the
+tribe finders take both names (`EconomyTribe.FindBuildingWithRole`, `FindProducerOfResource`, `FindPlanterOf`,
+`FirstGoodWithRole`) over the registry view `AiData` (`AiPlayer.Data`). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
+the player wants it: `World.ComputerPlayer(i)` (null without a computer player in the slot) and `ai.Want(good)`, a need as
+the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
+scripts' `logic.ai_disable`. The mod `src/Mods/Hill` makes the computer players build its banner weaver.
+
+Where a computer player expands is the oldest request of its **expansion producers** (`ai.expansionProducer`,
+`Core.Game.AI.Expansion.IExpansionProducer`, a kind: docs/remake/mods.md §14.6): core.game's four are the original's sources
+1 resources, 2 cells, 3 need arrangement, 4 the attack's fallback (`ExpansionProducerNames`). A producer of your own takes an
+id of 5 or more, is asked after them every 29 ticks (`TargetOf(player)`: its request for the player, kind 0 none, 1 towards,
+2 at, 3 anywhere, with its position and time; strictly older wins) and is told the result of its request
+(`Finish(player, succeeded)`, where it drops the request); it keeps its requests per player where it likes (a component, a
+mod state). The match's producers are `ComputerPlayerSystem.ExpansionProducers`.
+
+What a computer player builds next is the best request of its **order owners** (`aiOrderOwner`,
+`Core.Game.AI.Construction.IAiOrderOwner`, since 0.4, a kind): every 50 ticks without an active order its construction
+system polls them in their order, scores each valid request `(now − timestamp) · priority` and builds the strictly best one.
+core.game's nine are the original's modules in its order, `ai.order.forester` 4, `.ships` 7, `.hunter` 8, `.needs` 2,
+`.depots` 1, `.clearing` 6, `.militaryBuildings` 3, `.catapults` 5, `.casern` 9 (`AiOrderOwnerNames`), each polled by every
+computer player; a class under one of the names wraps it (derive from `AiOrderOwner`, its constructor takes
+`IAiOrderOwner`, and call `base.RequestOf`). An owner of your own takes an id above 9, gives the player's request
+(`RequestOf(player)`: a `ConstructionOrder` by cell or by position and radius, `IsValid` false for none), is told where its
+building stands (`Placed`) or why the order ended (`Finished(player, couldNotAfford)`), and keeps its request per player in
+saved state of its own (a component, a `[Saved]` member). It is polled after the nine by the computer players whose profile
+lists it (`<AiProfile key="ai_strong"><OrderOwners><frontier.towers/></OrderOwners></AiProfile>`, `AiProfileDef.OrderOwners`);
+a save keeps the active owner by its id. `ConstructionSystem.Owners` is a player's list, `ComputerPlayerSystem.BaseOrderOwners`
+the match's nine.
+
+What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
+core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
+`ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`,
+`ai.sacrifices` (`AiTaskNames`). Five of them run several of the original's functions, each as a **step** of its own
+(`AiTaskNames.StepsOf`), in the original's order and with its period from the profile (`AiProfileDef.Periods`):
+`ai.cells` runs `ai.cells.fullMarks`, `.expansion`, `.depotCreation`, `.validator`, `.clearing`; `ai.expansion` runs
+`ai.expansion.resourceTarget`, `.requests`; `ai.military` runs `ai.military.creation`, `.allocation`, `.attack`, `.soldiers`,
+`.catapults`, `.catapultProduction`, `.weapons`, `.coins`, `.upgrade`, `.casern`, `.attackWatches`, `.limiter`;
+`ai.construction` runs `ai.construction.streets`, `.streetOptimizer`, `.routeOptimizer`, `.forester`, `.ships`,
+`.sacrificeSite`, `.orders`; `ai.economy` runs `ai.economy.lockSmith`, `.foodArrangement`, `.goodsArrangement`,
+`.productionControl`. A class with `[SlotImplementation("name")]` under a task or a step wraps it (its constructor takes
+`IAiTask`; derive from `AiTask` and call `base.Run`) or replaces it: a mod leaves out the free tool by replacing
+`ai.economy.lockSmith` alone, and the other economy steps go on. A task that replaces a whole bundled task runs its steps
+only when it calls `c.Player.RunSteps(task, c)`. A task of your own runs for the computer players whose **profile** names
+it, right after the base task or step its attribute names (`AiTaskAfter(AiTaskNames.Military)`, or
+`AiTaskAfter(AiTaskNames.MilitaryAttack)` to run inside the military right after its attack; after the last base task
+without one), with the element's attributes as that profile's preferences, so each AI personality decides in data what it
+does and how eagerly:
+
+```xml
+<Update kind="aiProfile" key="…">
+  <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
+</Update>
+```
+
+```csharp
+[SlotImplementation("towers.upgrade"), AiTaskAfter(AiTaskNames.Military)]
+public sealed class UpgradeTowers : AiTask
+{
+    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("every", 31) < 1 ? new[] { "every must be 1 or more" } : Array.Empty<string>();
+
+    public override void Run(in AiTaskContext c)
+    {
+        if (!c.Every(c.Use.Int("every", 31))) return;               // the player's own count, as the original's steps
+        foreach (var b in c.Player.Village.TerritoryBuildings)
+            if (c.Player.TryUpgrade(b)) return;                       // the original's test: own, upgradable, cost in stock
+    }
+}
+```
+
+A task runs inside the tick like the base ones: it reads and changes the world through its systems and draws only the
+world's random generator, so every machine of a match runs it the same. One object serves every player and match; what it
+remembers goes into a system of your mod with `[Saved]` members. The load checks each profile's tasks (a name some mod
+registers, its parameters by `CheckParameters`). The base game's computer players upgrade on their own too, as the
+original's do: every 37 ticks one territory building whose type ranks below what its site calls for, when the stock holds
+the upgrade twice (`MilitaryUpgrade`).
+
+They sacrifice as the original's do (`ai.sacrifices`, every 647 ticks while `logic.ai_enableSacrifices` leaves it on): at
+their first idle sacrifice building they order the best scored good exchange, then a favourite of their profile
+(`<Favorites>` with its weight) or a random sacrifice of the map's list, researching first what needs research, and start
+what is delivered, a sacrifice aimed at enemies against a random one. A sacrifice a mod offers to a tribe
+(`TribeDef.OfferedSacrifices`) is in their choice too. A task of your own reuses the steps of
+`ai.SacrificeManager` (`TryOrder(id, building)` orders as they do, `State.CanUse`, `State.Score`, `StartReady()`).
+
+**Computer levels** (since 0.3.1) are AI profiles too. A profile whose `LevelText` names it is offered as level `Level`
+wherever a computer player is chosen (the free game's rows, a multiplayer room, the map editor's start positions), in the
+order of the levels; a player slot stores the level's number and plays its profile (`Sadk.Engine.Content.AiLevels`).
+core.game's data gives the original's three their levels (`ai_weak` 0 `!core.game.ai.easy`, `ai_normal` 1
+`!core.game.ai.medium`, `ai_strong` 2 `!core.game.ai.hard`: "Easy", "Medium", "Hard"), so a new level is data alone: a profile with the next free level, its text, and its players'
+names and avatars as the original's levels have them (the text keys `<tribe>_AI_<level>_<slot>` for slots 0 to 7, the
+avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
+
+```xml
+<Defs>
+  <!-- a copy of ai_strong (defined before any mod's updates, so without the levels core.game gives in its updates) -->
+  <AiProfile key="master.master" parent="ai_strong" Name="Master" Level="3" LevelText="!CPU Master" MilitaryMode="Aggressive">
+    <AttackLimiter Delay="600" DelayRandom="600" AttackCount="5" AttackCountRandom="3"/>
+    <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
+  </AiProfile>
+</Defs>
+```
+
+Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level (the
+profile is then listed after the levels as any other; `Offered="false"` beside it takes it out of the list too). A level
+that a save or a map names and no loaded mod offers plays the lowest level's profile, as the original plays its weakest for
+any level it does not know. Code that gives something to every level from Hard up asks `AiLevels.Of(ctx.Registry)` in its data
+stage's `Updates`, where every mod's profiles are defined, rather than a profile's name:
+
+```csharp
+public void Updates(DataStageContext ctx)
+{
+    foreach (var level in AiLevels.Of(ctx.Registry))
+        if (level.Level >= 2) level.Definition.Tasks.Add(new SlotUse("aiimprovements.noBackoff"));
+}
+```
+
+## Pieces and kinds
+
+A **piece** is a behaviour or a kind of thing by name in a registry of its contract: a definition names the piece it uses
+(a building's work behaviour, a good's settler class), or every piece of a kind takes part (order categories, placement
+classes, street kinds). `[SlotImplementation("name")]` on your class adds a piece under a new name, or replaces or wraps
+the one of that name; a piece's base class is the original's code with one virtual per step. The AntiStall's street
+carrier wraps core.game's and changes one step, what he does when a full flag refuses him:
+
+<!-- excerpt: src/Mods/AntiStall/AntiStallMod.cs -->
+```csharp
+[SlotImplementation(TransportNames.StreetCarrier)]
+public sealed class SwapAtOnce(ICarrierBehaviour below) : StreetCarrier(below)
+{
+    public override void OnRefusedAtFlag(in RefusedAtFlagContext refused)
+    {
+        var c = refused.Carrier;
+        if (refused.Flag is not null && c.Street is not null) c.Transport.TryStreetSwap(c.Carrier, refused.Package, c.Street, refused.Flag, refused.Target);
+    }
+}
+```
+
+Every registry with its contract and the base game's pieces by name: [surface.md](surface.md#pieces-and-kinds).
+
 ### Named pieces stack
 
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
@@ -1256,6 +1182,542 @@ A piece keeps no state of a match: one object may serve several matches (every m
 decides it), and a match may make a new one at any load. What a piece changes lives on the entity it acts on, behind
 operations, or in a system or component of your mod with `[Saved]` members, as `Treasury` above.
 
+### Work behaviours
+
+What a building's worker does is its **work behaviour**, named by the definition (`Production.Behaviour`); a building
+that names none runs the base behaviour of its working mode (`work.producing`, `work.fishing`, ...). A job that runs the
+same steps every time needs no code: the base game's **step list** `work.steps` takes the steps as the behaviour's
+children. The shipped `salzfeld` mod's whole worker, in its `defs\salzfeld.xml`:
+
+```xml
+<Behaviour use="work.steps">
+  <Find shore="radius"/>              <!-- the nearest shore cell within the working radius -->
+  <WalkTo target="found"/>            <!-- there, leaving the building first -->
+  <Act kind="handlingFirstHalf" ticks="4"/>  <!-- bending down at the water -->
+  <Carry good="water"/>               <!-- a bucket of water in hand -->
+  <Act kind="handling" ticks="4"/>    <!-- straightening up with it -->
+  <WalkTo target="door"/>             <!-- home with the bucket, inside -->
+  <Consume/>                          <!-- the water used up -->
+  <Act kind="work" ticks="3500"/>     <!-- the long work -->
+  <Produce/>                          <!-- one unit of the building's product -->
+  <Otherwise/>                        <!-- when a step cannot be done (no shore in reach): -->
+  <Rest ticks="rest"/>                <!-- a rest of the building's rest time -->
+</Behaviour>
+```
+
+The steps, in order (names and attributes in any case):
+
+- `<Find shore="n"/>`: a target cell by one of the step list's queries, named by the attribute, its value the query's
+  argument: `shore`, the nearest shore cell within `n` cells (`radius`: the building's `WorkingRadius`). Nothing found:
+  the step cannot be done;
+- `<WalkTo target="found"/>`: to the last `Find`'s target, leaving the building first; `target="door"`: home, inside.
+  A walk that cannot start (no path there) cannot be done;
+- `<Act kind="work" ticks="n"/>`: the worker's action timer where it stands, `n` ticks; the kind picks the clip:
+  `handlingFirstHalf`, `handling` (a pick-up's second half), `work` (the work loop), `alternativeWork`;
+- `<Carry good="key"/>`, `<Deliver/>`, `<Consume/>`: a unit of the good in the worker's hands (it walks with the good's
+  carrying clip, as a carrier does), then into the building's input stock, or used up;
+- `<Take good="key"/>`: a unit from the building's input stock, asked for again at once; none there: the step cannot be
+  done. The carriers bring what the building's recipe names: its product's costs, or its own
+  `<Production><Recipe><Item Good="water" Amount="1"/></Recipe></Production>` (with `IgnoreGoodCosts="false"` and a
+  `StockLimit`), which the panel's input slots show too;
+- `<Produce/>`: the building's product into its output stock, where carriers fetch it; `good="key"` and `amount="n"`
+  produce another good or amount;
+- `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
+- `<Otherwise/>`: starts a branch: when a step cannot be done, the next branch's steps run in place of the rest of the job;
+  several are tried in the order written, and when the last branch's step fails the job ends (the branch is saved with the
+  job). A Salt Works can try the shore first, then a bucket from its input stock, then rest:
+  `<Find shore="radius"/>…<Produce/><Otherwise/><Take good="water"/><Act kind="work" ticks="3500"/><Produce/><Otherwise/><Rest ticks="rest"/>`.
+
+The sacrifices' production speed shortens every `Act` (not the walks and rests), as it shortens a producing building's
+production. The productivity a building shows (and the computer players read: below 50% counts as "no resources") is
+the original's counter: +25% per product, -5% every 600 ticks. A `Produce` counts once for every 600 ticks of `Act`
+before it in its branch (at least once), so a long job reads as full while it works as the original's short ones do.
+When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in the list
+stops the load naming your mod, the building, the file, the line and the step:
+`[salzfeld] building 'salzfeld.saltworks': work behaviour work.steps: defs/salzfeld.xml:16: step 3 <Act kind="wrok"
+ticks="30"/>: kind="wrok" is no action kind (handlingFirstHalf, handling, work, alternativeWork)`.
+
+A job that decides (another query, a choice between targets, a count) is C#: a class with `[SlotImplementation("name")]` in
+your simulation assembly (name `core.game` among your dependencies), named by the definition with the parameters it
+reads (`<Behaviour use="salzfeld.saltWork" workTicks="3500"/>`). One object serves every match, so it keeps no state of
+its own. A class under a name another mod or the base game registers wraps it or replaces it (see "Named pieces
+stack"). The step list is built on the
+**step library**: derive from `StepBehaviour` and plan the worker's job with the same steps, which the library walks,
+times and saves for you:
+
+- `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`, a registered query by name with
+  `TargetQueries.Named(name, argument)`; your own `ITargetQuery`); nothing found: the job runs its next branch
+  (`Otherwise()`, several tried in order; none left: it ends);
+- `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
+- `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
+  loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
+  production speed applied;
+- `Carry(good)`, `Deliver()`, `Consume()`: a unit in the worker's hands, then into the building's input stock, or used up;
+- `Take(good)`: a unit from the building's input stock; none there: the job runs its next branch;
+- `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
+- `Rest(ticks)`: a wait.
+
+The same job as C# (the shipped `salzfeld` mod's worker needs none, its steps are data; this form, with its ticks as
+parameters `handlingTicks` and `workTicks`, is where a job that decides would start):
+
+```csharp
+[SlotImplementation("salzfeld.saltWork")]
+public sealed class SaltWork : StepBehaviour
+{
+    protected override Job Plan(in WorkContext job)
+    {
+        var p = job.Building.Definition.Production;
+        int handling = p.Behaviour.Int("handlingTicks", 4);
+        return new Job()
+            .Find(TargetQueries.NearestShore(p.WorkingRadius), out var shore)
+            .WalkTo(shore).Act(ActionKinds.HandlingFirstHalf, handling)
+            .Carry(job.Village.World.Registry!.Get("good", "water")).Act(ActionKinds.HandlingSecondHalf, handling)
+            .WalkTo(JobTarget.Door).Consume().Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
+            .Produce(p.Product)
+            .Otherwise().Rest(p.RestTime);
+    }
+
+    // a malformed parameter stops the load instead of failing in a match
+    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
+    {
+        foreach (var name in new[] { "handlingTicks", "workTicks" })
+            if (use.Get(name) is { } v && !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                yield return $"{name}=\"{v}\" is not a number";
+    }
+
+    public override bool ScalesWithProductionSpeed => true;
+}
+```
+
+`Plan` reads only the definition: a saved game rebuilds the job from it and puts back where the worker was.
+`CheckParameters` runs once for every building that names the behaviour when the mods load.
+
+A step the library lacks is a **step kind** of your own: a class with `[SlotImplementation("name")]` implementing
+`IJobStepKind`. A step list writes it as an element by its name, its attributes the step's parameters
+(`<guild.pray ticks="40"/>`, beside the base game's steps and in their branches), and a `StepBehaviour` appends it with
+`Do(kind, parameters)`. `Begin` runs when the job reaches the step and answers `StepOutcome.Done`, `Failed` (the next
+branch runs) or `Running`; a running step sets the job's `Phase` (not 0) and gets `Continue` every tick until it is done
+or fails. Keep its progress in the job's `Phase`, `Timer` and `Cost` (the save keeps them; the building's progress counts
+`Cost` less `Timer` as done), and give `Cost` ahead so the progress bar knows the step's length before it starts.
+`CheckParameters` checks each use when the mods load, so a malformed step stops the load like the base game's.
+The library's own steps are step kinds too (since 0.4): core.game's pieces under `work.step.find`, `work.step.walkTo`,
+`work.step.act`, `work.step.carry`, `work.step.deliver`, `work.step.consume`, `work.step.take`, `work.step.produce` and
+`work.step.rest` (`JobStepKinds`, classes `CoreGame…Step` in `LibrarySteps`). A class under one of those names with a
+constructor that takes `IJobStepKind` wraps the step for every job, step lists and coded behaviours alike; a step list still
+writes it as `<Act …/>`, and the step's values are the same `JobStep` fields:
+
+```csharp
+[SlotImplementation(JobStepKinds.Act)]                 // every Act of every job takes half its ticks
+public sealed class HalfActs(IJobStepKind below) : IJobStepKind
+{
+    static JobStep Halved(JobStep step) => step with { Ticks = step.Ticks / 2 };
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => below.CheckParameters(use, registry);
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step) => below.Begin(job, state, Halved(step));
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) => below.Continue(job, state, step);
+    public int Cost(in WorkContext job, JobStep step) => below.Cost(job, Halved(step));
+}
+```
+
+A `<Find/>` names a **target query** by its parameter: `shore` is core.game's `work.query.shore`, and a query of your own
+is a class with `[SlotImplementation("mymod.well")]` implementing `ITargetQueryKind` (`Find(job, argument)`: a cell, or
+`MapPos.None`), written `<Find mymod.well="radius"/>` (`radius` the building's `WorkingRadius`, else a number). A query reads
+the world and may draw `World.Random`, nothing else.
+
+A step kind of your own:
+
+```csharp
+[SlotImplementation("guild.pray")]
+public sealed class Pray : IJobStepKind
+{
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
+        use.Int("ticks", 0) < 1 ? new[] { "ticks must be 1 or more" } : Array.Empty<string>();
+
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step)
+    {
+        state.Cost = state.Timer = step.Parameters!.Int("ticks", 0);
+        state.Phase = 1;
+        return StepOutcome.Running;
+    }
+
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) =>
+        --state.Timer > 0 ? StepOutcome.Running : StepOutcome.Done;
+
+    public int Cost(in WorkContext job, JobStep step) => step.Parameters!.Int("ticks", 0);
+}
+```
+
+The Salzfeld's building panel is the original's production box, chosen from its data (a product, `StockLimit` -1 for the plain one without input slots). The
+Salzfeld's other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a copy of the Oxen Breeding),
+`patches\salzfeld.xml` (its model descriptor in `buildings.xml` and its build-menu icon) and its texts in
+`assets\game\language\<language>\salzfeld.txt` (a building's name is its text key). A behaviour that is no job of steps
+overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each with the original's decision point).
+
+A base game's behaviour is changed in two ways (since 0.4). To **wrap** one for every building that runs it, derive from
+`WorkBehaviourLayer` and register under its name with a constructor that takes `IWorkBehaviour`: every member asks the
+behaviour below (core.game's, or another mod's layer), so you override only what you change and call `base` for the rest:
+
+```csharp
+[SlotImplementation(WorkBehaviourNames.Mining)]             // every woodcutter and stone pit
+public sealed class TiredMiners(IWorkBehaviour below) : WorkBehaviourLayer(below)
+{
+    public override bool Start(in WorkContext job) => job.Village.World.Tick % 2 == 0 && base.Start(job);
+}
+```
+
+To **replace** one, or make a variant of your own, derive from its base class: `ForestingWork`, `MiningWork`,
+`FarmingWork`, `FishingWork`, `HuntingWork` (their template steps `Start(job, movies)`, `UpdateJob(job, movies)`,
+`JobMovie`, `WayBackProgress` protected over `GatheringWork`), `ProducingWork`, `SettlerBreedingWork`, `AnimalBreedingWork`
+(`Produced` over `ProductionWork`), `CatapultWork`, `ScholarWork`, `IdlingWork`, `SacrificeWork`.
+
+### Production and orders
+
+The village's two big decisions are named pieces of core.game (`Core.Game.Village`, `VillageNames`), each the original's
+code in a base class with virtual steps; derive from it and register your class under the same name, with a constructor
+that takes the contract to wrap the piece before it (see "Named pieces stack"):
+
+- `village.production` (`ProductionCycle`, `[SlotImplementation]`): the production cycle of every building whose worker
+  produces: `CanStart` (S 00565bd0), `Start` (S 005657c0: the recipe leaves the input stock and is requested again),
+  `Duration` (S 00565ed0), `Finish` (S 00565f80) with `Products` (what a finished cycle delivers, S 00565990: product slots 0
+  and 1), `RequestInputs` (S 00565a70) and `RebalanceInputs` (S 00565f00). The context carries the building and the recipe
+  the cycle works with (the type's): ask the steps below with another recipe (`base.CanStart(c with { Recipe = other })`)
+  to run the base game's rules over an alternative input;
+- `village.training` (`TrainingCycle`, since 0.4): the cycle of a building that trains soldiers (the barracks, the castle:
+  the casern branches of the same calls, handed to the building's soldier training); its duration and its input rebalance
+  are `village.production`'s, as the original asks the one function of every type. A building type names its cycle
+  (`<Production><Cycle use="mymod.brewery"/></Production>`, `ProductionSection.Cycle`); a type that names none runs
+  `village.training` when it is a `Casern` and `village.production` otherwise, and `village.CycleOf(b)` is the cycle a
+  building runs. A cycle of your own is a piece of the `productionCycle` registry, usually derived from `ProductionCycle`
+  with a parameterless constructor (the bottom of its own name's stack);
+- `village.orders` (`SettlerOrderService`, `[SlotImplementation]`): how the village serves its settler orders (a worker for a
+  workplace, a builder for a site, a soldier for a garrison, a carrier for a street): `FindSupplier` (S 00562280, the
+  military and the expeditions ask it too), `CanSupply` (S 00562440), `Select` (which waiting order the supplier serves
+  first, S 00569430 and for the promotions S 00569290), `Spawn` (S 005624f0) and `Deliver` (where the settler goes,
+  S 00561e20: a settler of a kind of your own goes nowhere until your `Deliver` links him). The order system's loop around
+  them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
+  between two. The categories are a kind (docs/remake/mods.md §14.6): `OrderContext.Category` is the match's
+  `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said. A piece of
+  your own that keeps the original's steps for some orders calls them on `VillageSystem` (since 0.4):
+  `FindSupplierOriginal`, `CanBuildingSupplyOriginal`, `SelectOrderOriginal`, `SelectPromotionOrderOriginal`,
+  `SpawnSettlerForOrderOriginal`, `LinkSettlerToDestinationOriginal` and the order's `TargetFlag`;
+- `transport.goodsOrders` (`GoodsOrderService`, `[SlotImplementation]`; since 0.4): how the transport serves the goods its
+  buildings and ships need, beside `village.orders`: `SelectNeed` (which open need of a good is served first at a goods
+  network, S 00652e00: a store's by age less its stock, a ship's the oldest, a building's by the goods distribution),
+  `HasFreePackage` and `FindFreePackage` (a free package in the network, the nearest to the need's flag, S 006501d0,
+  S 006502d0), `FindSupplier` (the depot that sends the good, S 00557da0) and `PreferPackage` (the free package or a new
+  carrier from the depot, S 00652170's path cost comparison). The dispatcher's loop stays the transport's (every 20th tick,
+  per player, category, good by rank and goods network), and so do the stamp of the chosen need and the marking of the
+  distribution group around `SelectNeed`; `NeedGood` and `NeedBucket` are views. The originals are
+  `transport.SelectNeedOriginal`, `HasFreePackageInNetwork`, `FindNearestFreePackage`, `NearestConnectedSupplier` and
+  `PrefersPackageOriginal`;
+- `village.orderCategory` (`OrderCategoryKind`, `[SlotImplementation]`): a category of orders of your own, a bucket of the
+  order index served after the base game's seven (`Id` 7 or more), its flags choosing the base game's rules; order a settler
+  under it with `village.CreateBuildingOrder(b, good, village.CategoryNamed("mymod.urgent"))`. A save keeps its orders.
+
+The mod `src/Mods/Guild` changes two production chains and the order rules, its counters in `[Saved]` members of
+its system and each sawmill's planks in a component of the sawmill ("Components and panel sections"):
+
+```csharp
+[SlotImplementation(VillageNames.Production)]
+public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(below)
+{
+    public override bool CanStart(in ProductionContext c) =>                 // a pretzel bakery without flour bakes with corn
+        base.CanStart(c) || (OnCorn(c) is { } corn && base.CanStart(c with { Recipe = corn }));
+
+    protected override IReadOnlyList<(RegistryEntry Good, int Amount)> Products(in ProductionContext c)
+    {
+        var products = base.Products(c);                                    // and every third plank of a sawmill brings a wood
+        if (!c.Building.Is("sawMillBav") || !c.World.System<GuildLedger>().CountPlank(c.Building)) return products;
+        return [.. products, (c.World.Registry!.Get("good", "wood"), 1)];
+    }
+    // Start bakes on corn the same way, RequestInputs keeps two corn requested (b.RequestInput(corn, 2))
+}
+
+[SlotImplementation(VillageNames.Orders)]
+public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderService(below)
+{
+    public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)
+    {
+        if (c.Category.Name == OrderCategoryNames.Common)                   // a workshop's builder or worker first
+        {
+            var workshops = orders.Where(o => o.Building is { } b && Guilds.IsWorkshop(b)).ToList();
+            if (workshops.Count > 0 && base.Select(c, workshops, node) is { } first) return first;
+        }
+        return base.Select(c, orders, node);
+    }
+}
+```
+
+What the village does is announced: `ProductsDelivered` (a cycle's goods, after `ProductionChanged`), `SettlerOrderCreated`,
+`SettlerOrderServed` (the order's building, the supplier and the settler) and `SettlerOrderRemoved`, besides the building
+events above. The operations the other systems call are the village's marked surface: `PlaceBuilding`, `RemoveBuilding`,
+`DestroyBuilding`, `TransferBuildingOwnership`, `ConquerBuilding`, `ChangeType`, `StartUpgrade`, `CompleteConstruction`,
+`ActivateTerritory`, `RefreshTerritory`, `ApplyBuildingDamage`, `HealBuilding`, `AddToStock`, `TakeFromStock`, `CollectGoods`,
+`KeepStock`, `ToggleGoodFlag`, `CreateBuildingOrder`, `CreateSlotOrder`, `RemoveOrder`, `CancelAllOrders`,
+`CancelOrdersForGood`, `FindSupplierBuilding`, `GetSupplyStatus`, `SpawnSettlerOfGood`, `SpawnStockedSoldier`,
+`LinkWorker`, `UnlinkWorker`, `LinkBuilder`, `SpawnWorker`, `SetProductionEnabled`, `PostMessage`, `PostMilitaryMessage`;
+a command about a building checks it with `VillageCommandChecks.Exists`. `PlaceBuilding(owner, type, cell, options)` (since
+0.4) chooses the original's branches by its `PlaceOptions`: `BatchEditing` (the editor's and the scripts' placement:
+complete at once, its worker inside, a depot's initial stock or a territory building's first soldier), `QuietTerritory`
+(its land taken without telling anybody, as the map's own buildings take theirs), `KeepGround` (neither the plot nor the
+flag's cell levelled) and `SetUp` (the map editor's world); `PlaceOptions.MapStart` is how a map's own buildings are
+placed. The three-argument form places as a match does, and neither tests the site (`type.CanPlaceAt` does).
+
+### Carriers
+
+How carriers decide is five named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
+in a base class with virtual steps. Derive from the base class and register your class under the same name; with a
+constructor that takes the contract it wraps the piece before it, keeping that one's steps (see "Named pieces stack"), and
+a match records the stack:
+
+- `transport.flagAdmission` (`FlagAdmission`, `[SlotImplementation]`): may a settler put his package down at a flag; refused,
+  he waits before it and the refusals count toward a street carrier giving the package up. Its steps: `CannotTake`,
+  `Refuse` (the blocked count and ticket), `AdmitByTicket`; and `CanDrop`, the drop's own test when the carrier's
+  put-down is done (he keeps the package in his hands when it says no);
+- `transport.nextHop` (`NetNextHop`, `[SlotImplementation]`): a package's next flag toward its target flag; the transport caches the
+  answer per package and asks again when the package is put on a flag or its route is checked again. The context's
+  `Purpose` says whether the answer becomes the package's waypoint (`Route`) or is only looked at (`Probe`), so a
+  router that keeps an account (a load per flag) charges routes only;
+- `transport.returnDepot` (`ReturnDepotChooser`, `[SlotImplementation]`): which depot takes a good nobody ordered (a free package,
+  the unit a giving-up carrier hands back). Override `Accepts` to let a depot refuse a good: the nearest depot that accepts
+  is chosen, and when none does, the nearest of all, so a package never stays without a destination;
+- `transport.choosePackage` (`PackageChooser`, `[SlotImplementation]`): which package a waiting carrier takes from his street's
+  two flags, and which one he takes in exchange for his own;
+- `carrier.street` (`StreetCarrier`, `[SlotImplementation]`): the street carrier's state machine, one virtual handler per
+  state (`OnWaitForPackage`, `OnCarry`, `OnPutDown`, ...). A state of your own is a `ModState` (as the navy's pieces'):
+  enter one from an overridden handler, handle it in an override of `UpdateState` and pass every other state to the base.
+  Waiting before a flag that refused him, `IsRetryDue` says when he asks again (every 10th tick) and `OnRefusedAtFlag`
+  what a refusal leads to (the street swap every 200 ticks in the original).
+
+What the pieces call is the transport's marked surface (`TransportSystem`): `SendOut(depot, good)` sends one unit of a
+depot's stock out with a carrier (it ends at the depot the return-depot choice gives it), `NearestConnectedDepot(flag,
+kind, accepts)`, `ReturnDepotOf`, `TryStreetSwap`, `ComputeNextHop`, `NextHopOf`, `LinkCarried` and the package and flag
+operations; the street net's (`StreetNetSystem`): `FindStreet`, `FindFlagAt`, `GetFlagPathCost`, `BuildStreet`,
+`LinkCarrier`. The mods `src/Mods/WarehouseBan` (a depot refuses a good) and `src/Mods/AntiStall` (an overflow place, the
+sooner swap, a router's account) use them.
+
+```csharp
+[SlotImplementation(TransportNames.FlagAdmission)]                       // planks never lie on a street's own flags
+public sealed class NoPlanksOnStreetFlags(IFlagAdmission below) : FlagAdmission(below)
+{
+    protected override bool CannotTake(in FlagAdmissionContext a) =>
+        base.CannotTake(a) || (!a.Flag.Building.IsValid && a.Package.Good.Key.Contains("plank"));
+}
+```
+
+One object serves every match, so it keeps no state. What your piece remembers (a load per flag, a carrier's timer) lives
+in a system of your mod, keyed by the flag's or the carrier's id, saved and checksummed by it; the piece finds it through
+its context's `Transport.World.System<T>()`.
+
+### Settler classes
+
+What a settler is, its state machine and its saved state, is its **settler class**, named by its profession's good:
+`<Good key="heralds.herald" Type="Settler" SettlerType="Npc" SettlerClass="heralds.herald"/>`. A good that names none is
+made of the base class of its `SettlerType`, as the original makes them (`settler.worker`, `settler.constructor`,
+`settler.carrier`, `settler.soldier`, `settler.specialist`, `settler.npc`, which core.game registers); `SettlerType` stays the
+list the settler is in (`Npc` for a figure of its own: the village orders a tribe's workers, builders, carriers and soldiers
+as their base classes). The class is registered with `[SlotImplementation("name")]` and makes the settler; the settler derives
+from `NamedSettler`, which gives it the whole base of a walking figure (leaving the building it was made in, going home,
+dying) and asks your `UpdateState(state)` every tick it is active. The mod `src/Mods/Heralds` is a
+herald who walks from flag to flag of his owner's buildings and calls at each:
+
+```csharp
+[SlotImplementation("heralds.herald")]
+public sealed class HeraldClass : ISettlerClass
+{
+    public Settler Create(in SettlerInit init) => new Herald(init);
+}
+
+public sealed class Herald(SettlerInit init) : NamedSettler(init)
+{
+    static readonly ModState Walking = new("heralds.walking"), Calling = new("heralds.calling");   // by name
+
+    [Saved] public EntityId Target = EntityId.None;                          // saved with him, loaded, checksummed
+    [Saved] public int Calls;
+
+    protected override void UpdateState(int state)
+    {
+        if (state == SettlerStates.Ready) WalkOn();                          // he has left the building he was hired at
+        else if (state == Walking && !IsWalking) Act(ActionKinds.Work, 30, Calling);
+        else if (state == Calling && !IsActing) { Calls++; WalkOn(); }
+    }
+
+    void WalkOn() { /* the next building's flag: Target = b.Id; if (!WalkTo(b.Flag()!.Cell, Walking)) GoHome(); */ }
+}
+```
+
+The steps: `WalkTo(cell, state)` (a walk over the map; `IsWalking` while it lasts; false when no path starts), `Act(kind,
+ticks, state)` (the action timer and its clip, `IsActing`), `GoHome()` (the job lost: home to the nearest depot, where he
+enters and is gone), `Kill()`. The movies of the base game (`Core.Game.Settlers.Kernels`: `MoveToPosition`,
+`MoveToStreetPosition`, `EnterBuilding`, `LeaveBuilding`, ...) are there for more; save what a movie of yours keeps in
+`SaveOwn`, `LoadOwn` and `WriteOwnChecksum`. A settler of your class is made wherever the game makes one of its profession:
+`World.SpawnSettler(good, player, cell)` or `building.SpawnSettler(good)` from your command, a map script's
+`se_createSettler`, and a save reads it back by the class its profession names. A good that names a class no loaded mod
+registers stops the load naming the good. A class under a base name wraps or replaces it (see "Named pieces stack"). What
+the screen shows of a mod's profession (its figure, its animations) is the presentation's data, as for the base game's.
+
+To change one of the base game's own settlers, derive from its class (since 0.4): `Worker`, `Carrier`, `Constructor`,
+`Specialist`, `Npc` and `Soldier` are open, each with a constructor that takes the `SettlerInit`. Register your class under
+the base name (`settler.worker` replaces every worker of the match) or under a name of your own that a good names; override
+`UpdateClass()` and call `base.UpdateClass()` for the base game's job, and the class's slots (`HasNotArrived`,
+`IsInWorkCycle`, `OnEnteredBuilding`, ...) as you need. `[Saved]` members and `SaveOwn`/`LoadOwn`/`WriteOwnChecksum` are
+saved and checksummed as for a `NamedSettler`, in a block after the base class's record:
+
+```csharp
+[SlotImplementation(SettlerClassNames.Worker)]
+public sealed class TiredWorkerClass : ISettlerClass
+{
+    public Settler Create(in SettlerInit init) => new TiredWorker(init);
+}
+
+public sealed class TiredWorker(SettlerInit init) : Worker(init)
+{
+    [Saved] public int Works;                                                // saved, loaded, checksummed
+
+    protected override void UpdateClass()
+    {
+        if (State == SettlerStates.Work && Timer.RanOut) Works++;
+        base.UpdateClass();                                                  // the base game's job
+    }
+}
+```
+
+What the figure faces and follows is a member every class answers (since 0.4): `WorkTarget`, `WorkDeposit`,
+`WorksAtDeposit`, `WorkAnimSpeed`, `SiteTarget`, `CarrierStreet`, `OpponentPosition` and `PresentInBuilding` (the base answers
+none; the worker, builder, carrier and soldier answer theirs), read by `ISettlerWorkView` and by the settler's render inputs.
+Override what your class's figure shows, call `MarkRenderInputs()` where you write what an answer reads, and say in
+`RenderInputsFollowMovement` (with `base.RenderInputsFollowMovement ||`) when an answer follows something that moves on its
+own; with `World.CheckRenderInputMarks` on, a test of yours finds a write without its mark:
+
+```csharp
+public sealed class Surveyor(SettlerInit init) : NamedSettler(init)
+{
+    [Saved] public MapPos Surveyed = MapPos.None;
+
+    public void Survey(MapPos cell) { Surveyed = cell; MarkRenderInputs(); }
+
+    public override FinePos? WorkTarget => Surveyed.IsNone ? null : new FinePos(Surveyed.X * 64, Surveyed.Y * 64);
+
+    protected override void UpdateState(int state) { }
+}
+```
+
+### Animals
+
+What an animal does each tick is a named piece of core.game (`Core.Game.Entities`, since 0.4): `animal.wild` (`WildAnimal`,
+registry `animalBehaviour`, `AnimalBehaviourNames`), the original's state machine (`NResources::Animal::Update` S 005420c0)
+with one virtual handler per state: `OnIdle`, `OnWantsToRoam` (the roam scheduler, then `Roam`, the roam search),
+`OnWalking`, `OnDying`, `OnJustSpawned`, `OnDisappearing` (true: the animal is erased). Register a class under
+`animal.wild` to change every animal of the original's data (with a constructor taking `IAnimalBehaviour` it wraps the one
+before it and keeps that one's steps), or under a name of your own that an animal type names in its definition
+(`<Behaviour use="mymod.herd"/>`, `AnimalDef.Behaviour`). A state of your own is a `ModState`: enter it from an overridden
+handler (`ResourceSystem.SetAnimalState` announces it as a state change), handle it in an override of `UpdateState` and pass
+every other state to the base; what it needs to count lives on the animal (`Counter`, `TimeStamp`) or in a component of
+the animal. What the steps call is the resource system's marked surface: `UpdateMovement`, `StartWalk`, `Roam`,
+`AnimalsAt`, `AnimalTime`, `Kill`, `SpawnAnimal`, `EraseAnimal`, the roam scheduler's `RoamTurn` and
+`RoamSearchesThisTick`.
+
+```csharp
+[SlotImplementation(AnimalBehaviourNames.Wild)]                         // an animal grazes where its walk ended
+public sealed class GrazingAnimal(IAnimalBehaviour below) : WildAnimal(below)
+{
+    public static readonly ModState Grazing = new("mymod.grazing");
+
+    protected override void OnWalking(in AnimalContext c)
+    {
+        base.OnWalking(c);
+        if (c.Animal.State == AnimalStates.Idle) c.Resources.SetAnimalState(c.Animal, Grazing);
+    }
+
+    protected override bool UpdateState(in AnimalContext c, int state)
+    {
+        if (state != Grazing) return base.UpdateState(c, state);
+        if (--c.Animal.Counter < 0) (c.Animal.Counter, c.Animal.State) = (0, AnimalStates.Idle);
+        return false;
+    }
+}
+```
+
+### Placement rules
+
+Where a building may stand beyond the original's site check is data: `BuildingDef.Placement.Rules` lists rules by name
+with parameters (`<Rule use="placement.nearWater" distance="6"/>` in XML, `new SlotUse("placement.nearWater", ("distance",
+"6"))` in C#), and every rule must allow a site. The place command, upgrades and build mode (the cursor's mark, the
+build menu at a cell) all ask the same check, and so does the computer player when it picks a site. core.game registers `placement.nearWater(distance)`: a shore cell within
+`distance` cells of the building's entrance over walkable ground. A rule of your own is a class in your simulation
+assembly:
+
+```csharp
+[SlotImplementation("vikings.onContinent")]             // <Rule use="vikings.onContinent" continent="2"/>
+public sealed class OnContinent : IPlacementRule
+{
+    public IEnumerable<string> CheckParameters(SlotUse use) =>
+        use.Get("continent") is null ? new[] { "the parameter continent is missing" } : Array.Empty<string>();
+
+    public bool Allows(in PlacementSite site) =>
+        site.World.Map is { } map && map.ContinentAt(site.Cell) == site.Use.Int("continent", 0);
+}
+```
+
+A rule reads the world and changes nothing, draws no random number and keeps no state. A building that names a rule no
+loaded mod registers, or parameters its rule refuses, stops the load naming the building. A rule under a name another
+mod registers wraps it or replaces it (see "Named pieces stack"); a match records which mods' rules ran.
+
+### Placement classes (since 0.4)
+
+The shape of a plot and the ground it needs are its **placement class**, a kind (`placement.class`, `IPlacementClass`). A
+building type fits the classes whose bits its size mask (`BuildingDef.Size`, `bp_setSize`) carries; the base game's five are
+the original's: `placement.class.small` (bit 0x1), `medium` (0x2), `large` (0x4, four cells), `mine` (0x8) and `ship` (0x10,
+a ship site), so the original's `SizeSmall` 7 fits every land plot and `SizeLarge` 4 the large one; the military bit 0x40 keeps
+a type four cells from a territory building. A class of your own takes an id of 7 to 30, and your building carries its bit:
+
+```csharp
+[SlotImplementation("terraces.class.terrace")]                // <Building key="terraceHouse" size="128" .../>
+public sealed class Terrace : PlacementClassKind
+{
+    public override int Id => 7;                                // bit 0x80
+    public override IReadOnlyList<int> FootprintSteps => [3];   // the anchor and its west neighbour
+    public override int NeighbourAverageRadius => 1;            // the six neighbours' slopes against the average of radius 1
+    public override int SlopeLimit => 4;                        // any slope class
+}
+```
+
+A class says its footprint (a walk of directions from the anchor), the ground bits its cells and its entrance flag cell need
+or must not carry, its slope tests (the neighbours', a ring's, a levelled spiral's, each with its radius, and the limit), a
+clearance radius kept free of other cleared classes' anchors, the shore test, and whether its sites build ships. The
+construction flags of a cell carry its plot (its own bit) wherever it fits, the computer players and the build menu test a
+type against them (`PlacementClassSet.FitsFlags`), and the footprints come from the class (`map.PlacementClasses.Footprint(
+anchor, size)`). What a type needs beyond its class's ground is a placement rule. The build menu shows a class of your own on
+none of its five tabs yet.
+
+### Street kinds (since 0.4)
+
+What a street is comes from its **street kind**, a kind (`net.streetKind`, `IStreetKind`, `StreetKindPiece`). A street
+stores its kind's number as its `StreetType` (saved as that int); the base game's four are the original's:
+`net.streetKind.land` (0), `upgraded` (1, paved, a second carrier), `water` (2, rowed) and `sea` (3, a ship route). The net,
+the transport and the settlers read a street's kind (`street.StreetKind`, `net.StreetKinds`), never its number. A kind of your
+own takes an id of 4 to 255:
+
+```csharp
+[SlotImplementation("causeways.streetKind.causeway")]
+public sealed class Causeway : StreetKindPiece                  // a carried land street by default
+{
+    public override int Id => 4;                                // (StreetType)4
+    public override float SpeedFactor => 1.25f;                 // its carriers walk a quarter faster on it
+    public override string? UpgradesTo => StreetKindNames.Upgraded;
+}
+```
+
+A kind says whether it orders carriers and a second one, runs over water, is a ship route (off the map), levels the ground
+along it, takes flags (a flag on it splits it; `net.streetSplit` keeps the kind of a street that takes flags), what it becomes
+when it is busy (`net.streetUpgrade` asks only for a kind that has an upgrade), the factor on its carriers' speed, and the
+search it is built with: one of `net.streetSearch` (`IStreetSearchRule`, the base game's land, water and sea searches, or
+your own over `StreetSearch`'s parameters). Build one with `net.BuildStreet(player, path, (StreetType)4)` or the planner's
+`BuildStreet(cell, (StreetType)4)`; the player's street command builds land and water streets only. The presentation draws
+a street of your kind by its look in `visuals/streets.xml` under the kind's name (a patch:
+`<Add xpath="/StreetLooks"><Look kind="causeways.streetKind.causeway" paved="true" texture="causeways/causeway.dds"/></Add>`;
+the flags are `drawn`, `strip`, `paved`, `texture`, `normal`, `buoys`, `atSeaLevel` and `boat`), without one by the
+document's `<Default>`, a land street.
+
 ### Sacrifice effects
 
 What a sacrifice does is its **effects**, each code registered by name. The original's effect table
@@ -1325,11 +1787,28 @@ original's test reads, read before the rule is asked: `sacrifice.order` (`Sacrif
 `Paid`, `CoolingDown`, `RunsOne`, `HasEnemy`, `Locked`; S 00560f20), `sacrifice.abort` (`SacrificeAbortQuery`: `Running`,
 `Ordered`, `Abortable`, `Spent`, `Automatic`; S 00560ed0) and `sacrifice.research` (`SacrificeResearchQuery`:
 `ResearchRunning`, `Researched`; S 005610c0). Each answers 0 for yes or the original's first reason (the codes in the
-interface's doc comment); a layer refuses with a code of its own above 100 (the commands refuse it as `sacrifice-refused`)
-or asks the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)`
+interface's doc comment); a layer refuses with a code of its own above 100 and names its text key in `RefusalText(code)`
+(`base.RefusalText(code)` for the others): the commands refuse such a code as `sacrifice-refused` with that key as
+`CommandResult.Text`, and the interface shows the same key, through `ISacrificesView.RefusalText(check, code)`, as the
+sacrifice bar's tooltip (start), the action buttons' failure text (start, abort: `SelectionAction.FailureOf`, after the
+layout's `<Name>_<code>`) and the temple box's sacrifice button tooltip (order). The original's codes keep the layouts'
+texts whatever a layer names for them; a code without a text shows what it did before (the bar's icon only, the action's
+own tooltip), and a key without a translation shows as the key, as every text does. A layer may also
+ask the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)`
 with `base.CanStart(q with { Paid = true })` starts an order without its cost. Every caller asks through the sacrifice
 system (`CheckCanOrder`, `CheckCanStart`, `AbortOrCancelBlockReason`, `ResearchState`): the commands, the automatic start
 of an ordered olympic flame, the computer players, the map scripts and the interface's buttons.
+
+Who a sacrifice may be aimed at is the rule `sacrifice.targets` (since 0.4; `ISacrificeTargetRule.MayTarget` over
+`SacrificeTargetQuery`: `Entry`, `Def`, `Owner`, `Candidate`, `IsEnemy`). The base game's (`CoreGameSacrificeTargets`) is
+the original's: a sacrifice aimed at enemies (`Target="Enemies"`) at any enemy of the owner, one aimed at the owner at the owner.
+A definition may name a group of its own in `TargetGroup` (`<Sacrifice TargetGroup="allies" …>`), which only your layer
+reads; `Target` still says whether the sacrifice is aimed at others (whose owner chooses a target and who is told). While a
+mod layers the rule, the order and start checks' `HasEnemy` is "has a player the rule allows", an automatic temple waits for
+an allowed target, the start command refuses another (`target-refused`) and the target chooser offers the players the rule
+allows; `SacrificeSystem.MayTarget(owner, entry, candidate)` asks it. The computer players' base policy
+(`ai.sacrificePolicy`) takes its candidates through the same rule (`AiSacrificeState.MayAimAt`, `HasTarget`): a player the
+rule allows in place of an enemy, so a computer player aims only where the start accepts.
 
 ### Ships
 
@@ -1704,95 +2183,6 @@ public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLaye
 }
 ```
 
-### Players and the match (since 0.4)
-
-The player table (`Core.Game.PlayerTable`, the system `core.game.players`) holds eight slots and the neutral player. Who is
-whose enemy is the rule `players.hostility` (`IHostilityRule`, core.game's `CoreGameHostility`): `IsEnemy` answers
-`Player.IsEnemyOf` (the victory rules, attack and catapult targets, sea attacks, sacrifice targets, the computer players),
-`SharesSight` answers `Player.SharesSightWith` (the shared exploration of `MapSystem.ExploreArea`, the spotting of
-`RevealAllies` and `ChangeTeam`). The original has one formula for both, `Player::IsEnemyOf` S 005be280: another team, or no
-team, and the base game keeps it.
-
-Beside the teams the table keeps a **relation** per pair of slots (`PlayerRelation`: `ByTeam`, the original's and every
-pair's at the start; `Hostile`, `Allied`, `Truce`; or one of your own by name, `PlayerRelation.Named("mymod.vassal")`), set
-for both players with `players.SetRelation(a, b, relation)` and read with `RelationOf(a, b)`, `IsEnemy(a, b)`,
-`SharesSight(a, b)`. A relation is saved with the players (their record tails) and hashed, only while one is set; a change
-is the event `PlayerRelationChanged`, a team change `PlayerTeamChanged`. Setting a relation changes who is an enemy at once;
-what the players have seen stays, the sight is shared from their next exploration on, and `RevealAllies()` marks the
-players that share it now as spotted. The interface reads the answer per slot from the players' rows
-(`PlayerRow.Enemies`, `IsEnemyOf`).
-
-A relation of your own means what your layer of the rule says; the base game reads it as `ByTeam`:
-
-```csharp
-[SlotImplementation]
-public sealed class Vassals(IHostilityRule below) : HostilityLayer(below)
-{
-    public static PlayerRelation Vassal => PlayerRelation.Named("mymod.vassal");
-
-    public override bool IsEnemy(in HostilityQuery q) => q.Relation != Vassal && base.IsEnemy(q);
-    public override bool SharesSight(in HostilityQuery q) => q.Relation != Vassal && base.SharesSight(q);
-}
-```
-
-The table asks the rule only while a mod layers it or a relation is set; a match of the base game computes the formula and
-records nothing new. The base game's `SharesSight` answers from its own `IsEnemy`: a layer that changes who is an enemy and
-wants the sight to follow overrides both.
-
-**A player's start.** What the start resources of the set-up mean beyond the level is the rule `players.startLevel`
-(`IStartLevelRule`, core.game's `CoreGameStartLevel`): `GetsStartBonus` (the tribe's bonus list in the start stock,
-`Player::IsStateDefault` S 005be350: a computer at level 3, anyone else at 0 or 1) and `MinesNeedFood`
-(`Player::IsStateNotDefault` S 005be330), asked by `Player.GetsStartBonus` and `Player.MinesNeedFood` with the slot, its kind
-as every machine sees it and its level (`StartLevelQuery`). The village's mines still decide their food from the owner's kind
-and level, not from `MinesNeedFood` (docs/known-bugs.md). Where and with what each player of a new game starts is the rule
-`match.playerStart` (`IPlayerStartRule.Plan`, core.game's `CoreGamePlayerStart`): the query carries the slot, kind, tribe,
-level and the original's plan (`StartPlan`: the position, the start building type, the map's goods for the tribe, the bonus
-list; `Game_CreatePlayersFromDescriptor` S 005abb60 step 7, `Depot::AddInitialStock` S 0055b020); the answer is where the
-computer player starts and what the start building's depot holds. A plan outside the map, or a start building that is no
-building type, is refused. Each start is the event `PlayerStarted`.
-
-**Running short.** What a player is warned of running short of is the rule `players.lowStock` (`ILowStockRule`, core.game's
-`CoreGameLowStock`; `Player::Update` S 005bf8a0 phase 10): `Goods` lists the goods with their thresholds (`!low resources`
-for each whose building and mobile stocks together hold fewer; the original's: the costs of the tribe's construction good from
-20 down by 10, then the worker tool at 5, `PlayerTable.LowResourceThresholds`) and `Soldiers` the stocked soldiers below
-which `!low soldiers` is posted (the original's 5). The table asks it once per player and tribe and keeps the answer
-(`players.LowStockOf(player)`); the warnings' timing stays the original's.
-
-**Handing a realm over.** `players.TransferAssets(from, to)` gives everything of one active player to another, as the map
-scripts' `logic.pl_changePlayer` does (`NLogic::System::TransferPlayerAssets` S 00529040): the buildings change hands, the
-settlers of `from` are removed, its flags and land streets are laid again for `to` (each street with a new carrier,
-`StreetNetSystem.SpawnCarrier`, `NNet::Street::SpawnCarrier` S 00668be0), its ships change hands; then the event
-`PlayerAssetsTransferred`.
-
-**Cinematics.** While a campaign map's cinematic screen is open, the systems with the capability `ICinematicPause`
-(`Core.Game.MapScript`, `[Capability]`) stand still: `GameCinematic.Begin(world)` and `End(world)` call each one's
-`BeginCinematic` and `EndCinematic` in tick order (`nGame::System::BeginCinematic` S 00782b60, `EndCinematic` S 00782bb0:
-core.game's computer players, sacrifices and chests). A system of yours that should wait too implements it:
-
-```csharp
-[SimSystem("mymod.raids", After = "core.game.military")]
-public sealed class Raids : SimSystem, ICinematicPause
-{
-    [Saved] public bool Paused;
-
-    public void BeginCinematic() => Paused = true;
-    public void EndCinematic() => Paused = false;
-    public override void Update() { if (!Paused) { /* … */ } }
-}
-```
-
-```csharp
-[SlotImplementation]
-public sealed class ExtraPlanks(IPlayerStartRule below) : PlayerStartLayer(below)
-{
-    public override StartPlan Plan(in PlayerStartQuery q)
-    {
-        var plan = base.Plan(q);
-        return q.Kind == SlotKind.Computer ? plan : plan with { InitialGoods = [.. plan.InitialGoods, (PlankId, 10)] };
-    }
-}
-```
-
 ### Victory conditions
 
 How a match is won is a **victory condition** (`Core.Game.Victory.IVictoryCondition`), registered by name with
@@ -1849,201 +2239,17 @@ headless `world --victory=hill.hold`), and core.game's rule runs the named condi
 unless a map script makes the match a scenario; no rule of your own is needed. A rule like `HillMatches` above is for a
 condition that should run whatever the lobby chose.
 
-### Computer players
-
-The computer players' decisions a mod changes are game rules of `Core.Game.AI` (see "Game rules"): `ai.goodPriority`
-(`IAiGoodPriorityRule`, how much a good is worth building: the good's `gp_setAiPriority` weight for the tribe, a good with 0
-is never built), `ai.producer` (`IAiProducerRule`, which building type builds a good: the first of the tribe that produces
-it), `ai.attack` (`IAiAttackRule`: `TooWeak`, then after the mode's draw `Attacks`, with the strength ratio, the mode
-factor and both players' strengths), `ai.strength` (`IAiStrengthRule`: one soldier's worth and the ratio of two tallied
-sides), `ai.siteScore` (`Core.Game.AI.Construction.IAiSiteScoreRule`, since 0.4: how good a site is for a building type,
-the score the place search ranks its candidates by and the demolition tests; the query carries the original's score,
-`ComputerPlayerSystem.ScoreSite`) and `ai.streetKind` (`Core.Game.AI.Streets.IAiStreetKindRule`, since 0.4: the kind of
-street a computer player lays, the plan's land or water street in the base game; a mod's `net.streetKind` laid by the
-computer players) and `ai.buildingRole` (`Core.Game.AI.Economy.IAiBuildingRoleRule`, since 0.4: whether a building type
-has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shipyard`, `plainDepot`, `hunter`,
-`gatherer`, `fisher`, `planter`, `sacrifice`; the base game answers the original's tests, so a mod's building of its own
-placement class is the computer players' mine where its layer says so) and `ai.profile` (`Core.Game.AI.IAiProfileRule`, since
-0.4: which AI profile a computer slot of a new match plays, by its key; the query carries the slot, its level, the tribe, the
-map type and the level's profile, which the base game plays; a per-slot choice is a slot setting of the layer, the set-up's
-value for each slot; a key no profile has plays the level's, with a warning). Four pure rules carry the original's formulas
-(since 0.4, each asked only while a mod layers it, the base class's `Original` the formula the base game runs):
-`ai.constructionScore` (`Core.Game.AI.Needs.IAiConstructionScoreRule`: how much a computer player wants another producer of
-a good, S 00593190), `ai.militaryRanking` (`Core.Game.AI.Expansion.IAiMilitaryRankingRule`: which building types are its
-military buildings and in which order, S 005a8310), `ai.siteRank` (`IAiSiteRankRule`: the rank of military building it
-wants at a site, from the facts the original weighs, S 005a8040; `CoreGameAiSiteRank`'s limits are properties a derived
-class changes) and `ai.soldierKind` (`Core.Game.AI.Military.IAiSoldierKindRule`: the soldier kind a military building should
-hold, the draw passed in, S 0059f370). Three of the computer players' decisions are pieces by name (since 0.4; derive from the base class
-and register it under the base name, or wrap the one below): the build order (`Core.Game.AI.Needs.IAiBuildOrder`,
-`AiBuildOrder` under `ai.buildOrder`: when a stage goes on, its needs, the growth's period and quota, S 0058d370), the attack
-targeting (`Core.Game.AI.Military.IAiAttackTargeting`, `AiAttackTargeting` under `ai.attackTargeting`: the target players, an
-area's worth, its radius, the candidates' key, S 005a8750 and S 005a0dd0) and the sacrifice policy
-(`Core.Game.AI.Sacrifices.IAiSacrificePolicy`, `AiSacrificePolicy` under `ai.sacrificePolicy`: whether a sacrifice is usable,
-its category's condition and the players it may be aimed at, the draw staying the game's, S 0059ce50, S 0059cb10, S 0059d120).
-A sacrifice effect names the good it gives (`ISacrificeEffect.GivenGood`), which the computer players score it by.
-A good's roles go by name as well
-(`AiGoodRolesDef.Has`: the original's `timber`, `stone`, `fish`, `ship` by their flags, a mod's own in `Names`), and the
-tribe finders take both names (`EconomyTribe.FindBuildingWithRole`, `FindProducerOfResource`, `FindPlanterOf`,
-`FirstGoodWithRole`) over the registry view `AiData` (`AiPlayer.Data`). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
-the player wants it: `World.ComputerPlayer(i)` (null without a computer player in the slot) and `ai.Want(good)`, a need as
-the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
-scripts' `logic.ai_disable`. The mod `src/Mods/Hill` makes the computer players build its banner weaver.
-
-Where a computer player expands is the oldest request of its **expansion producers** (`ai.expansionProducer`,
-`Core.Game.AI.Expansion.IExpansionProducer`, a kind: docs/remake/mods.md §14.6): core.game's four are the original's sources
-1 resources, 2 cells, 3 need arrangement, 4 the attack's fallback (`ExpansionProducerNames`). A producer of your own takes an
-id of 5 or more, is asked after them every 29 ticks (`TargetOf(player)`: its request for the player, kind 0 none, 1 towards,
-2 at, 3 anywhere, with its position and time; strictly older wins) and is told the result of its request
-(`Finish(player, succeeded)`, where it drops the request); it keeps its requests per player where it likes (a component, a
-mod state). The match's producers are `ComputerPlayerSystem.ExpansionProducers`.
-
-What a computer player builds next is the best request of its **order owners** (`aiOrderOwner`,
-`Core.Game.AI.Construction.IAiOrderOwner`, since 0.4, a kind): every 50 ticks without an active order its construction
-system polls them in their order, scores each valid request `(now − timestamp) · priority` and builds the strictly best one.
-core.game's nine are the original's modules in its order, `ai.order.forester` 4, `.ships` 7, `.hunter` 8, `.needs` 2,
-`.depots` 1, `.clearing` 6, `.militaryBuildings` 3, `.catapults` 5, `.casern` 9 (`AiOrderOwnerNames`), each polled by every
-computer player; a class under one of the names wraps it (derive from `AiOrderOwner`, its constructor takes
-`IAiOrderOwner`, and call `base.RequestOf`). An owner of your own takes an id above 9, gives the player's request
-(`RequestOf(player)`: a `ConstructionOrder` by cell or by position and radius, `IsValid` false for none), is told where its
-building stands (`Placed`) or why the order ended (`Finished(player, couldNotAfford)`), and keeps its request per player in
-saved state of its own (a component, a `[Saved]` member). It is polled after the nine by the computer players whose profile
-lists it (`<AiProfile key="ai_strong"><OrderOwners><frontier.towers/></OrderOwners></AiProfile>`, `AiProfileDef.OrderOwners`);
-a save keeps the active owner by its id. `ConstructionSystem.Owners` is a player's list, `ComputerPlayerSystem.BaseOrderOwners`
-the match's nine.
-
-What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
-core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
-`ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`,
-`ai.sacrifices` (`AiTaskNames`). Five of them run several of the original's functions, each as a **step** of its own
-(`AiTaskNames.StepsOf`), in the original's order and with its period from the profile (`AiProfileDef.Periods`):
-`ai.cells` runs `ai.cells.fullMarks`, `.expansion`, `.depotCreation`, `.validator`, `.clearing`; `ai.expansion` runs
-`ai.expansion.resourceTarget`, `.requests`; `ai.military` runs `ai.military.creation`, `.allocation`, `.attack`, `.soldiers`,
-`.catapults`, `.catapultProduction`, `.weapons`, `.coins`, `.upgrade`, `.casern`, `.attackWatches`, `.limiter`;
-`ai.construction` runs `ai.construction.streets`, `.streetOptimizer`, `.routeOptimizer`, `.forester`, `.ships`,
-`.sacrificeSite`, `.orders`; `ai.economy` runs `ai.economy.lockSmith`, `.foodArrangement`, `.goodsArrangement`,
-`.productionControl`. A class with `[SlotImplementation("name")]` under a task or a step wraps it (its constructor takes
-`IAiTask`; derive from `AiTask` and call `base.Run`) or replaces it: a mod leaves out the free tool by replacing
-`ai.economy.lockSmith` alone, and the other economy steps go on. A task that replaces a whole bundled task runs its steps
-only when it calls `c.Player.RunSteps(task, c)`. A task of your own runs for the computer players whose **profile** names
-it, right after the base task or step its attribute names (`AiTaskAfter(AiTaskNames.Military)`, or
-`AiTaskAfter(AiTaskNames.MilitaryAttack)` to run inside the military right after its attack; after the last base task
-without one), with the element's attributes as that profile's preferences, so each AI personality decides in data what it
-does and how eagerly:
-
-```xml
-<Update kind="aiProfile" key="…">
-  <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
-</Update>
-```
-
-```csharp
-[SlotImplementation("towers.upgrade"), AiTaskAfter(AiTaskNames.Military)]
-public sealed class UpgradeTowers : AiTask
-{
-    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
-        use.Int("every", 31) < 1 ? new[] { "every must be 1 or more" } : Array.Empty<string>();
-
-    public override void Run(in AiTaskContext c)
-    {
-        if (!c.Every(c.Use.Int("every", 31))) return;               // the player's own count, as the original's steps
-        foreach (var b in c.Player.Village.TerritoryBuildings)
-            if (c.Player.TryUpgrade(b)) return;                       // the original's test: own, upgradable, cost in stock
-    }
-}
-```
-
-A task runs inside the tick like the base ones: it reads and changes the world through its systems and draws only the
-world's random generator, so every machine of a match runs it the same. One object serves every player and match; what it
-remembers goes into a system of your mod with `[Saved]` members. The load checks each profile's tasks (a name some mod
-registers, its parameters by `CheckParameters`). The base game's computer players upgrade on their own too, as the
-original's do: every 37 ticks one territory building whose type ranks below what its site calls for, when the stock holds
-the upgrade twice (`MilitaryUpgrade`).
-
-They sacrifice as the original's do (`ai.sacrifices`, every 647 ticks while `logic.ai_enableSacrifices` leaves it on): at
-their first idle sacrifice building they order the best scored good exchange, then a favourite of their profile
-(`<Favorites>` with its weight) or a random sacrifice of the map's list, researching first what needs research, and start
-what is delivered, a sacrifice aimed at enemies against a random one. A sacrifice a mod offers to a tribe
-(`TribeDef.OfferedSacrifices`) is in their choice too. A task of your own reuses the steps of
-`ai.SacrificeManager` (`TryOrder(id, building)` orders as they do, `State.CanUse`, `State.Score`, `StartReady()`).
-
-**Computer levels** (since 0.3.1) are AI profiles too. A profile whose `LevelText` names it is offered as level `Level`
-wherever a computer player is chosen (the free game's rows, a multiplayer room, the map editor's start positions), in the
-order of the levels; a player slot stores the level's number and plays its profile (`Sadk.Engine.Content.AiLevels`).
-core.game's data gives the original's three their levels (`ai_weak` 0 `!CPU Easy`, `ai_normal` 1 `!CPU Medium`,
-`ai_strong` 2 `!CPU Hard`), so a new level is data alone: a profile with the next free level, its text, and its players'
-names and avatars as the original's levels have them (the text keys `<tribe>_AI_<level>_<slot>` for slots 0 to 7, the
-avatar `game/npc/<tribe><level + 1>.xml`, `Bavarian4` for level 3).
-
-```xml
-<Defs>
-  <!-- a copy of ai_strong (defined before any mod's updates, so without the levels core.game gives in its updates) -->
-  <AiProfile key="master.master" parent="ai_strong" Name="Master" Level="3" LevelText="!CPU Master" MilitaryMode="Aggressive">
-    <AttackLimiter Delay="600" DelayRandom="600" AttackCount="5" AttackCountRandom="3"/>
-    <Tasks><Add use="towers.upgrade" every="31"/></Tasks>
-  </AiProfile>
-</Defs>
-```
-
-Of two profiles with one level the one defined later is offered; an `<Update>` with `LevelText=""` withdraws a level. A level
-that a save or a map names and no loaded mod offers plays the lowest level's profile, as the original plays its weakest for
-any level it does not know. Code that gives something to every level from Hard up asks `AiLevels.Of(ctx.Registry)` in its data
-stage's `Updates`, where every mod's profiles are defined, rather than a profile's name:
-
-```csharp
-public void Updates(DataStageContext ctx)
-{
-    foreach (var level in AiLevels.Of(ctx.Registry))
-        if (level.Level >= 2) level.Definition.Tasks.Add(new SlotUse("aiimprovements.noBackoff"));
-}
-```
-
-### Map-script functions and statistics series
-
-A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
-its `OnLoad`: a class derived from `Core.Game.MapScript.MapScriptLibrary` with `[LuaLibrary("logic")]` and `[LuaFunction]`
-methods (`LuaResult Name(LuaArgs a)`, a `BindingClass` that says what it does). The table keeps every function of the
-original's; one of the same name replaces only that function. `ctx.AddLuaLibrary` installs a table of the mod's own (and
-replaces a library of the same name whole).
-
-```csharp
-[LuaLibrary("logic")]
-public sealed class HillFunctions : MapScriptLibrary
-{
-    [LuaFunction("hill_getHeldTicks", Class = BindingClass.Query)]
-    public LuaResult HeldTicks(LuaArgs a) =>
-        IsSlot(a.Int(0)) ? LuaResult.Of(Held.Of(World, a.Int(0))) : LuaResult.None;
-}
-```
-
-A statistics series is a kind of the statistics (registry `statistics.series`, `Core.Game.Statistics.IStatisticSeries`):
-a class derived from `StatisticSeriesKind` under a name of your own, with an id of 8 or more (the base game's eight are the
-original's 0..7, `StatisticSeriesNames`). Once per 600-tick period at its `Phase` the statistics sample it for every player
-with active statistics, keep the samples beside the original's series (saved in the records' tail, so the base game's saves
-do not change) and announce each one (`StatisticsSampled` with the series' id). `StatisticsSystem.Series` lists a match's
-series, `IStatisticsView.Series(player, id)` reads one. The system, a player's statistics (`statistics[player]`:
-`KillCount`, `CoinCount`, `RegionSize`, the goods' `History`) and the buildings' productivity table
-(`StatisticsSystem.Productivity`: `Get`, `RegisterEvent`, `Reset`) are marked since 0.4; a mod feeds the counters through
-`AddGoodAmount` and `AddKill`.
-
-```csharp
-[SlotImplementation("hill.held")]
-public sealed class HeldTicksStatistic : StatisticSeriesKind
-{
-    public override int Id => 8;
-    public override int Phase => 4;                       // with the productivity
-    protected override int Sample(World world, int player) => Held.Of(world, player);
-}
-```
-
-The statistics screen draws the original's eight; a mod's series is in the simulation and its view, not yet on the screen.
-
 ### Projectile ends
 
 What a projectile does where it lands is a kind (registry `military.projectileEnd`, `Core.Game.Military.IProjectileEnd`):
 the base game's three are the original's target kinds, a settler 0, a building 1 and a position 2 (`ProjectileEndNames`). A
 class derived from `ProjectileEndKind` under a name of your own, with an id of 3 or more, lands the projectiles shot with it
-(`military.ProjectileList.ShootAt(building, cell, damage, ProjectileType.Arrow, "firestorm.burn")`); it may reuse the base
-landings (`ProjectileList.LandOnSettler`, `LandOnBuilding`). The projectile is saved with its end's id.
+from a building at a cell, a settler or a building (`building.ShootAt(cell, damage, ProjectileType.Arrow, "firestorm.burn")`,
+`building.ShootAt(settler, …)`, `building.ShootAt(otherBuilding, …)`; `ProjectileList.ShootAt` with the source first); it may
+reuse the base landings (`ProjectileList.LandOnSettler`, `LandOnBuilding`). A projectile aimed at a soldier or a building is
+linked to it while it flies (the target's incoming projectiles) and unlinked as it is deleted (`ProjectileEndKind.Unlink`
+calls `ProjectileList.UnlinkTarget`); a target that goes first leaves it its end and the cell where the target stood, with
+no settler or building (`p.Target.Settler`, `p.Target.Building` none). The projectile is saved with its end's id.
 
 ```csharp
 [SlotImplementation("firestorm.burn")]
@@ -2071,516 +2277,409 @@ public sealed class TreasureMap : ChestContentKind
 }
 ```
 
-### Placement rules
+## Services and systems
 
-Where a building may stand beyond the original's site check is data: `BuildingDef.Placement.Rules` lists rules by name
-with parameters (`<Rule use="placement.nearWater" distance="6"/>` in XML, `new SlotUse("placement.nearWater", ("distance",
-"6"))` in C#), and every rule must allow a site. The place command, upgrades and build mode (the cursor's mark, the
-build menu at a cell) all ask the same check, and so does the computer player when it picks a site. core.game registers `placement.nearWater(distance)`: a shore cell within
-`distance` cells of the building's entrance over walkable ground. A rule of your own is a class in your simulation
-assembly:
+A **system** runs once per tick in a fixed order; a **service** is a side one system offers the others by name, which a
+mod's system takes over by implementing its interface. A system over core.game's `village.sacrifices` that doubles every
+production's speed and passes the rest on to the service below (`ServiceTests` runs it):
 
+<!-- excerpt: tests/SimTestTypes/ServiceTestTypes.cs -->
 ```csharp
-[SlotImplementation("vikings.onContinent")]             // <Rule use="vikings.onContinent" continent="2"/>
-public sealed class OnContinent : IPlacementRule
+[SimSystem("test.fastproduction")]
+public sealed class FastProduction : SimSystem, IVillageSacrifices
 {
-    public IEnumerable<string> CheckParameters(SlotUse use) =>
-        use.Get("continent") is null ? new[] { "the parameter continent is missing" } : Array.Empty<string>();
+    IVillageSacrifices? below;
 
-    public bool Allows(in PlacementSite site) =>
-        site.World.Map is { } map && map.ContinentAt(site.Cell) == site.Use.Int("continent", 0);
+    public IVillageSacrifices? Below => below ??= World.ServiceBelow<IVillageSacrifices>(this);
+
+    public float ProductionSpeedFactor(int player) => 2 * (Below?.ProductionSpeedFactor(player) ?? 1f);
+    public float WorkerPauseFactor(int player) => Below?.WorkerPauseFactor(player) ?? 1f;
+    // … every other member passes on to Below the same way
 }
 ```
 
-A rule reads the world and changes nothing, draws no random number and keeps no state. A building that names a rule no
-loaded mod registers, or parameters its rule refuses, stops the load naming the building. A rule under a name another
-mod registers wraps it or replaces it (see "Named pieces stack"); a match records which mods' rules ran.
+The base systems in their order, the services and the capabilities with the systems that offer them:
+[surface.md](surface.md#services-and-capabilities).
 
-### Placement classes (since 0.4)
+### Systems
 
-The shape of a plot and the ground it needs are its **placement class**, a kind (`placement.class`, `IPlacementClass`). A
-building type fits the classes whose bits its size mask (`BuildingDef.Size`, `bp_setSize`) carries; the base game's five are
-the original's: `placement.class.small` (bit 0x1), `medium` (0x2), `large` (0x4, four cells), `mine` (0x8) and `ship` (0x10,
-a ship site), so the original's `SizeSmall` 7 fits every land plot and `SizeLarge` 4 the large one; the military bit 0x40 keeps
-a type four cells from a territory building. A class of your own takes an id of 7 to 30, and your building carries its bit:
+A system runs once per logic tick in a fixed order. The base game's systems keep their order ([surface.md](surface.md#systems)); yours is
+slotted in beside the one it names: `After = "core.game.military"` runs it right after the military, `Before =
+"core.game.navy"` right before the navy. Mods that name the same system go in load order (yours behind the systems of
+mods loaded before it); with both `After` and `Before` it runs right after the first, which must run before the second;
+without either at the end of the tick. Name a base system or one of a mod you depend on (it loads first). The order is
+the same for every player of a match:
 
 ```csharp
-[SlotImplementation("terraces.class.terrace")]                // <Building key="terraceHouse" size="128" .../>
-public sealed class Terrace : PlacementClassKind
+[SimSystem("vikings.raids", After = "core.game.military")]
+public sealed class RaidSystem : SimSystem
 {
-    public override int Id => 7;                                // bit 0x80
-    public override IReadOnlyList<int> FootprintSteps => [3];   // the anchor and its west neighbour
-    public override int NeighbourAverageRadius => 1;            // the six neighbours' slopes against the average of radius 1
-    public override int SlopeLimit => 4;                        // any slope class
+    [Saved] public Dictionary<int, int> RaidsByPlayer = new();       // saved, loaded and in the desync check
+    public override void Update() { /* World.Tick, World.Random — the simulation's own generator */ }
 }
 ```
 
-A class says its footprint (a walk of directions from the anchor), the ground bits its cells and its entrance flag cell need
-or must not carry, its slope tests (the neighbours', a ring's, a levelled spiral's, each with its radius, and the limit), a
-clearance radius kept free of other cleared classes' anchors, the shore test, and whether its sites build ships. The
-construction flags of a cell carry its plot (its own bit) wherever it fits, the computer players and the build menu test a
-type against them (`PlacementClassSet.FitsFlags`), and the footprints come from the class (`map.PlacementClasses.Footprint(
-anchor, size)`). What a type needs beyond its class's ground is a placement rule. The build menu shows a class of your own on
-none of its five tabs yet.
+**Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
+named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
+section and its checksum, so every other system (and yours) calls it as before; only its tick is yours. One mod replaces a
+system; a later mod replaces the replacement. A replacement names no `After` or `Before`. To change one decision of a system,
+a game rule or a named piece is the smaller tool; replace the tick when the whole schedule is yours.
 
-### Street kinds (since 0.4)
+`Sadk.Headless validate-mods` lists every command and the order of the systems; the base game's systems in their
+order are [surface.md](surface.md#systems), and the services each offers [surface.md](surface.md#services-and-capabilities).
 
-What a street is comes from its **street kind**, a kind (`net.streetKind`, `IStreetKind`, `StreetKindPiece`). A street
-stores its kind's number as its `StreetType` (saved as that int); the base game's four are the original's:
-`net.streetKind.land` (0), `upgraded` (1, paved, a second carrier), `water` (2, rowed) and `sea` (3, a ship route). The net,
-the transport and the settlers read a street's kind (`street.StreetKind`, `net.StreetKinds`), never its number. A kind of your
-own takes an id of 4 to 255:
+A world built from a map goes through the original's phases before tick 0 (`WorldBuildPhase`: the map read, its script,
+the post-load that announces every stored object, the new game's players and start buildings, the whole-map refresh, then
+`onStarted` and `onLoaded`); a system takes part by overriding `Build`, and moves itself within one phase with
+`[BuildOrder]` where the original's order there differs from the tick order. What the build announces (`EntityAdded`,
+`MapChanged`, `PlayerAdded`, ...) reaches the presentation with the first frame, the same events a running match sends:
 
 ```csharp
-[SlotImplementation("causeways.streetKind.causeway")]
-public sealed class Causeway : StreetKindPiece                  // a carried land street by default
+public override void Build(WorldBuildPhase phase, WorldBuild build)
 {
-    public override int Id => 4;                                // (StreetType)4
-    public override float SpeedFactor => 1.25f;                 // its carriers walk a quarter faster on it
-    public override string? UpgradesTo => StreetKindNames.Upgraded;
+    if (phase == WorldBuildPhase.PostLoad)
+        foreach (var camp in camps) World.Emit(new EntityAdded(camp.Id, new EntityKind("vikings.camp"), camp.Type, camp.Owner,
+                                                               camp.Cell, camp.Cell.SampleVertex, AddReason.Loaded));
 }
 ```
 
-A kind says whether it orders carriers and a second one, runs over water, is a ship route (off the map), levels the ground
-along it, takes flags (a flag on it splits it; `net.streetSplit` keeps the kind of a street that takes flags), what it becomes
-when it is busy (`net.streetUpgrade` asks only for a kind that has an upgrade), the factor on its carriers' speed, and the
-search it is built with: one of `net.streetSearch` (`IStreetSearchRule`, the base game's land, water and sea searches, or
-your own over `StreetSearch`'s parameters). Build one with `net.BuildStreet(player, path, (StreetType)4)` or the planner's
-`BuildStreet(cell, (StreetType)4)`; the player's street command builds land and water streets only, and the presentation
-draws a street of your kind as a land street.
+The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
+`SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
 
-### Work behaviours
+### Services
 
-What a building's worker does is its **work behaviour**, named by the definition (`Production.Behaviour`); a building
-that names none runs the base behaviour of its working mode (`work.producing`, `work.fishing`, ...). A job that runs the
-same steps every time needs no code: the base game's **step list** `work.steps` takes the steps as the behaviour's
-children. The shipped `salzfeld` mod's whole worker, in its `defs\salzfeld.xml`:
+**Serving a side of the base game (since 0.4).** The sides the base game's systems offer one another are services, each an
+interface with a name (`[Service("village.sacrifices")]` on `IVillageSacrifices`; the settlers' `settlers.homes` …
+`settlers.soldierJobs`, the village's `village.ai`, `.batchEditing`, `.navy`, `.animalRemover`, the military's
+`military.sacrifices`, `.navy`, `.ai`, `navy.ai`, `sacrifice.navy`, `sacrifice.script`, `transport.village`). Every system
+asks `World.Service<T>()` once in its `Start` and keeps the answer: the implementer of the mod loaded last, the base game's
+first. So your system that implements the interface serves the side for every system that asks, wherever it stands in the
+tick; `World.ServiceBelow<T>(this)` gives the one you cover, to pass on what you do not change. `World.ServiceProviders`
+lists which system serves each name. Declare your own with `[Service("<your mod id>.side")]`; `World.Service<T>()` throws for
+an interface without it.
 
-```xml
-<Behaviour use="work.steps">
-  <Find shore="radius"/>              <!-- the nearest shore cell within the working radius -->
-  <WalkTo target="found"/>            <!-- there, leaving the building first -->
-  <Act kind="handlingFirstHalf" ticks="4"/>  <!-- bending down at the water -->
-  <Carry good="water"/>               <!-- a bucket of water in hand -->
-  <Act kind="handling" ticks="4"/>    <!-- straightening up with it -->
-  <WalkTo target="door"/>             <!-- home with the bucket, inside -->
-  <Consume/>                          <!-- the water used up -->
-  <Act kind="work" ticks="3500"/>     <!-- the long work -->
-  <Produce/>                          <!-- one unit of the building's product -->
-  <Otherwise/>                        <!-- when a step cannot be done (no shore in reach): -->
-  <Rest ticks="rest"/>                <!-- a rest of the building's rest time -->
-</Behaviour>
-```
+The part's example above (`FastProduction`) is such a system; it asks for the service below the first time it needs it,
+which a system may as well do in its `Start`.
 
-The steps, in order (names and attributes in any case):
+**Capabilities.** An interface marked `[Capability]` is offered by every system that implements it, not by one:
+`World.Capabilities<T>()` gives all of them in tick order (the map editor's set-up `IEditorSetUp`, the cinematic's pause
+`ICinematicPause`, the entity lookup `IEntityProvider`), and throws for an interface without the mark. Your system takes
+part by implementing it; declare your own with `[Capability]` on an interface of yours.
 
-- `<Find shore="n"/>`: a target cell by one of the step list's queries, named by the attribute, its value the query's
-  argument: `shore`, the nearest shore cell within `n` cells (`radius`: the building's `WorkingRadius`). Nothing found:
-  the step cannot be done;
-- `<WalkTo target="found"/>`: to the last `Find`'s target, leaving the building first; `target="door"`: home, inside.
-  A walk that cannot start (no path there) cannot be done;
-- `<Act kind="work" ticks="n"/>`: the worker's action timer where it stands, `n` ticks; the kind picks the clip:
-  `handlingFirstHalf`, `handling` (a pick-up's second half), `work` (the work loop), `alternativeWork`;
-- `<Carry good="key"/>`, `<Deliver/>`, `<Consume/>`: a unit of the good in the worker's hands (it walks with the good's
-  carrying clip, as a carrier does), then into the building's input stock, or used up;
-- `<Take good="key"/>`: a unit from the building's input stock, asked for again at once; none there: the step cannot be
-  done. The carriers bring what the building's recipe names: its product's costs, or its own
-  `<Production><Recipe><Item Good="water" Amount="1"/></Recipe></Production>` (with `IgnoreGoodCosts="false"` and a
-  `StockLimit`), which the panel's input slots show too;
-- `<Produce/>`: the building's product into its output stock, where carriers fetch it; `good="key"` and `amount="n"`
-  produce another good or amount;
-- `<Rest ticks="n"/>`: a wait (`rest`: the building's `RestTime`);
-- `<Otherwise/>`: starts a branch: when a step cannot be done, the next branch's steps run in place of the rest of the job;
-  several are tried in the order written, and when the last branch's step fails the job ends (the branch is saved with the
-  job). A Salt Works can try the shore first, then a bucket from its input stock, then rest:
-  `<Find shore="radius"/>…<Produce/><Otherwise/><Take good="water"/><Act kind="work" ticks="3500"/><Produce/><Otherwise/><Rest ticks="rest"/>`.
+**When the world goes (since 0.4).** `OnWorldDropped` runs once when the world your system belongs to is let go: the match
+closes, a resync or a load replaces the world, a replay or the debug world ends, or the world's build failed after your
+system was made. It runs after the simulation's thread stopped, on the thread that drops the world, in the reverse of the
+tick order; a world that is kept (saved, paused, its thread stopped and started) is never told. Let go there of what your
+system holds outside the world (a native buffer, a subscription to something that outlives the match); it is no tick, so
+it changes nothing of the game.
 
-The sacrifices' production speed shortens every `Act` (not the walks and rests), as it shortens a producing building's
-production. The productivity a building shows (and the computer players read: below 50% counts as "no resources") is
-the original's counter: +25% per product, -5% every 600 ticks. A `Produce` counts once for every 600 ticks of `Act`
-before it in its branch (at least once), so a long job reads as full while it works as the original's short ones do.
-When the steps are done the worker rests for the building's rest time and starts the next job. A mistake in the list
-stops the load naming your mod, the building, the file, the line and the step:
-`[salzfeld] building 'salzfeld.saltworks': work behaviour work.steps: defs/salzfeld.xml:16: step 3 <Act kind="wrok"
-ticks="30"/>: kind="wrok" is no action kind (handlingFirstHalf, handling, work, alternativeWork)`.
+## Events, operations and commands
 
-A job that decides (another query, a choice between targets, a count) is C#: a class with `[SlotImplementation("name")]` in
-your simulation assembly (name `core.game` among your dependencies), named by the definition with the parameters it
-reads (`<Behaviour use="salzfeld.saltWork" workTicks="3500"/>`). One object serves every match, so it keeps no state of
-its own. A class under a name another mod or the base game registers wraps it or replaces it (see "Named pieces
-stack"). The step list is built on the
-**step library**: derive from `StepBehaviour` and plan the worker's job with the same steps, which the library walks,
-times and saves for you:
+The game tells what happens as **events** (`SimEvent` records), a mod acts on the world by the **operations** of the
+system that owns the state, each with a friendly form on the object, and a player acts only through **game commands**.
+The Salzfeld's system reacts to a building placed and changes its type in the same tick (an operation; the guide's
+"Reacting to the game" below explains it):
 
-- `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`, a registered query by name with
-  `TargetQueries.Named(name, argument)`; your own `ITargetQuery`); nothing found: the job runs its next branch
-  (`Otherwise()`, several tried in order; none left: it ends);
-- `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
-- `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
-  loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
-  production speed applied;
-- `Carry(good)`, `Deliver()`, `Consume()`: a unit in the worker's hands, then into the building's input stock, or used up;
-- `Take(good)`: a unit from the building's input stock; none there: the job runs its next branch;
-- `Produce(product)`, `Produce(good, amount)`: units into the building's output stock;
-- `Rest(ticks)`: a wait.
-
-The same job as C# (the shipped `salzfeld` mod's worker needs none, its steps are data; this form, with its ticks as
-parameters `handlingTicks` and `workTicks`, is where a job that decides would start):
-
+<!-- excerpt: src/Mods/Salzfeld/Salzfeld.cs -->
 ```csharp
-[SlotImplementation("salzfeld.saltWork")]
-public sealed class SaltWork : StepBehaviour
+[SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
+public sealed class ChooseSaltWorks : GameSystem
 {
-    protected override Job Plan(in WorkContext job)
+    public override void Start(MatchSetup setup)
     {
-        var p = job.Building.Definition.Production;
-        int handling = p.Behaviour.Int("handlingTicks", 4);
-        return new Job()
-            .Find(TargetQueries.NearestShore(p.WorkingRadius), out var shore)
-            .WalkTo(shore).Act(ActionKinds.HandlingFirstHalf, handling)
-            .Carry(job.Village.World.Registry!.Get("good", "water")).Act(ActionKinds.HandlingSecondHalf, handling)
-            .WalkTo(JobTarget.Door).Consume().Act(ActionKinds.Work, p.Behaviour.Int("workTicks", 3500))
-            .Produce(p.Product)
-            .Otherwise().Rest(p.RestTime);
-    }
-
-    // a malformed parameter stops the load instead of failing in a match
-    public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
-    {
-        foreach (var name in new[] { "handlingTicks", "workTicks" })
-            if (use.Get(name) is { } v && !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
-                yield return $"{name}=\"{v}\" is not a number";
-    }
-
-    public override bool ScalesWithProductionSpeed => true;
-}
-```
-
-`Plan` reads only the definition: a saved game rebuilds the job from it and puts back where the worker was.
-`CheckParameters` runs once for every building that names the behaviour when the mods load.
-
-A step the library lacks is a **step kind** of your own: a class with `[SlotImplementation("name")]` implementing
-`IJobStepKind`. A step list writes it as an element by its name, its attributes the step's parameters
-(`<guild.pray ticks="40"/>`, beside the base game's steps and in their branches), and a `StepBehaviour` appends it with
-`Do(kind, parameters)`. `Begin` runs when the job reaches the step and answers `StepOutcome.Done`, `Failed` (the next
-branch runs) or `Running`; a running step sets the job's `Phase` (not 0) and gets `Continue` every tick until it is done
-or fails. Keep its progress in the job's `Phase`, `Timer` and `Cost` (the save keeps them; the building's progress counts
-`Cost` less `Timer` as done), and give `Cost` ahead so the progress bar knows the step's length before it starts.
-`CheckParameters` checks each use when the mods load, so a malformed step stops the load like the base game's.
-The library's own steps are step kinds too (since 0.4): core.game's pieces under `work.step.find`, `work.step.walkTo`,
-`work.step.act`, `work.step.carry`, `work.step.deliver`, `work.step.consume`, `work.step.take`, `work.step.produce` and
-`work.step.rest` (`JobStepKinds`, classes `CoreGame…Step` in `LibrarySteps`). A class under one of those names with a
-constructor that takes `IJobStepKind` wraps the step for every job, step lists and coded behaviours alike; a step list still
-writes it as `<Act …/>`, and the step's values are the same `JobStep` fields:
-
-```csharp
-[SlotImplementation(JobStepKinds.Act)]                 // every Act of every job takes half its ticks
-public sealed class HalfActs(IJobStepKind below) : IJobStepKind
-{
-    static JobStep Halved(JobStep step) => step with { Ticks = step.Ticks / 2 };
-    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => below.CheckParameters(use, registry);
-    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step) => below.Begin(job, state, Halved(step));
-    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) => below.Continue(job, state, step);
-    public int Cost(in WorkContext job, JobStep step) => below.Cost(job, Halved(step));
-}
-```
-
-A `<Find/>` names a **target query** by its parameter: `shore` is core.game's `work.query.shore`, and a query of your own
-is a class with `[SlotImplementation("mymod.well")]` implementing `ITargetQueryKind` (`Find(job, argument)`: a cell, or
-`MapPos.None`), written `<Find mymod.well="radius"/>` (`radius` the building's `WorkingRadius`, else a number). A query reads
-the world and may draw `World.Random`, nothing else.
-
-A step kind of your own:
-
-```csharp
-[SlotImplementation("guild.pray")]
-public sealed class Pray : IJobStepKind
-{
-    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
-        use.Int("ticks", 0) < 1 ? new[] { "ticks must be 1 or more" } : Array.Empty<string>();
-
-    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step)
-    {
-        state.Cost = state.Timer = step.Parameters!.Int("ticks", 0);
-        state.Phase = 1;
-        return StepOutcome.Running;
-    }
-
-    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) =>
-        --state.Timer > 0 ? StepOutcome.Running : StepOutcome.Done;
-
-    public int Cost(in WorkContext job, JobStep step) => step.Parameters!.Int("ticks", 0);
-}
-``` The building's panel is the
-original's production box, chosen from its data (a product, `StockLimit` -1 for the plain one without input slots). The
-Salzfeld's other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a copy of the Oxen Breeding),
-`patches\salzfeld.xml` (its model descriptor in `buildings.xml` and its build-menu icon) and its texts in
-`assets\game\language\<language>\salzfeld.txt` (a building's name is its text key). A behaviour that is no job of steps
-overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each with the original's decision point).
-A base game's behaviour is changed in two ways (since 0.4). To **wrap** one for every building that runs it, derive from
-`WorkBehaviourLayer` and register under its name with a constructor that takes `IWorkBehaviour`: every member asks the
-behaviour below (core.game's, or another mod's layer), so you override only what you change and call `base` for the rest:
-
-```csharp
-[SlotImplementation(WorkBehaviourNames.Mining)]             // every woodcutter and stone pit
-public sealed class TiredMiners(IWorkBehaviour below) : WorkBehaviourLayer(below)
-{
-    public override bool Start(in WorkContext job) => job.Village.World.Tick % 2 == 0 && base.Start(job);
-}
-```
-
-To **replace** one, or make a variant of your own, derive from its base class: `ForestingWork`, `MiningWork`,
-`FarmingWork`, `FishingWork`, `HuntingWork` (their template steps `Start(job, movies)`, `UpdateJob(job, movies)`,
-`JobMovie`, `WayBackProgress` protected over `GatheringWork`), `ProducingWork`, `SettlerBreedingWork`, `AnimalBreedingWork`
-(`Produced` over `ProductionWork`), `CatapultWork`, `ScholarWork`, `IdlingWork`, `SacrificeWork`.
-
-### Production and orders
-
-The village's two big decisions are named pieces of core.game (`Core.Game.Village`, `VillageNames`), each the original's
-code in a base class with virtual steps; derive from it and register your class under the same name, with a constructor
-that takes the contract to wrap the piece before it (see "Named pieces stack"):
-
-- `village.production` (`ProductionCycle`, `[SlotImplementation]`): the production cycle of every building whose worker
-  produces: `CanStart` (S 00565bd0), `Start` (S 005657c0: the recipe leaves the input stock and is requested again),
-  `Duration` (S 00565ed0), `Finish` (S 00565f80) with `Products` (what a finished cycle delivers, S 00565990: product slots 0
-  and 1), `RequestInputs` (S 00565a70) and `RebalanceInputs` (S 00565f00). The context carries the building and the recipe
-  the cycle works with (the type's): ask the steps below with another recipe (`base.CanStart(c with { Recipe = other })`)
-  to run the base game's rules over an alternative input;
-- `village.training` (`TrainingCycle`, since 0.4): the cycle of a building that trains soldiers (the barracks, the castle:
-  the casern branches of the same calls, handed to the building's soldier training); its duration and its input rebalance
-  are `village.production`'s, as the original asks the one function of every type. A building type names its cycle
-  (`<Production><Cycle use="mymod.brewery"/></Production>`, `ProductionSection.Cycle`); a type that names none runs
-  `village.training` when it is a `Casern` and `village.production` otherwise, and `village.CycleOf(b)` is the cycle a
-  building runs. A cycle of your own is a piece of the `productionCycle` registry, usually derived from `ProductionCycle`
-  with a parameterless constructor (the bottom of its own name's stack);
-- `village.orders` (`SettlerOrderService`, `[SlotImplementation]`): how the village serves its settler orders (a worker for a
-  workplace, a builder for a site, a soldier for a garrison, a carrier for a street): `FindSupplier` (S 00562280, the
-  military and the expeditions ask it too), `CanSupply` (S 00562440), `Select` (which waiting order the supplier serves
-  first, S 00569430 and for the promotions S 00569290), `Spawn` (S 005624f0) and `Deliver` (where the settler goes,
-  S 00561e20: a settler of a kind of your own goes nowhere until your `Deliver` links him). The order system's loop around
-  them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
-  between two. The categories are a kind (docs/remake/mods.md §14.6): `OrderContext.Category` is the match's
-  `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said. A piece of
-  your own that keeps the original's steps for some orders calls them on `VillageSystem` (since 0.4):
-  `FindSupplierOriginal`, `CanBuildingSupplyOriginal`, `SelectOrderOriginal`, `SelectPromotionOrderOriginal`,
-  `SpawnSettlerForOrderOriginal`, `LinkSettlerToDestinationOriginal` and the order's `TargetFlag`;
-- `transport.goodsOrders` (`GoodsOrderService`, `[SlotImplementation]`; since 0.4): how the transport serves the goods its
-  buildings and ships need, beside `village.orders`: `SelectNeed` (which open need of a good is served first at a goods
-  network, S 00652e00: a store's by age less its stock, a ship's the oldest, a building's by the goods distribution),
-  `HasFreePackage` and `FindFreePackage` (a free package in the network, the nearest to the need's flag, S 006501d0,
-  S 006502d0), `FindSupplier` (the depot that sends the good, S 00557da0) and `PreferPackage` (the free package or a new
-  carrier from the depot, S 00652170's path cost comparison). The dispatcher's loop stays the transport's (every 20th tick,
-  per player, category, good by rank and goods network), and so do the stamp of the chosen need and the marking of the
-  distribution group around `SelectNeed`; `NeedGood` and `NeedBucket` are views. The originals are
-  `transport.SelectNeedOriginal`, `HasFreePackageInNetwork`, `FindNearestFreePackage`, `NearestConnectedSupplier` and
-  `PrefersPackageOriginal`;
-- `village.orderCategory` (`OrderCategoryKind`, `[SlotImplementation]`): a category of orders of your own, a bucket of the
-  order index served after the base game's seven (`Id` 7 or more), its flags choosing the base game's rules; order a settler
-  under it with `village.CreateBuildingOrder(b, good, village.CategoryNamed("mymod.urgent"))`. A save keeps its orders.
-
-The mod `src/Mods/Guild` changes two production chains and the order rules, its counters in `[Saved]` members of
-its system and each sawmill's planks in a component of the sawmill ("Components and panel sections"):
-
-```csharp
-[SlotImplementation(VillageNames.Production)]
-public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(below)
-{
-    public override bool CanStart(in ProductionContext c) =>                 // a pretzel bakery without flour bakes with corn
-        base.CanStart(c) || (OnCorn(c) is { } corn && base.CanStart(c with { Recipe = corn }));
-
-    protected override IReadOnlyList<(RegistryEntry Good, int Amount)> Products(in ProductionContext c)
-    {
-        var products = base.Products(c);                                    // and every third plank of a sawmill brings a wood
-        if (!c.Building.Is("sawMillBav") || !c.World.System<GuildLedger>().CountPlank(c.Building)) return products;
-        return [.. products, (c.World.Registry!.Get("good", "wood"), 1)];
-    }
-    // Start bakes on corn the same way, RequestInputs keeps two corn requested (b.RequestInput(corn, 2))
-}
-
-[SlotImplementation(VillageNames.Orders)]
-public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderService(below)
-{
-    public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)
-    {
-        if (c.Category.Name == OrderCategoryNames.Common)                   // a workshop's builder or worker first
+        var coastal = World.Registry!.Building("salzfeld.saltworks");
+        OnBuildingPlaced(b =>
         {
-            var workshops = orders.Where(o => o.Building is { } b && Guilds.IsWorkshop(b)).ToList();
-            if (workshops.Count > 0 && base.Select(c, workshops, node) is { } first) return first;
-        }
-        return base.Select(c, orders, node);
+            if (b.Is("salzfeld.saltworksLandlocked") && coastal.RulesAllowAt(World, b.Cell, b.Owner))
+                b.ChangeType(coastal);
+        });
     }
 }
 ```
 
-What the village does is announced: `ProductsDelivered` (a cycle's goods, after `ProductionChanged`), `SettlerOrderCreated`,
-`SettlerOrderServed` (the order's building, the supplier and the settler) and `SettlerOrderRemoved`, besides the building
-events above. The operations the other systems call are the village's marked surface: `PlaceBuilding`, `RemoveBuilding`,
-`DestroyBuilding`, `TransferBuildingOwnership`, `ConquerBuilding`, `ChangeType`, `StartUpgrade`, `CompleteConstruction`,
-`ActivateTerritory`, `RefreshTerritory`, `ApplyBuildingDamage`, `HealBuilding`, `AddToStock`, `TakeFromStock`, `CollectGoods`,
-`KeepStock`, `ToggleGoodFlag`, `CreateBuildingOrder`, `CreateSlotOrder`, `RemoveOrder`, `CancelAllOrders`,
-`CancelOrdersForGood`, `FindSupplierBuilding`, `GetSupplyStatus`, `SpawnSettlerOfGood`, `SpawnStockedSoldier`,
-`LinkWorker`, `UnlinkWorker`, `LinkBuilder`, `SpawnWorker`, `SetProductionEnabled`, `PostMessage`, `PostMilitaryMessage`;
-a command about a building checks it with `VillageCommandChecks.Exists`. `PlaceBuilding(owner, type, cell, options)` (since
-0.4) chooses the original's branches by its `PlaceOptions`: `BatchEditing` (the editor's and the scripts' placement:
-complete at once, its worker inside, a depot's initial stock or a territory building's first soldier), `QuietTerritory`
-(its land taken without telling anybody, as the map's own buildings take theirs), `KeepGround` (neither the plot nor the
-flag's cell levelled) and `SetUp` (the map editor's world); `PlaceOptions.MapStart` is how a map's own buildings are
-placed. The three-argument form places as a match does, and neither tests the site (`type.CanPlaceAt` does).
+Every event (and which the base game makes only while something wants it), the base systems' operations, the friendly
+forms and every command: [surface.md](surface.md#events).
 
-### Animals
+### Reacting to the game
 
-What an animal does each tick is a named piece of core.game (`Core.Game.Entities`, since 0.4): `animal.wild` (`WildAnimal`,
-registry `animalBehaviour`, `AnimalBehaviourNames`), the original's state machine (`NResources::Animal::Update` S 005420c0)
-with one virtual handler per state: `OnIdle`, `OnWantsToRoam` (the roam scheduler, then `Roam`, the roam search),
-`OnWalking`, `OnDying`, `OnJustSpawned`, `OnDisappearing` (true: the animal is erased). Register a class under
-`animal.wild` to change every animal of the original's data (with a constructor taking `IAnimalBehaviour` it wraps the one
-before it and keeps that one's steps), or under a name of your own that an animal type names in its definition
-(`<Behaviour use="mymod.herd"/>`, `AnimalDef.Behaviour`). A state of your own is a `ModState`: enter it from an overridden
-handler (`ResourceSystem.SetAnimalState` announces it as a state change), handle it in an override of `UpdateState` and pass
-every other state to the base; what it needs to count lives on the animal (`Counter`, `TimeStamp`) or in a component of
-the animal. What the steps call is the resource system's marked surface: `UpdateMovement`, `StartWalk`, `Roam`,
-`AnimalsAt`, `AnimalTime`, `Kill`, `SpawnAnimal`, `EraseAnimal`, the roam scheduler's `RoamTurn` and
-`RoamSearchesThisTick`.
+Your systems can react to what happens in the match. A system derived from core.game's `GameSystem` subscribes in its
+`Start` to what happens to buildings and gets the building itself: `OnBuildingPlaced`, `OnBuildingCompleted`,
+`OnBuildingTypeChanged` (each hands over the `Building`) and `OnBuildingRemoved` (the `BuildingRemoved` event, as the
+building is gone by then); for settlers `OnSettlerSpawned` (the `Settler`, made in play, before its first update) and
+`OnSettlerRemoved` (the `EntityRemoved` event: it entered a depot, died or was removed):
+
+<!-- excerpt: src/Mods/Salzfeld/Salzfeld.cs -->
+```csharp
+[SimSystem("salzfeld.choose", After = "core.game.village", Before = "core.game.village.remakestate")]
+public sealed class ChooseSaltWorks : GameSystem
+{
+    public override void Start(MatchSetup setup)
+    {
+        var coastal = World.Registry!.Building("salzfeld.saltworks");
+        OnBuildingPlaced(b =>
+        {
+            if (b.Is("salzfeld.saltworksLandlocked") && coastal.RulesAllowAt(World, b.Cell, b.Owner))
+                b.ChangeType(coastal);
+        });
+    }
+}
+```
+
+That is the Salzfeld's code (`src/Mods/Salzfeld/Salzfeld.cs`): the build menu offers a Salt Works that takes its water
+from its stock, and one placed by the sea becomes the one that fetches it from the shore, in the tick it was placed. It
+asks only the coastal type's placement rules (`RulesAllowAt`): the landlocked one already stands on the site, so the
+place command's whole test (`CanPlaceAt`) would find the site taken.
+
+A settler can be drawn as another profession while it keeps its own: `SettlerSystem.SetLook(settler, good)` (a good of a
+settler type; null or its own profession draws it as itself) sets `Settler.Look` and sends `SettlerLookChanged`, and the
+screen shows the look's model with the settler's own animations and tool. The look is saved with the settler and counted
+in the state hash, a change of profession drops it, and `EntityRemoved.Look` still holds it when the settler goes. The
+`builderprofession` mod (`src/Mods/BuilderProfession`) uses it to send a builder out in the look of the worker he is to
+become, and that look is all it remembers of the promise.
+
+Every other event the game sends to the screen (`ConstructionChanged`, `BuildingStockChanged`, `ProductionChanged`,
+`HitpointsChanged`, the settlers', fights', ships' and sacrifices' events, `CommandResolved`, ...; your editor lists the
+`SimEvent` records) is subscribed to with `On<T>` in any system's `Start`: `On<HitpointsChanged>(e => …)`. The events are
+plain records, as the screen reads them; `World.Building(e.Id)` finds the building one is about.
+
+- **When a handler runs:** a command's events right after the command; a system's events right after that system's
+  `Update`, before the next system runs. So a handler sees the world as the event left it, may change it (it runs between
+  systems, never inside one), and every later system in the tick sees the change. The events a handler emits are
+  delivered in the same pass.
+- **Which events a handler gets:** those of its type and of every type derived from it. `On<EntityRemoved>` gets every
+  removal, a building's `BuildingRemoved` included, and `On<SimEvent>` gets every event; `On<BuildingRemoved>` gets
+  buildings only. A handler of a base event that means one kind tests it: `if (e.Kind != EntityKind.Settler) return;`
+  (`OnSettlerRemoved` and `OnSettlerSpawned` of a `GameSystem` do that for settlers). The events that have derived types:
+  `EntityAdded` (`BuildingAdded`, `StreetAdded`, `RemainsAdded`, `ProjectileAdded`, `ShipRouteAdded`, `DepositShown`) and
+  `EntityRemoved` (`BuildingRemoved`).
+- **In which order:** the events in the order they were emitted; one event's handlers in the order they subscribed,
+  whatever type each asked for, which is the order of their systems (`Start` runs in the system order). That order is
+  the same on every machine, so lockstep holds.
+- **Stopping:** `On<T>` returns the subscription (`IEventSubscription`); dispose it to stop before the match ends. A
+  subscription is not saved: `Start` makes it again after a load, so one that is ended by a rule of your mod must follow
+  saved state (the same handlers, in the same order, on every machine and after a load).
+- **What it costs:** nothing for a match without handlers, and no allocation per event with them
+  (`EventDispatcher`, the one dispatcher of the world and of the match's `c.Events`); the base game subscribes none.
+- **What it does not get:** the events of the world's build (a map's or a save's buildings arriving); react to those in
+  `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
+- **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
+  handler captured.
+- **Which thread:** the ticks run on the simulation's own thread, by its own clock, whatever the frames do (a frame
+  never waits for a tick, and a tick never for a frame), so a handler (like every system's `Update` and command) runs
+  there. It may change the world, but it must not touch a Godot object: no node,
+  control, sound or resource (`GD.Print` is fine). To show what happened, emit an event
+  of your own (a `SimEvent` record) and react to it on the main thread with the match's `c.Events.On<T>` (the next
+  section): that handler runs with the frame that takes the tick's record, where nodes are safe to use; what it needs of
+  the world it takes from the event or asks ("What a part reads of the world").
+- **What you may keep:** an event is an immutable record made for its moment, never reused: keep it, in the tick or on
+  the main thread, for as long as you like (both get the same object); what it carries are values and lists made for it,
+  never a live object, so what it is about you read from the world as it is now. A tick record and its `Events` are kept
+  as they came too. A record's `Motion` samples and `Grids` patches are the host's arrays, valid through the frame that
+  receives the record and the next one, then reused: copy them to keep them longer. (0.4.0 keeps these lifetimes; events
+  are not pooled.)
+
+What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (by system in
+[surface.md](surface.md#operations)) are meant for it, each with a friendly form on the object it acts on (below), for example
+`building.ChangeType(type)`: the building's type replaced in place as an upgrade's completion does it (the same id, stocks
+and workers; the renderer, the panels and the computer players follow). More of them will be opened up; if your mod needs
+one that is not marked yet, ask for it.
+
+### Friendly forms
+
+Every operation the game opens to mods is on the object it acts on, so a mod reads as you would say it. Each form calls
+the operation it names (the original's code path, cited in its description) and adds nothing; the operation's own form
+(`VillageSystem.ChangeType(b, type)`) stays there too. With `using Core.Game;` and `using Core.Game.Village;`:
+
+| You have | You write | It is |
+|---|---|---|
+| the registry | `Registry.Get<BuildingDef>("woodcutter")`, `TryGet<T>(key, out def)` | the entry of that key in the kinds of `T`s, any kind, your own too |
+| the registry | `Registry.Building("woodcutter")`, `Registry.Good("plank")` | the same for the base game's building types and goods |
+| the world | `World.Building(id)`, `World.BuildingAt(cell)` | `VillageSystem.ById`, `BuildingAt` |
+| a building type | `type.CanPlaceAt(World, cell, player)` | the place command's whole site test (`CanPlaceBuildingTypeAt`, rules included) |
+| a building type | `type.RulesAllowAt(World, cell, player)` | only the type's placement rules, for a site a building already stands on |
+| a building | `b.Is("woodcutter")`, `b.Is(type)` | its type is that one |
+| a building | `b.ChangeType(type)` | `VillageSystem.ChangeType`: the type replaced in place |
+| a `GameSystem` | `OnBuildingPlaced(b => …)`, `OnBuildingCompleted`, `OnBuildingTypeChanged`, `OnBuildingRemoved` | `On<BuildingAdded>` and the others, the building resolved from the event |
+| a depot | `depot.SendOut(good)` | `TransportSystem.SendOut`: one unit out to the depot the return-depot choice gives it |
+| a depot | `depot.PullsIn(good)` | `VillageSystem.IsGoodFlagEnabled`: its flag for the good is on (`ToggleGoodFlag` switches it) |
+| a building | `b.Flag()` | `TransportSystem.EntranceFlagOf`: its entrance flag |
+| a ship | `ship.TakeOffRoute()`, `ship.SailTo(harbour)`, `ship.MoveTo(cell)`, `ship.ReturnToOwnHarbour()` | `NavySystem.TakeOffRoute`, `SailToHarbour` (S 005b97f0), `MoveToTile` (S 005b9920), `ReturnToOwnHarbour` (S 005bab60) |
+| a ship | `ship.LinkPassenger(s)`, `ship.Board(s)`, `ship.UnlinkPassenger(s)`, `ship.Disembark(s)`, `ship.DisembarkOne(out s)` | `ShipCargo.LinkCargoSettler` (S 0053c280), `EnterShip` (S 00657cd0), `UnlinkCargoSettler` (S 0053c2a0), `DisembarkAt` (S 00657d90), `DisembarkOneSettler` (S 005bcd10) |
+| a ship | `ship.IsEmpty()`, `ship.IsFull()`, `ship.LoadAtHarbour()`, `ship.UnloadStep()`, `ship.UnloadOnePackage(throttled)`, `ship.AssignWaitingPassengers()`, `ship.UnassignPendingPassengers()` | the cargo's tests and its harbour steps (`ShipCargo`, `NavyCargo` S 005bd4e0 and the others) |
+| a ship | `ship.LinkRoute(route)`, `ship.UnlinkRoute(route)`, `ship.LeaveService()` | `SeaRoutes.LinkMovementRoute` (S 0053c3d0), `UnlinkMovementRoute` (S 0053c3f0), `NavySystem.LeaveService` (S 005bb500) |
+| a sacrifice definition | `sacrifice.OfferTo(World, player)` | `SacrificeSystem.AddSacrificeOffer` (`menu.addSacrifice` S 005dac60) |
+| the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the modifiers your effects set |
+| the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
+| a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
+| a building | `b.SetTrainingSlot(slot, on)`, `b.SetTrainingUpgrade(on)` | `VillageSystem.SetTrainingSlot` (S 00566db0), `SetTrainingUpgrade` (S 00566dd0): a part of its soldier training switched, the requests following |
+| a building's training | `b.Training.SetSlotGood(slot, good)` | `SoldierTraining.SetSlotGood` (`SetGoodIdAndEnable` S 00569c70): the slot trains another soldier good |
+| a settler | `s.Kill()` | the dying path (the skeleton doodad, erased as died); false when it is dying already (`s.IsDying`) |
+| a building | `b.OutputOf(good)`, `b.InputOf(good)` | the units in its output (a store's stock, a workshop's products) or input stock |
+| a building | `b.AddOutput(good, n)`, `b.TakeOutput(good, n)`, `b.AddInput`, `b.TakeInput` | `VillageSystem.AddToStock`, `TakeFromStock` (`Stock::AddEntry` S 00539e10, `RemoveEntry` S 0053a2f0), announced |
+| a building | `b.RequestInput(good, n)` | `RequestMissingInput` S 005654f0: ware requests until stock and requests hold `n` |
+| a building | `b.SetProduction(on)` | `VillageSystem.SetProductionEnabled` (`Production::SetEnabled` S 00565ff0) |
+| a building | `b.Order(settlerGood)`, `b.CancelOrders()` | `VillageSystem.CreateBuildingOrder` (S 00562940), `CancelAllOrders` (S 0055bc10) |
+| a building | `b.AddWorker(settler)`, `b.SpawnWorker()` | `VillageSystem.LinkWorker` (S 0053c410), `SpawnWorker` (S 0055b6a0) |
+| a building | `b.Complete()`, `b.StartUpgrade()` | `VillageSystem.CompleteConstruction` (S 0055ef00), `StartUpgrade` when nothing blocks it |
+| a building | `b.Damage(n)`, `b.Heal(n)` | `VillageSystem.ApplyBuildingDamage` (S 0055b970), `HealBuilding` (up to the type's health), through `Hitpoints::OnChanged` S 0055b8b0 |
+| a building | `b.Destroy()`, `b.HandOver(player)` | `VillageSystem.DestroyBuilding` (S 0055a7a0), `TransferBuildingOwnership` (S 0055a210) |
+| the world | `World.ComputerPlayer(i)` | `ComputerPlayerSystem.Of`: the computer player of a slot, null without one |
+| a computer player | `ai.Want(good)` | `AiPlayer.Want`: a need for the good, as the build order makes one (S 0058d370) |
+| the world | `World.Settler(id)` | `SettlerSystem.ById` |
+| the world | `World.SpawnSettler(good, player, cell, leaveBuilding)` | `SettlerSystem.CreateSettler` (S 00656500): made by the good's settler class, announced, walking out of the building it stands in |
+| a building | `b.SpawnSettler(good)` | the same for the building's owner at its entrance, as the village sends one out (a carrier or soldier stands at the door) |
+| a settler | `s.SendHome()`, `s.Remove()` | `Settler.StopAndSetState3` (S 00656740: the job lost, home to the nearest depot), `SettlerSystem.RemoveSettler` (S 00654c20: erased at once) |
+| a map figure | `npc.MoveTo(cell)` | `Npc.SetMoveTargetCell` (`se_moveNPCTo` S 0065df90) |
+| the world | `World.SpawnAnimal(type, cell, walking)`, `animal.Kill(World)` | `ResourceSystem.SpawnAnimal` (S 00540f40), `SpawnAnimalWalking`, `Kill` (S 00541b00: dead as by a hunter's shot) |
+| the players | `players.ChangeTeam(player, team)`, `players.Rename(player, name)`, `players.SetRelation(a, b, relation)` (since 0.4) | `NLogic::System::SetPlayerTeam` (S 00527b30: the team, the shared view, the spotted allies, `PlayerTeamChanged`), `Player::SetName` announced; the relation is the remake's (`PlayerRelationChanged`) |
+
+The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
+rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
+
+### Game commands
+
+A player changes a match only through game commands: records with `[GameCommand]` in a simulation assembly (no Godot).
+The session carries a command to the tick where it runs on every machine, checks it there again (`Validate`; a refusal
+changes nothing) and records it, so a replay runs it again. Its fields are the record's constructor parameters; add new
+fields only at the end and with a default, and logs written before stay readable. The id starts with your mod's id.
 
 ```csharp
-[SlotImplementation(AnimalBehaviourNames.Wild)]                         // an animal grazes where its walk ended
-public sealed class GrazingAnimal(IAnimalBehaviour below) : WildAnimal(below)
+[GameCommand("vikings.raid")]
+public sealed record Raid(int TargetPlayer) : IGameCommand
 {
-    public static readonly ModState Grazing = new("mymod.grazing");
+    public CommandResult Validate(CommandContext ctx) =>
+        ctx.Sender != TargetPlayer ? CommandResult.Ok : CommandResult.Refused("own-player");
 
-    protected override void OnWalking(in AnimalContext c)
-    {
-        base.OnWalking(c);
-        if (c.Animal.State == AnimalStates.Idle) c.Resources.SetAnimalState(c.Animal, Grazing);
-    }
-
-    protected override bool UpdateState(in AnimalContext c, int state)
-    {
-        if (state != Grazing) return base.UpdateState(c, state);
-        if (--c.Animal.Counter < 0) (c.Animal.Counter, c.Animal.State) = (0, AnimalStates.Idle);
-        return false;
-    }
+    public void Execute(CommandContext ctx) => ctx.World.System<RaidSystem>().Start(ctx.Sender, TargetPlayer);
 }
 ```
 
-### Carriers
+The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
+match (`c.Submit(new Raid(2))` from a match part's context); the result comes back as a `CommandResolved` event. The simulation runs on a thread
+of its own (above, "Reacting to the game", "Which thread"), so the command does not run inside `Submit`: it is posted, runs between two ticks a
+moment later, and what it changed shows with a later frame. `Submit` tells at once only whether the session would drop it
+(a hang, a watcher).
 
-How carriers decide is five named pieces of core.game (`Core.Game.Transport`, `TransportNames`), each the original's code
-in a base class with virtual steps. Derive from the base class and register your class under the same name; with a
-constructor that takes the contract it wraps the piece before it, keeping that one's steps (see "Named pieces stack"), and
-a match records the stack:
-
-- `transport.flagAdmission` (`FlagAdmission`, `[SlotImplementation]`): may a settler put his package down at a flag; refused,
-  he waits before it and the refusals count toward a street carrier giving the package up. Its steps: `CannotTake`,
-  `Refuse` (the blocked count and ticket), `AdmitByTicket`; and `CanDrop`, the drop's own test when the carrier's
-  put-down is done (he keeps the package in his hands when it says no);
-- `transport.nextHop` (`NetNextHop`, `[SlotImplementation]`): a package's next flag toward its target flag; the transport caches the
-  answer per package and asks again when the package is put on a flag or its route is checked again. The context's
-  `Purpose` says whether the answer becomes the package's waypoint (`Route`) or is only looked at (`Probe`), so a
-  router that keeps an account (a load per flag) charges routes only;
-- `transport.returnDepot` (`ReturnDepotChooser`, `[SlotImplementation]`): which depot takes a good nobody ordered (a free package,
-  the unit a giving-up carrier hands back). Override `Accepts` to let a depot refuse a good: the nearest depot that accepts
-  is chosen, and when none does, the nearest of all, so a package never stays without a destination;
-- `transport.choosePackage` (`PackageChooser`, `[SlotImplementation]`): which package a waiting carrier takes from his street's
-  two flags, and which one he takes in exchange for his own;
-- `carrier.street` (`StreetCarrier`, `[SlotImplementation]`): the street carrier's state machine, one virtual handler per
-  state (`OnWaitForPackage`, `OnCarry`, `OnPutDown`, ...). A state of your own is a `ModState` (as the navy's pieces'):
-  enter one from an overridden handler, handle it in an override of `UpdateState` and pass every other state to the base.
-  Waiting before a flag that refused him, `IsRetryDue` says when he asks again (every 10th tick) and `OnRefusedAtFlag`
-  what a refusal leads to (the street swap every 200 ticks in the original).
-
-What the pieces call is the transport's marked surface (`TransportSystem`): `SendOut(depot, good)` sends one unit of a
-depot's stock out with a carrier (it ends at the depot the return-depot choice gives it), `NearestConnectedDepot(flag,
-kind, accepts)`, `ReturnDepotOf`, `TryStreetSwap`, `ComputeNextHop`, `NextHopOf`, `LinkCarried` and the package and flag
-operations; the street net's (`StreetNetSystem`): `FindStreet`, `FindFlagAt`, `GetFlagPathCost`, `BuildStreet`,
-`LinkCarrier`. The mods `src/Mods/WarehouseBan` (a depot refuses a good) and `src/Mods/AntiStall` (an overflow place, the
-sooner swap, a router's account) use them.
+**Changing another command.** What a command does is looked up by its id: a class with `[SlotImplementation("<command id>")]`
+(`ICommandHandler`) handles the base game's or another mod's command while the record stays as it is (its fields, its
+place in logs and replays). As every named piece (see "Named pieces stack"), a handler whose constructor takes
+`ICommandHandler` wraps the one before it, the record's own `Validate` and `Execute` at the bottom; `CommandHandler<T>`
+does the typing for one command:
 
 ```csharp
-[SlotImplementation(TransportNames.FlagAdmission)]                       // planks never lie on a street's own flags
-public sealed class NoPlanksOnStreetFlags(IFlagAdmission below) : FlagAdmission(below)
+[SlotImplementation("core.game.placebuilding")]
+public sealed class NoBuildingsInWinter(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
 {
-    protected override bool CannotTake(in FlagAdmissionContext a) =>
-        base.CannotTake(a) || (!a.Flag.Building.IsValid && a.Package.Good.Key.Contains("plank"));
+    public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>
+        ctx.World.System<Seasons>().Winter ? CommandResult.Refused("winter") : base.Validate(c, ctx);
 }
 ```
 
-One object serves every match, so it keeps no state. What your piece remembers (a load per flag, a carrier's timer) lives
-in a system of your mod, keyed by the flag's or the carrier's id, saved and checksummed by it; the piece finds it through
-its context's `Transport.World.System<T>()`.
+A handler of a command id no loaded mod declares stops the load; a match records which mods' handlers ran.
 
-### Settler classes
+## State and saving
 
-What a settler is, its state machine and its saved state, is its **settler class**, named by its profession's good:
-`<Good key="heralds.herald" Type="Settler" SettlerType="Npc" SettlerClass="heralds.herald"/>`. A good that names none is
-made of the base class of its `SettlerType`, as the original makes them (`settler.worker`, `settler.constructor`,
-`settler.carrier`, `settler.soldier`, `settler.specialist`, `settler.npc`, which core.game registers); `SettlerType` stays the
-list the settler is in (`Npc` for a figure of its own: the village orders a tribe's workers, builders, carriers and soldiers
-as their base classes). The class is registered with `[SlotImplementation("name")]` and makes the settler; the settler derives
-from `NamedSettler`, which gives it the whole base of a walking figure (leaving the building it was made in, going home,
-dying) and asks your `UpdateState(state)` every tick it is active. The mod `src/Mods/Heralds` is a
-herald who walks from flag to flag of his owner's buildings and calls at each:
+What a mod remembers in a match is saved, loaded and checked in lockstep by the engine when it is declared: `[Saved]`
+members of a system, a component's state on an entity, a player or the match, a mod's own state in a base game's state
+machine (`ModState`), a grid layer over the map. The Fleet's docked ship is a state of its own, named and numbered by its
+name the same in every load order:
 
+<!-- excerpt: src/Mods/Fleet/Fleet.cs -->
 ```csharp
-[SlotImplementation("heralds.herald")]
-public sealed class HeraldClass : ISettlerClass
+[SlotImplementation(NavyNames.Ferry)]
+public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
 {
-    public Settler Create(in SettlerInit init) => new Herald(init);
+    public static readonly ModState Docked = new("fleet.docked");
+
+    protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
+    // … the docked ship's update and the docks
 }
+```
 
-public sealed class Herald(SettlerInit init) : NamedSettler(init)
+and a brewery's yeast is a component with its own state, which ticks with the building and saves itself:
+
+<!-- excerpt: tests/TestMods/ComponentMod/YeastComponent.cs -->
+```csharp
+public sealed class YeastState(int limit, int every) : ComponentState, IInspectable
 {
-    static readonly ModState Walking = new("heralds.walking"), Calling = new("heralds.calling");   // by name
+    public int Limit { get; } = limit;
 
-    [Saved] public EntityId Target = EntityId.None;                          // saved with him, loaded, checksummed
-    [Saved] public int Calls;
+    public int Every { get; } = every;
 
-    protected override void UpdateState(int state)
+    public int Yeast { get; set; }
+
+    public int Progress { get; set; }
+
+    public override void Tick(in ComponentContext component)
     {
-        if (state == SettlerStates.Ready) WalkOn();                          // he has left the building he was hired at
-        else if (state == Walking && !IsWalking) Act(ActionKinds.Work, 30, Calling);
-        else if (state == Calling && !IsActing) { Calls++; WalkOn(); }
+        if (Yeast >= Limit || component.World.System<VillageSystem>().ById(component.Entity) is not { Production.CycleRunning: true }) return;
+        if (++Progress < Every) return;
+        Progress = 0;
+        Yeast++;
     }
 
-    void WalkOn() { /* the next building's flag: Target = b.Id; if (!WalkTo(b.Flag()!.Cell, Walking)) GoHome(); */ }
+    public override void Save(SaveWriter w)
+    {
+        w.Int32(Yeast);
+        w.Int32(Progress);
+    }
+    // … Load reads the two back
 }
 ```
 
-The steps: `WalkTo(cell, state)` (a walk over the map; `IsWalking` while it lasts; false when no path starts), `Act(kind,
-ticks, state)` (the action timer and its clip, `IsActing`), `GoHome()` (the job lost: home to the nearest depot, where he
-enters and is gone), `Kill()`. The movies of the base game (`Core.Game.Settlers.Kernels`: `MoveToPosition`,
-`MoveToStreetPosition`, `EnterBuilding`, `LeaveBuilding`, ...) are there for more; save what a movie of yours keeps in
-`SaveOwn`, `LoadOwn` and `WriteOwnChecksum`. A settler of your class is made wherever the game makes one of its profession:
-`World.SpawnSettler(good, player, cell)` or `building.SpawnSettler(good)` from your command, a map script's
-`se_createSettler`, and a save reads it back by the class its profession names. A good that names a class no loaded mod
-registers stops the load naming the good. A class under a base name wraps or replaces it (see "Named pieces stack"). What
-the screen shows of a mod's profession (its figure, its animations) is the presentation's data, as for the base game's.
+### Saving your state
 
-To change one of the base game's own settlers, derive from its class (since 0.4): `Worker`, `Carrier`, `Constructor`,
-`Specialist`, `Npc` and `Soldier` are open, each with a constructor that takes the `SettlerInit`. Register your class under
-the base name (`settler.worker` replaces every worker of the match) or under a name of your own that a good names; override
-`UpdateClass()` and call `base.UpdateClass()` for the base game's job, and the class's slots (`HasNotArrived`,
-`IsInWorkCycle`, `OnEnteredBuilding`, ...) as you need. `[Saved]` members and `SaveOwn`/`LoadOwn`/`WriteOwnChecksum` are
-saved and checksummed as for a `NamedSettler`, in a block after the base class's record:
+**Saving your state.** Mark what your system remembers with `[Saved]` and the engine saves it (in the remake's part of the
+save, under your system's id), loads it and puts it in the lockstep checksum and the state hash; you write no save code.
+A member may hold numbers, `bool`, `string`, enums, `EntityId`, `MapPos`, a `RegistryEntry`, a class of your own with
+`[Saved]` members, and lists, arrays, sets and dictionaries of them (sets and dictionaries are written in key order, so
+every machine writes the same bytes). Each member is saved under its name (`[Saved(Name = "raids")]` keeps it when you
+rename the field), so a save of an older version of your mod still loads: a member it lacks keeps its starting value, one
+you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`; state
+that belongs to one entity or player is a component, not a dictionary by id in your system ("Components and panel
+sections"). Write
+your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
+may be combined, the marked members follow your own section.
+
+**Reading an older version's saves.** When state moves (a table by id that became a component, a system you removed, a state
+that was a number and has a name now), add a public class that implements `ISaveUpgrade` to the simulation code. It is made for
+every load and called after everything else of the save was read; `load.Former(id)` gives the section a system of that id
+saved, or null:
 
 ```csharp
-[SlotImplementation(SettlerClassNames.Worker)]
-public sealed class TiredWorkerClass : ISettlerClass
+// version 1 kept the loaves in the section of the system "mymod.bakery"; version 2 keeps them on the building
+public sealed class LoavesOfVersion1 : ISaveUpgrade
 {
-    public Settler Create(in SettlerInit init) => new TiredWorker(init);
-}
+    [Saved] public Dictionary<EntityId, int> Loaves = new();                 // the member as version 1 saved it
 
-public sealed class TiredWorker(SettlerInit init) : Worker(init)
-{
-    [Saved] public int Works;                                                // saved, loaded, checksummed
-
-    protected override void UpdateClass()
+    public void Upgrade(SaveLoad load)
     {
-        if (State == SettlerStates.Work && Timer.RanOut) Works++;
-        base.UpdateClass();                                                  // the base game's job
+        if (load.Former("mymod.bakery") is not { } old) return;              // a save of version 2
+        SavedFields.Load(this, old, load);
+        foreach (var (bakery, n) in Loaves.OrderBy(l => l.Key.Value))        // in a fixed order
+            if (load.World.Components.Ensure<Oven>(bakery, Oven.Name) is { } oven) oven.Loaves = n;
     }
 }
 ```
+
+It runs on saves of the present version too, so change only what is in the old form, and take no new id and no random number. A
+section nobody reads is dropped, and the player is told that your mod's state is lost. `src/Mods/NavalCombatFix`
+(`SavesBefore04.cs`) reads old sections and old state numbers.
+
+**Only simulation state in the state hash.** Every machine sends a check of each net tick: the random generator's state,
+the unique id counter and the state hash of one part of the world, the parts in turn (`World.CheckParts`: the world's own
+values, then every system by its id, a mod's as any other; `World.ComputeNetTickCheck`). A system's part is what its
+`WriteState` writes (by default its `WriteChecksum`) and its `[Saved]` members. So put only what the simulation reads and
+changes there. A mod
+with a client side keeps that side's state in its client code: nodes, its HUD, `User` settings, presentation documents.
+Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
+themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
+simulation only by commands, which every machine runs at the same tick. The engine helps: a mod's simulation assembly
+may not reference Godot, and simulation code sees startup and match settings, never `User` ones. A match setting is read
+from the match (`World.MatchSettings`, or a `[MatchSetting]` property), never through `ctx.Settings`: `Get` and `Value`
+throw for one, since the profile's value differs between machines; `ctx.Settings.GetMatchDefault<T>(name)` is the value
+the next match starts with (a setup screen's). Your settings are named `<your mod id>.<name>`; a dotted name in another
+mod's namespace is refused.
 
 ### Components and panel sections
 
@@ -2613,7 +2712,6 @@ public sealed class YeastState(int limit) : SavedComponentState, IInspectable
     {
         if (Yeast < limit && c.World.System<VillageSystem>().ById(c.Entity) is { Production.CycleRunning: true }) Yeast++;
     }
-
 
     public string Title => "!YEAST";
     public void Describe(in ComponentContext c, List<ComponentRow> rows)
@@ -2681,7 +2779,8 @@ World.Components.Attach(ComponentHolder.Player(2), "mymod.score");        // a p
   what belongs to the match as a whole in `[Saved]` members of your system (or on `ComponentHolder.World`).
 - **What `Attach` needs.** `Attach(EntityId, name)` finds the entity's kind and returns null when the world has no such
   entity; `Detach` takes only a component an operation attached (one from a definition or a kind stays). `ComponentAttached`
-  and `ComponentDetached` announce both. A component's button (`ComponentButton`) sends `ComponentAction` for any entity.
+  and `ComponentDetached` announce both. A component's button (`ComponentButton`) sends `ComponentAction` for its holder,
+  whatever its kind (`ComponentAction.Of(holder, component, action)`; the three-field form means an entity's).
 - **A kind with a system of its own** may own its components (`ComponentStore.Claim`), as core.game's village owns the
   buildings': it then ticks and saves them itself, and you still reach them through the store.
 
@@ -2689,12 +2788,40 @@ A mod's victory condition, a per-player score or a per-ship timer is such a comp
 (`src/Mods/Archery` the settlers' wounds, `Guild` a sawmill's planks, `WarehouseBan` a depot's forbidden goods,
 `NavalCombatFix` a ship's waits, `BuilderProfession` a builder's promise, `Hill` the ticks each player held the hill).
 
-A state that implements `IInspectable` shows a **section** in the building's info box, below the original's members:
-its title, then rows of text (`ComponentText`), a value with its maximum as a bar (`ComponentBar`), a good with a count
-(`ComponentGood`) and buttons (`ComponentButton`), whose action the base game sends as the command `ComponentAction` and
-your type validates and executes. The look is the template `componentSection` that core.game patches into
-`templates.xml` (`patches/component-sections.xml` of `base/core.game`); patch it to restyle the sections.
-`tests/TestMods/ComponentMod` is a complete example.
+A state that implements `IInspectable` shows a **section** wherever its holder is shown: an entity's in its info box,
+below the original's members (a building's, a ship's, a flag's, a street's), a player's in the panel that the top bar's
+button opens (the button shows while the local player has one), the world's beside the quest log while it is open. A
+section is its title, then rows of text (`ComponentText`), a value with its maximum as a bar (`ComponentBar`), a good with
+a count (`ComponentGood`) and buttons (`ComponentButton`), whose action the base game sends as the command
+`ComponentAction` for the holder shown and your type validates and executes (`command.Sender` is the player who pressed
+it: check it for a player's component). The look is the template `componentSection` that core.game patches into
+`templates.xml` (`patches/component-sections.xml` of `base/core.game`; the panels' elements are
+`patches/component-panels.xml`); patch it to restyle the sections. `tests/TestMods/ComponentMod` is a complete example of
+a building's, `tests/TestMods/PanelMod` of a player's and the world's.
+
+A row of your own is a record deriving from `ComponentRow` that your state describes; your client part registers the
+kind that draws it in core.game's row kinds (`ComponentRows.Registry`, by the record's type; a row without a kind stands
+as an empty line). The kind builds the row's nodes at its place and returns what writes each frame's row into them:
+
+<!-- excerpt: tests/TestMods/PanelMod/Client/StarsRow.cs -->
+```csharp
+public sealed class StarsRow() : ComponentRowKind(typeof(ComponentStars))
+{
+    public override Action<ComponentRow> Build(ComponentRowPlace place, ComponentRow row)
+    {
+        var text = place.Label("text", 0, place.Rect.Size.X, HorizontalAlignment.Left);
+        return r =>
+        {
+            var s = (ComponentStars)r;
+            text.Text = new string('*', s.Count) + new string('-', Math.Max(0, s.Of - s.Count));
+        };
+    }
+}
+```
+
+A box or panel asks for its holder's sections only while it is open, on the simulation thread; the player's panel,
+closed, asks once after the world's build and after each `ComponentAttached` or `ComponentDetached` of the player
+whether there is anything to show (`ComponentPanelModel`, which a panel of your own may use the same way).
 
 The section can also be **written as data** instead of `IInspectable`: a `<ComponentSection>` whose key is the component's
 name, its rows elements named by their kind, their attributes bound to the state with `{Name}`:
@@ -2737,7 +2864,136 @@ public sealed class YeastState(int limit) : ComponentState, IInspectable, ICompo
 }
 ```
 
-### Settings
+### Mod states
+
+A ship's mission, a ferry, an expedition, a named settler and a street carrier run a state machine of the base game with
+numbered states. A state of your own is declared by name, `public static readonly ModState Docked = new("fleet.docked");`
+(your mod's id first), and numbered by that name, so it is the same in every load order and in every save. It converts to
+its number: `state != Docked` and `c.Enter(Docked)` compile as with a number; a `switch` takes it in a `when` or an `if`
+(a `ModState` is no constant). `ModStates.First` is the lowest number of a mod's state, `ModStates.IsModState(state)`
+tells one; the load refuses one name in two mods. `src/Mods/Fleet` (a docked ship), `src/Mods/NavalCombatFix` (the
+invasion's states) and `src/Mods/Heralds` (a herald's walk) use them.
+
+### Grid layers
+
+**Your own grid layer.** Per-cell state of the map is a declared grid layer: one value of an unmanaged type per cell (or per
+vertex of the height grid), for the map or per player slot. You declare it by name; the world keeps the values, sized to the
+map, saves them, writes them into the state hash and the lockstep's check, sends their changes as grid patches in the tick
+records and mirrors them on the main thread, as it does the map's own grids:
+
+```csharp
+[SlotImplementation("alchemy.heat")]                       // an int per cell
+public sealed class Heat : GridLayerType<int>;
+
+[SlotImplementation("alchemy.scent")]                      // a byte per cell and player
+public sealed class Scent : GridLayerType<byte> { public override bool PerPlayer => true; }
+
+[SimSystem("alchemy.fire")]
+public sealed class Fire : SimSystem
+{
+    GridLayer<int>? heat;
+
+    public override void Update()
+    {
+        heat ??= World.GridLayers.Layer<int>("alchemy.heat");   // fetched once, kept for the match
+        heat.Set(cell, heat.At(cell) + 1);                      // a write marks its cell for the patches
+        heat.Fill(GridRect.Around(cell, 3), 0);                 // and so does a rectangle
+    }
+}
+```
+
+A plane is made when it is first written and reads as zeros until then, so a per-player layer costs memory only for the
+players you write it for. A bulk write takes the plane with the rectangle it changes (`heat.Write(rect)`). The interface reads
+the mirror's copy by name, current with the frame shown: `c.World.Map.Layer<int>(new MapLayer("alchemy.heat"))` (a player's
+plane with `Layer<byte>(new MapLayer("alchemy.scent"), player)`); the same call on the live map in the simulation reads any grid
+of the map by name, the map's own (`MapLayer.Heights`, `MapLayer.ConstructionFlags`) among them. A save of a set without your
+mod skips your planes with a warning. Pick an unmanaged element type (no reference inside) and a name of your own: the load
+refuses a layer that takes a name of the map's grids.
+
+An entity kind of your own gets an object layer (one entity id per cell, as the map's flags, buildings, streets and deposits
+have theirs) by declaring a layer of `EntityId` under the kind's name: `[SlotImplementation("objects.wagons.wagon")]` for the
+kind `wagons.wagon` (`MapLayer.ObjectsOf(kind)` gives the name). Your system writes it through
+`World.GridLayers.ObjectsOf(kind)` or the map's `SetObject(cell, kind, id)` and `ClearObject(cell, kind)`; anyone reads it
+with `map.ObjectAt(cell, kind)` (the live map also gives a row, `ObjectsInRow(y, kind)`), which answers the map's own kinds
+from their layers. core.game's systems read the map's objects the same way, by the kind they mean.
+
+**In the map file.** A map the editor saves in the remake's format keeps each of your layers' planes in a section of its own
+(`world.grids.<your layer's name>`, owned by your mod; `GridLayerStore.MapSectionOf`), and a world built from that map (the
+editor's, a match's) starts with them. The editor's Resize moves them with the map; a map opened without your mod keeps the
+section as it is, and an Original-format map has none (Check map lists them). A layer whose name has characters other than
+letters, digits, `.`, `-` and `_` is not kept in the map file.
+
+**A grid you keep yourself.** A grid whose values live elsewhere (derived from your own state, recomputed) can still travel
+to the interface as patches: derive from `PublishedGrid` (or `MapSpanGrid<T>` for a span of `IMapView`), mark it
+`[PublishedGrid]` and give it a constructor without parameters. Its saving and hashing are yours. Its changes
+come from a `MapChanged` of its layer, or, when your writers announce nothing, from `TakeChanges`, where you hand over the
+rectangles your own dirty tracking collected (`DirtyTiles`; no state of the game: neither saved nor in a checksum):
+
+```csharp
+[PublishedGrid]
+sealed class RangeGrid() : PublishedGrid(new MapLayer("alchemy.range"), sizeof(int))
+{
+    public override (int Width, int Height) Size(IWorldView live) => live.View<IAlchemyView>() is { } a ? (a.Width, a.Height) : (0, 0);
+    public override void Copy(IWorldView live, GridRect rect, int player, Span<byte> into) => /* rect's values, row by row */;
+    public override void TakeChanges(IWorldView live, List<GridChange> into) => live.View<IAlchemyView>()?.TakeDirty(into);
+}
+```
+
+The interface reads its copy from the grid mirror by name, as a declared layer's: `c.World.Map.Layer<int>(new
+MapLayer("alchemy.range"))`; `World.Map` in a match is that mirror, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
+reach the live map.
+
+### A map's sections, named points and directions
+
+**A layer of your own in a map.** A system that implements `IMapSectionSource` keeps something in the maps the map editor makes
+(places, objects, rules of your mod): it names its section, `ExportSection` gives the content as XML when the editor saves, and
+`WorldBuild.Section` hands it back when a world is built from the map. The section goes into the map's package as
+`world/sections/<id>.xml`; a player without your mod can open and save the map, and your section stays in it unchanged.
+Implement `MoveSection` when it names cells, so Resize map moves them. In the editor your client part registers an `ObjectSection`
+(`ObjectParts.Sections`): its entries stand in the object list, and Add, Fill, Brushes, Remove and Undo work them through its
+`Place`, `Take` and `At`. Say `RemakeOnly => true`, for the Original format has no place for a mod's layer; what is no object of
+the list says so with a `MapSectionPart` (`MapSectionParts.Registry`). A whole mod that does all of it, beacons a map's author places
+and a match lights: [tests/TestMods/BeaconMod](https://github.com/S2-modders/sadk-remake/tree/master/tests/TestMods/BeaconMod);
+[docs/remake/assets.md](https://github.com/S2-modders/sadk-remake/blob/master/docs/remake/assets.md) §7.2 has the rules.
+
+**Places a map names.** A map's author can give places names in the map editor (Objects, Named points). Your system finds them
+with `World.System<MapPoints>().Find("ambush")` (its `Cell`) or `.At(cell)`; `.All` lists them. They are there from the map's
+load on and never change in a match, so a mod made for a map names its places instead of their coordinates.
+
+**Turning an object.** A tree, stone, doodad, animal or cave is turned by chance, as in the original. `World.System<MapDirections>().Turn(entity, 180)`
+gives it a direction of its own (degrees, clockwise seen from above, 0 towards the map's far side) and null takes it away; the
+renderer shows it and no rule reads it; the state hash holds it (the part `core.game.directions`). A map's author gives
+directions in the map editor.
+
+## Settings
+
+A setting is declared once, by an attribute on the code that reads it: a startup setting (the profile's, fixed while the
+mods load), a match setting (the set-up's, the same for every player of a match), a slot setting (one value per player
+slot) or a user setting (one player's, never in the simulation). The HighestFirst's switch is a match setting that turns
+its rule layer on and off per match:
+
+<!-- excerpt: src/Mods/HighestFirst/HighestFirst.cs -->
+```csharp
+[OptionsSection("highestfirst", Title = "!highestfirst", Tab = "game")]
+[MatchSetting(Switch, Default = true, Description = "A barracks promotes its highest soldier first")]
+public static class HighestFirstSettings
+{
+    public const string Switch = "highestFirst";
+}
+
+[SlotImplementation(Setting = HighestFirstSettings.Switch)]
+public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
+{
+    public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)
+    {
+        var levels = base.Levels(query).ToArray();   // the order of the rules below
+        Array.Reverse(levels);
+        return levels;
+    }
+}
+```
+
+The base game's settings: [surface.md](surface.md#settings).
 
 A setting is declared once, where it is read: the attribute on the property (or on the class, for a switch or a value no
 property takes) carries its default, its bounds and its description, and the mod set declares it in your mod's settings
@@ -2786,9 +3042,24 @@ set-up keeps them in its saves and logs and takes them to every guest of a room;
 A property of a game rule, a named piece, a system or a component's state takes every slot's value, by slot index, when the
 world is made: it is an `IReadOnlyList<T>` of the setting's type. A slot setting is no switch and stands in no options
 section; a match records its values (in the identity and the checksum) only where a slot holds one that is not the default,
-so a match without them keeps the bytes it had. The set-up screens do not show a mod's slot setting yet; the slot list of
-`core.game.match` carries values (`slots=human:bavarians;vikings.handicap=80,computer:scots`), and a mod or a map's code
-that builds a `MatchSetup` sets them on its slots.
+so a match without them keeps the bytes it had. The free game's and a room's player rows show your slot setting as a control
+below the row's kind, tribe and a computer's difficulty (the slot column, `Core.Game.Rendering.FreeGame.SlotColumn`): a bool and a list as a combo
+box, a number with a range as a combo box of its steps, any other as an edit field, its label as the control's tip; in a
+room the host sets any slot's value and a player its own, which the host takes only as your declaration accepts it. A
+string setting may offer the entries of a registry kind (`Entries = BaseKinds.AiProfile`, its default empty for none): its
+rows list the entries the data offers (`Sadk.Engine.Registry.ISetupChoice` on the kind's definition, `SetupChoices`), and a
+key no entry has is warned when the match starts and the slot keeps the default. `ComputerOnly = true` shows it in a
+computer's row alone, no player sets it for their own slot, and a slot that stops being a computer's drops it (a match
+never holds it for a slot that is no computer's). Two controls fit a row; a row with more holds one and an
+opener of the rest in the second, which shows them in a panel below it. Declare it `Unlisted = true` to leave it out of the
+rows (a screen of your own sets it), or register a control kind of your own for it, tried before the base kinds:
+
+```csharp
+ctx.Register<SlotControlKind>(SlotControlKinds.Registry, "vikings.banner", new BannerControl());   // Shows, Element, Bind
+```
+
+The slot list of `core.game.match` carries values too (`slots=human:bavarians;vikings.handicap=80,computer:scots`), and a mod
+or a map's code that builds a `MatchSetup` sets them on its slots.
 
 ```csharp
 [SimSystem("vikings.handicap", After = "core.game.village")]
@@ -2853,11 +3124,275 @@ layout's templates, `Bind(control, item, value)` binds the built control) regist
 tried before them: `ctx.Register(OptionsControlKinds.Registry, "vikings.runes", new RuneControl())`. The engine's sections
 an options item names (`RenderSettings.Shadows`) are registered in `EngineOptions.Sections` (`SettingsSections`).
 
+A **settings section of your own** holds preferences of the player's that your client code reads (a look, a sound, a
+panel's layout), typed properties instead of names, as the engine's graphics are. Register it in `OnLoad`; it goes when
+your mod unloads:
+
+```csharp
+[SettingsSection("Mist", "!vikings.mist", Tab = "graphics")]    // its element, its texts' prefix (the group's title), its tab
+public sealed class MistSettings : SettingsSection
+{
+    [Setting("density", Min = 0, Max = 1)] public float Density { get; set; } = 0.5f;
+    [Setting("Colour", "warm")] public bool Warm { get; set; }    // a child element: <Colour warm="true"/>
+}
+
+var mist = (MistSettings)ctx.AddSettingsSection(new MistSettings()).Section;
+mist.Changed += () => ApplyMist(mist);                             // a change in the options, at once
+```
+
+The game keeps it in `settings.xml` under `<Mod id="vikings"><Mist .../></Mod>`, also while your mod is not loaded, and the
+options show it as a group on the tab named (none, or one no loaded mod adds: a tab of your mod's own), its items
+`vikings/Mist.Density`. Labels are `!vikings.mist.density`, `!vikings.mist.Colour.warm`. It is never part of a match: a value
+the simulation reads is a match or slot setting.
+
+**What the game stores** of your settings: the values the player chose, a choice equal to today's default too, and nothing
+else. A setting the player never touched has no value in `settings.xml` or the profile, so a new default of your next version
+reaches it; a value chosen once stays. A control of the options marks its setting chosen (`SettingInfo.Set`); your own code
+that sets a property on a player's choice calls `section.Choose(nameof(MistSettings.Density))`, and `SettingInfo.Reset` puts
+one back to untouched.
+
+## The interface
+
+The interface is a mod's client code (an assembly or source part that may use Godot): screens and windows by intents,
+layouts in XML built by one interpreter, and the open registries of the presentation, the HUD, the info boxes and the main
+menu, where a mod registers by name and its entries go with it. A widget kind of a test mod, which every layout of its
+scope builds from `controltype="uikindsmod.dial"` (`UiKindsModTests` runs it):
+
+<!-- excerpt: tests/TestMods/UiKindsMod/UiKindsMod.cs -->
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    this.ctx = ctx;
+    ctx.Register(UiWidgetKinds.Registry, Kind, () => new DialWidget());
+    // … a button style, a font, a main menu panel's controller and camera preset
+}
+
+public partial class DialWidget : UiNode
+{
+    public int Notches { get; private set; }
+
+    public override void Setup(UiBuilder ui, UiElement e)
+    {
+        base.Setup(ui, e);
+        Notches = e.Int("notches", 0);
+        // … one notch drawn per count
+    }
+}
+```
+
+Every open registry with the base game's entries (the widget kinds, the HUD's widgets, the info boxes, the match's parts):
+[surface.md](surface.md#open-registries).
+
+### Intents
+
+An intent is a name with plain parameters (`string`, `int`, `float`, `bool`). Declare yours with attributes or in
+`intents.xml`; both work the same, and your ids must start with your mod's id.
+
+- **Mode**: replaces the current screen (`[Mode("vikings.overview")]` on a class deriving from `Mode`).
+  A mode that shows or plays a map also implements `IMapMode` and names the map, so the mods the map brings are loaded and the
+  player is asked before its code runs (`docs/remake/map-editor.md` §6); any other mode has the player's own mods.
+  A mode's view that makes its first picture in the background after it is shown (a world, a 3D backdrop) implements
+  `IPreparingView`: a loading panel over it (the start's, a match's) waits while `Preparing` is true, at most ten seconds,
+  sweeps the load's garbage (`MemorySweep`; `MemorySweep.Cancel` drops a sweep asked for with `After` that your own sweep
+  covers) and fades out over it once the picture stands.
+- **Overlay**: opens over the current screen and closes with it (`[Overlay("vikings.panel", Modal = true)]`, a class
+  deriving from `Overlay`). Emitting it while it is open calls `Reopen`.
+- **Handler**: a command without a view (`[Handler("vikings.reset")]` on a method).
+- **Event**: something happened (`[Event("vikings.raided")]` on a record); other mods listen to it.
+- **Listener**: reacts to an event by emitting an intent (`[On("engine.start", Emit = "…")]`, or `<On>` in
+  `intents.xml`).
+- **Route**: sends another mod's intent to yours instead (`Replaces = "core.mainmenu.main"` on your mode).
+
+Parameters come from a record: `class Panel : Overlay<PanelParams>` with `record PanelParams(string Title, int Page = 1)`
+declares `title` (required) and `page`. Emit with `Intents.Emit("vikings.panel", ("title", "Raids"))`.
+
+A main-menu entry, written as data in `intents.xml`:
+
+```xml
+<Intents>
+  <Listeners>
+    <On id="vikings.menu" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="vikings.overview"/>
+      <Set name="text" value="Vikings"/>
+      <Set name="emit" value="vikings.overview"/>
+    </On>
+  </Listeners>
+</Intents>
+```
+
+The entry becomes a button of the main menu made like the original's: without `panel` and `order` it stands on the main
+panel above "Exit". The whole menu is made of such entries: the original's buttons are entries too, declared the same way
+in core.mainmenu's `intents.xml` (and core.game's, for free game and load game), so your mod can put its entries anywhere
+among them, replace them or take them away:
+
+| Parameter | What it does |
+|---|---|
+| `id` | the entry; adding one of the same id again replaces it |
+| `text`, `tip` | its caption and what the hover help shows (a text or a text key) |
+| `emit`, `params` | the intent its click emits, with `name=value&name=value` (`&amp;` in XML); an entry without `emit` is shown disabled |
+| `panel` | the panel it stands on: `PanelMain` (the default), `PanelSinglePlayer`, `PanelCampaign`, `core.mainmenu.extras` ("Mods & tools", where the tools go), or a panel of yours |
+| `order` | its place on the panel, lower first: the original's buttons are 100, 200, …, the panel's last button ("Exit", "Back") 1000; without one it stands above that last button (900) |
+| `button` | a button of `menumain.xml` (`BtSinglePlayer`, `BtFreegame`, `BtCampaign`, `CampaignBack0`, …) whose look, caption, hover help and hotkey it takes; of the entries on one panel naming the same button the one added last stands, so naming `BtFreegame` replaces core.game's free game |
+| `hotkey` | a key that clicks it: one character, or two digits for a key code (`27` Esc) |
+| `enabled` | a condition it is enabled by (below) |
+
+The panels stack their entries in the layout's rows; entries that do not fit above the banner's logo scroll above the
+panel's last one. To take one of the base game's buttons away, remove the listener that adds it
+(`<On id="core.mainmenu.menu.credits" remove="true"/>`; the ids are in core.mainmenu's `intents.xml`), or emit
+`core.mainmenu.removemenuitem { id }`.
+
+A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, preset?, limit?, rows?, controller? }` (`back`
+the panel "Back" returns to, `PanelMain` by default; `preset` the lobby camera's preset, −1 none: the exe's 0 to 2 or one of
+yours, `ctx.Register(LobbyCameraPresets.Registry, "3", new LobbyCameraPreset(target, pitch, yaw))`; `controller` the
+panel's behaviour beyond its entries, an `IMenuPanelController` registered on `MenuPanelControllers.Registry`, which the menu
+makes at every build and tells when the panel is built, shown, left and drawn, as core.mainmenu's campaign panel is
+`core.mainmenu.campaign`); give it a way there and a way back:
+
+```xml
+<On id="vikings.menu.panel" event="engine.start" emit="core.mainmenu.addmenupanel">
+  <Set name="id" value="vikings.sagas"/>
+</On>
+<On id="vikings.menu.open" event="engine.start" emit="core.mainmenu.addmenuitem">
+  <Set name="id" value="vikings.sagas"/>
+  <Set name="text" value="Sagas"/>
+  <Set name="emit" value="core.mainmenu.panel"/>
+  <Set name="params" value="id=vikings.sagas"/>
+</On>
+<On id="vikings.menu.back" event="engine.start" emit="core.mainmenu.addmenuitem">
+  <Set name="id" value="vikings.sagas.back"/>
+  <Set name="panel" value="vikings.sagas"/>
+  <Set name="text" value="!BACK"/>
+  <Set name="emit" value="core.mainmenu.back"/>
+  <Set name="hotkey" value="27"/>
+  <Set name="order" value="1000"/>
+</On>
+```
+
+The menu's own actions are intents your entries may emit too: `core.mainmenu.panel { id }`, `core.mainmenu.back`,
+`core.mainmenu.credits`, `core.mainmenu.continue`, `core.mainmenu.exit`. A condition is code: register it in your
+`OnLoad` with `ctx.Register(MainMenuConditions.Registry, "vikings.online", () => …)` (it goes with your mod);
+core.mainmenu's own is `core.mainmenu.lastsave` ("Continue").
+
+A mission tile's click is the event `core.mainmenu.campaignmap { map, resources, campaign, index }`; core.game's listener
+`core.game.campaignmap` starts the match on it. Replace that listener by its id, or listen with a condition
+(`when="campaign=Vikings"`), to start your campaign's maps your own way.
+
+The campaign panel shows the campaign `menumain.xml` names (`campaignName="Main"`) from `game/ui/layout/campaigns.xml`
+(`Sadk.Presentation.Campaign.CampaignTable`; a mod changes it or adds a campaign of its own through the data stage), and
+reads the player's profile, `Sadk.Presentation.Campaign.UserProfile` (a service of the set: `ctx.Services.Get<UserProfile>()`):
+the last save, the campaign difficulty and the state of every map ever played (`MapStates`: started, completed, the highest
+difficulty won with). A mod's campaign keeps its maps' states there too, so its prerequisites may name maps of any campaign.
+Anything else your mod keeps per player goes in a section of its own, `profile.Section("mymod")` (an XML element under the
+profile's root, written with `profile.Save()` and kept while your mod is not loaded).
+
+The difficulties are the buttons `DiffButton0` .. `DiffButton3` (their `data` 0 .. 3 is the match's start resources; 3, the
+diamond, is hardcore). The base game shows the diamond from the start (`patches/campaign.xml` of `base/core.mainmenu` takes the
+layout's `visible="false"` away); the original shows it only once the campaign's last map is won, and so does the remake for a
+layout that hides it: patch `<SetAttribute xpath="/*/Banner/PanelCampaign/DiffContainer/DiffButton3" name="visible" value="false"/>`
+on `game/ui/layout/menumain.xml` to bring that unlock back. The free game offers the same four levels (`patches/free-game.xml`
+of `base/core.game`).
+
+Emitting another mod's intents needs that mod in your `<Dependencies>`.
+
+### Reading the game from the main thread
+
+The simulation runs on a thread of its own, on its own clock, and the main thread never reads its live world while it
+runs: `MatchContext.World.View<T>()`, `TryGet` and `Query` throw and name what to use. The interface reads the game three
+ways, which "What a part reads of the world" below shows in full: the **tick records** (`MatchContext.Events`: every event
+of a tick, handed over with a frame), **questions** (`MatchContext.Ask`, a standing question with `MatchContext.Watch`,
+answered by the thread that holds the world between two ticks) and the **grid mirror** (`World.Map`: the map's grids and
+your grid layers, kept current by the records' patches). A frame carries the standing questions' answers and the session's
+view of its tick; it carries no views of the world.
+
+**Streaming your values.** What your interface shows of an entity every frame (a mark over a building, a figure's look)
+comes as a change stream: a `readonly partial record struct` marked `[Stream]` with the values, and the system that computes
+them as its source. The read model's generator (`analyzers/Sadk.ReadModel.Generator.dll`, run for built and source mods
+alike) writes the struct's stream members and its change event; the game's announcer compares each entity's values after
+every tick with what it announced last and puts the event into the tick's record where they differ, and a
+`StreamStore<T>` keeps them by id on the main thread. From the stream test mod (`tests/TestMods/StreamMod`):
+
+```csharp
+using Sadk.Engine.Simulation.ReadModel;
+
+[Stream("streammod.wear", Kind = "building")]      // the values the main thread keeps per building
+public readonly partial record struct WearShown(int Level, bool Worn);   // the event: WearShownChanged(Entity, Values)
+
+[SimSystem("streammod.wear")]
+public sealed class WearSystem : SimSystem, IStreamSource<WearShown>
+{
+    StreamAnnouncer<WearShown> stream = null!;
+    public override void Start(MatchSetup setup) => stream = World.Stream<WearShown>();
+
+    public bool MarksChanges => true;                // the announcer compares only what was marked after a tick
+    public bool TryValuesOf(EntityId building, out WearShown values) { ... }   // false: no longer followed
+    public void ListStreamed(List<EntityId> into) { ... }                      // every building followed, in a fixed order
+    // where a value's source is written (the component's Tick, an attach, a detach): stream.Mark(building);
+}
+```
+
+On the main thread, in your match part:
+
+```csharp
+var wear = new StreamStore<WearShown> { Changed = (building, w) => ShowWear(building, w) };
+c.Events.OnRecord(r => wear.Apply(r.Events.Span));
+// wear.Get(id): the values of a building, the start's (default) for one never announced
+```
+
+What the store holds: the values from an entity's first change event until its `EntityRemoved` (of the stream's `Kind`);
+a world's build clears it (a loaded save, a resync) and its record announces what the new world holds. An entity at its
+start values (`default`, or the static member named by `Start`) costs no event. The struct holds values only: numbers,
+enums, strings, structs of them and `[SharedWithFrames]` types (registry entries, definitions); a member that would share a
+live object is a compile error (`SADKRM205`; `SADKRM201` to `SADKRM204` name the other mistakes). Without `MarksChanges` the
+announcer compares every entity `ListStreamed` lists after every tick: correct without marks, at a cost per entity; with it,
+mark every change, or a test run with `World.CheckRenderInputMarks` throws and names the entity. A test of your stream compares
+a store fed from the records with the source after every tick (`StreamDifferential.Differences(store, source)`; the mod's own
+in `tests/Sadk.Tests/Mods/StreamModTests.cs`).
+
+**No published views.** Frames carry the standing questions' answers and the session values, nothing else: what the main
+thread shows of your simulation comes with the records (your events, a change stream above) or is asked (below). The
+attributes of the retired view publication, `[Published]` and `[PublishedOver]`, still compile in 0.4 with the warning
+SADK0008 and do nothing; take them off (docs/remake/mod-api.md §5.3).
+
+**Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
+nearest X) is a query: a record with a pure `Answer(IWorldView live)` that draws no random number, takes no id and fills no
+cache the checksum covers (the fenced test host throws otherwise). The thread that holds the world answers it between two
+ticks. An action button asks through its selection, which keeps the question as a standing query while the selection stays
+(pass a static lambda: it is the question's key, so asking every frame makes nothing):
+
+```csharp
+public sealed record CauldronBlockReason(EntityId Cauldron, int Player) : IWorldQuery<int>
+{
+    public int Answer(IWorldView live) => live.View<IAlchemyQueries>()?.BlockReason(Cauldron, Player) ?? -1;
+}
+
+Availability = s => s.Answer(static s => new CauldronBlockReason(s.Target.Id, s.Local)) switch { 0 => (true, 0), var code => (false, code) },
+```
+
+Elsewhere `Sadk.Session` has the same helpers core.game uses: `StandingAnswers` (the questions a part keeps for what it shows),
+`WatchedAnswer<TQuery, TResult>` (one standing question whose terms change, a cursor's cell) and `AskedAnswer<TQuery, TResult>`
+(a one-shot question asked again when its terms change; until the answer is handed over with a later frame, the last answer
+stands). Their records need value equality: a record whose terms include an array overrides `Equals` to compare it by content.
+
 ### Your own node types
 
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
+
+**Hot paths (since 0.4).** `_Process`, `_PhysicsProcess`, `_Draw` and the input handlers (`_Input`, `_UnhandledInput`,
+`_UnhandledKeyInput`, `_ShortcutInput`, `_GuiInput`) run every frame, and what they allocate is garbage the game pays for in
+its frames. The game's analyzers warn of it there and in every method or property you mark `[HotPath]` (`Sadk.Engine`; a
+method your `_Process` calls every frame carries the mark itself, the analyzers do not follow calls): `SADK1004` a string
+made a Godot `StringName` or `NodePath` (`GetNode("Rows/Header")` each frame: keep the node once found, in `_Ready` or when
+you build it, and look it up again only when it was freed, `GodotObject.IsInstanceValid`; an input action by
+`InputActions.Name("mymod.key")`, which keeps its name), `SADK1005` LINQ, `SADK1006` a
+lambda that captures or an instance method made a delegate, `SADK1007` `new` of a class or an array, `SADK1008` boxing,
+`SADK1009` a string made (`ToString()`, `+`, `$"…"`: set a label's text when its value changed), `SADK1010` a `foreach`
+over an interface such as `IReadOnlyList<T>` (its enumerator is boxed: loop by index), `SADK1011` reflection. Code on a
+throw path and under `#if DEBUG` is not checked. A warning you accept where it stands is suppressed with the reason:
+`[SuppressMessage("Sadk.HotPath", "SADK1009", Justification = "…")]` on the member, or
+`#pragma warning disable SADK1009 // …` with the reason after it on the line; a suppression without one is the warning
+`SADK1012`. They are warnings: your build does not fail on them.
 
 ### Layouts and widget kinds (since 0.4)
 
@@ -2904,13 +3439,17 @@ public void OnLoad(ModContext ctx)
 ```
 
 - An entry has a name (your own start with your mod's id), an order (lower first; without one the registry's default)
-  and an owner, your mod. `after: "name"` or `before: "name"` puts it next to another entry.
+  and an owner, your mod. `after: "name"` or `before: "name"` puts it next to another entry; in the world layers'
+  registries (`MapLayers.Registry`) they are constraints of the order: the layer comes after (or before) the named one,
+  right beside it without an order of its own, at its order where that keeps the constraint. A name nobody registers, a
+  cycle of constraints, and a registration the registry refuses (a shader global of another type) are reported in the log
+  (`mods: registry …`) and the renderer's report, with the owners.
 - An entry under a name already registered covers that entry while yours stands; `ctx.Wrap` gets the value below and
   returns the one in effect, so several mods' wrappers stack.
 - Your entries go with your mod: you keep no handle and need no `OnUnload` for them. `Register` returns a handle for
   the rare part that takes its entry away earlier.
 - A class that is one entry can say so itself: `[HudWidget("mymod.btHello", Order = 1000)]`, `[MapLayer("mymod.grid",
-  Order = 500)]`, `[WorldLayer(world, name)]`. It is registered when the set loads and made with constructor injection.
+  After = MapLayers.Terrain)]`, `[WorldLayer(world, name)]`. It is registered when the set loads and made with constructor injection.
 - A helper that registers several entries takes `ctx.Registrar`: `SelectionActions.Add(ctx.Registrar, action, boxes…)`,
   `EditorOverlays.RegisterKind(ctx.Registrar, …)`, `MapDataLayers.Register(ctx.Registrar, …)`,
   `EditObjectKinds.Register(ctx.Registrar, kind)`. The map editor's entries carry their id and order themselves:
@@ -2926,155 +3465,78 @@ public void OnLoad(ModContext ctx)
   fog) => new RevealAll(fog)))`; `HudServices.Registry` and `MatchServices.Registry` take
   `ScopeService<HudFrame>.Of<T>(…)` and `ScopeService<MatchContext>.Of<T>(…)`. Return null to leave the one in place.
 
-`docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
-action, an event subscription) is still handed to `ctx.Own`.
+`docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (an input action, an event
+subscription) is still handed to `ctx.Own`.
 
-### The network session (since 0.4)
+### Render classes and clip events (since 0.4)
 
-What changes the game in a network match is a command (above); the session around it opens for mods as well
-(`docs/remake/multiplayer.md` §5).
+How a figure or a clip's moment is drawn is an entry by name too (`Core.Game.Rendering.Characters`,
+`Core.Game.Rendering.Clips`), and the renderer branches on no family's or element's name:
 
-**Session messages.** A room's or a match's talk outside the lockstep (a vote, a pause request, a ready check of your
-own) is a session message: a record of yours, registered with who may send it, that reaches the other players at once
-and changes no simulation state.
-
-```csharp
-public sealed record PauseVote(bool Yes);
-
-public void OnLoad(ModContext ctx) =>
-    ctx.Register(SessionMessages.Registry, "mymod.pauseVote", SessionMessageType.Of<PauseVote>(EventSender.SlotOwner));
-
-// a match part of yours: the network match offers the messages as a service (none offline); the part's undo ends the
-// subscription
-ctx.Register(MatchParts.Registry, "mymod.votes", c =>
-    c.Services.Get<ISessionMessages>()?.On<PauseVote>((vote, slot) => Count(vote.Yes, slot)));
-
-// to everyone, yourself included; Send(message, slot) to one player
-c.Services.Get<ISessionMessages>()?.Send(new PauseVote(true));
-```
-
-- The record is written by its fields as a command's are (numbers, strings, enums, lists, nested records); a field added
-  at the end with a default reads from a peer that does not have it yet.
-- `EventSender.SlotOwner`: a player who holds a slot sends it, and the handler gets that slot, taken from the
-  connection, never from what the peer wrote. `EventSender.Host`: only the host. `EventSender.Connection`: anyone
-  connected. A message its sender may not send, or of a name a peer does not know, is dropped with a notice.
-- Handlers run on the main thread in the order the messages arrived. The name is the message's identity on the wire
-  (its hash), so start it with your mod's id.
-
-**Links and transports.** A session runs on a link (`INetLink`: the host in the middle, every message stamped with the
-connection it came on). The engine's are `NetLinks.Udp` and `NetLinks.Tcp`; yours (another platform's relay, a test
-network) is a `NetLinkKind` in `NetLinks.Registry`. Registered under `engine.udp`, it carries the LAN's rooms; under a name
-of its own, the headless runner opens it with `--transport=<name>`. Implement `IListeningLink` to name your port and
-`IRejoinLink` to give your matches the reconnect and the host change.
+- A **character family** is its render class in `CharacterFamilies.Registry`: `Resolve(library, type)` makes a type's
+  visual, and the class's flags say how its figures are treated (`FollowsGround`, `Pick`: none, by the sphere, by the
+  hull; `RadiusShare` for the pick and the evasion; `ProfessionOf` for the animation tables; `Prepared`: the types a match
+  makes before it starts). The base game's four are `CoreGameSettlerClass`, `CoreGameOxClass`, `CoreGameAnimalClass` and
+  `CoreGameShipClass`; derive from one to change a flag, register under its name to replace it, or under your own to add
+  a family. A feed names the family in the `CharacterSpec` it adds a figure with.
+- A **clip event** is a child element of a clip (an `<Animation>` of the character settings, a building's `<Working>`,
+  `<DoorOpen>`, …), made into an event by the kind of its element's name in `ClipEventKinds.Registry`: the base game's
+  `Sound` and `Particle`; your kind reads the element's own attributes from `AnimationEvent.Attributes` and returns a
+  `ClipEvent` (`Begin`, `Update`, `Destroy` on the clip's time). An event that has a place keeps the `places`, `owner` and
+  `slot` that `Make` got and asks `places.PlaceOf(owner, slot)` when it needs it (null once the model is gone). An element without a kind is left out and reported once.
+- A **building's clips** are its descriptor's children with a `file`, by their element's name (`BuildingClip`): the door's
+  `DoorOpen` and `DoorClose`, the work slot's `Working`, and any of yours (`slot="door"` puts one on the door). Play one
+  with `renderer.Services.Get<IBuildingPlaces>()?.PlayClip(id, "Celebrate", seconds)`.
 
 ```csharp
-ctx.Register(NetLinks.Registry, NetLinks.Udp, new NetLinkKind(
-    l => MyLink.Listen(l.Address, l.Port, l.AcceptRemote),
-    c => MyLink.Connect(c.Host)));
-```
-
-A match's commands reach the simulation through a transport (`ICommandTransport`: offline, a replay's, the network
-session). Every entry of `CommandTransports.Registry` gets the one chosen and returns the one the match runs on: derive from
-`CommandTransportWrapper` to record, filter or delay, return `r.Transport` to stay out of a match.
-
-```csharp
-ctx.Register(CommandTransports.Registry, "mymod.recorder", new CommandTransportKind(r => new Recorder(r.Transport)));
-
-sealed class Recorder(ICommandTransport inner) : CommandTransportWrapper(inner)
+public void OnLoad(ModContext ctx)
 {
-    public override SubmitResult Submit(int sender, IGameCommand command) { Write(sender, command); return base.Submit(sender, command); }
+    ctx.Register(ClipEventKinds.Registry, "Flash", new FlashKind());                        // <Flash start colour/>
+    ctx.Wrap(ClipEventKinds.Registry, ClipEventKinds.Sound, below => new QuietSounds(below));  // over the base game's
+    ctx.Register(CharacterFamilies.Registry, "mymod.golem", new GolemClass());               // a family of your own
 }
 ```
 
+`tests/TestMods/RenderMod` is the whole example; a mod's own descriptor patches `game/settings/buildings.xml` with its
+clips and their events.
 
-### The map editor's kinds
+How a kind of thing looks is a presentation document, keyed by the kind's name, which a mod patches (`patches/*.xml`)
+or merges its own into: `visuals/streets.xml` (a street kind's look, above), `visuals/borders.xml` (the land and water
+border posts: model, shader, `atSeaLevel`), `visuals/map-objects.xml` (a landscape element type's render kind),
+`visuals/buildings.xml` (the building passes' shaders, the military flags) and `shaders/terrain/types.xml` (the ground
+looks, "Ground looks" below). A kind without a look of its own is drawn with the document's `<Default>` and reported once,
+never left out: a building type of yours without a `<Building>` in `buildings.xml` as the same tribe's
+`<Default building>` (the depot), a texture whose look is missing as `<Default type>` (plain). The debug panel's report
+names each one.
 
-The map editor's kinds are entries too, core.mapeditor's registered as yours are (`tests/TestMods/EditorKindsMod` has one
-of each):
+### Shader globals, the layers' order and the map's environment (since 0.4)
 
-- **A map format** (`MapFormats.Registry`, `MapFormat`): its flags say what it holds of the remake's additions (`Mods`,
-  `Scripts`, `OwnContent`, `EnvironmentAdditions`, `Sections`, `ModEntries`) and whether the original loads its maps
-  (`OriginalClients`); `Write` is what Save writes beside the package. File, Set map format offers it, greys out what it
-  cannot hold and takes that off the map.
-
-  ```csharp
-  ctx.Register(MapFormats.Registry, new MapFormat("mymod.dng", "!mymod.format.dng", 300)
-      { About = "!mymod.format.dng.about", Write = save => () => MyFiles.Write(save.Name, save.Package) });
-  ```
-- **An importer** of File, Import (`MapImporters.Registry`, `MapImporter`): a file to a new map (`MapImported`: the
-  session, the report's lines), chosen by a menu entry of yours that emits `core.mapeditor.import` with `id=<your
-  importer>`. Build the map with `NewMaps.Create` and `NewMaps.Session`.
-- **A brush form** (`BrushForms.Registry`, a class over `BrushForm`): a brush file names it in `form="mymod.ring"`; it says
-  whether it uses the tools' radius, the scatter distance and the strengths, draws its cursor and paints (`BrushPaint`: the
-  places in the circle with their shares, the original's draws, the brush's entries by category).
-- **A shortcut of "Make the map fair"** (`MirrorShortcuts.Registry`, `MirrorShortcut`): a symmetry the hex grid offers
-  (`MirrorSymmetry`, `IsValid`) as a picture button; **a row of what Mirror applies to** (`MirrorRowKinds.Registry`,
-  `MirrorRow`): a check box and what it does once the copies are down (`MirrorRowApply.PointTo` says where a point lands).
-- **A tab of Edit, Environment** (`EnvironmentTabs.Registry`, `EnvironmentTab`): its page, and what fills it after the dialog's own
-  rows (`EnvironmentTabParts`: the state, the chosen zone or hour, whether the format holds the remake's additions).
-- **A kind of parameters** of a generator or of the logical editor (`GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry`):
-  its row; register one under core.mapeditor's id (`"toggle"`, `"choice"`, …) and every parameter of that kind gets your row.
-- **A mode or a dialog by attribute**: `[EditorMode("mymod.paint", "!mymod.paint", Order = 900, Icon = …)]` on a class over
-  `EditorMode`, `[EditorDialog("mymod.noise", "!mymod.noise.title", Order = 900)]` on a class over `EditDialog`, each with a
-  public constructor taking the `EditorContext`; registered for your mod when the mod set loads. A mode with a `Keep` (its options
-  kept between sessions) is registered in `OnLoad` with `MapEditorParts.Modes`.
-
-A system of yours whose objects come from a section of the map (`MapSections`) shows them in the editor's world with the
-capability `IEditorSetUp` (`Core.Game.Editing`, `[Capability]`): when the world is made, after the players are seated,
-`PlaceForEditing` places them as the map has them, with ids of the range the map does not count (`UniqueIds.ForSetUp`,
-opened around the call); when the map is exported, `TakeOffMarks` takes off what they mark on the exported grid bits.
-core.game's buildings, ships and chests do the same, in tick order.
-
-### Assets and the conversion
-
-The player's installation is converted once into open formats (`docs/remake/assets.md` §4, §6.1). What you put into
-`assets\` may be in those formats or in the original's: a raw `.tga` or `.bmp` (read as the `.png` the conversion makes
-of it), `.kex` (as its `.glb`, textures found by the original's bare-name rule), `.dds` (BC1 with one-bit alpha becomes
-BC7, missing mip levels are completed), ADPCM or float `.wav`, a `.fnt` with its `_00.tga` page, a Windows-1252 text table
-under `game\language\<lang>\`, a `.pfx`. Each goes through the same importer the conversion runs (`BaseImporters`), once
-per content, so a mod made for the original works as the converted game does. A format of your own gets an importer the
-same way: `ctx.AddAssetImporter(new MyImporter())` (an `IAssetImporter`: the extensions it takes, `Import` returning the
-files it makes, the asset's own first, which the loader of its extension reads).
-
-The conversion's kinds of jobs are a registry too: a kind of your own converts files
-of the installation the base game leaves (or ignores on purpose) into your mod's folder of the conversion (reference
-`Sadk.Convert.dll`):
+- A **shader global** your shaders read (`global uniform vec4 mymod_tint;`) is an entry of `RenderGlobals.Registry` by its
+  name, with its type and the value it has before you set one. It is declared on Godot's rendering server while your mod
+  set loads, before a map's shaders compile, and goes with your mod unless another mod declares it too; set it with
+  `RenderGlobals.Set` whenever it changes. A second declaration of a name with another type is left out and reported with
+  both mods' names, the first one standing; declare the base game's globals (`sadk_fow_on`, …) only to read them.
+- A **map layer** of yours names the layer it comes after or before (`MapLayers.Terrain`, `MapLayers.Objects`, … are the
+  base game's fifteen, in their order); without an order of its own it stands right beside it. The base game's own
+  constraints are the reasons its layers stand where they do: the fog of war before the map objects (the first that reads
+  the exploration), the weather after the environment, the ground's occlusion between the terrain and the map objects, the
+  plots' cover before the streets, the particles before the buildings, the goods after the characters.
+- The map's **environment** is the map's service `IMapEnvironment`: the light and the additions blended at the focus
+  (`Current`, `Extras`), the hour, the clock the day runs on, the weather's seed, and what the map editor steers (`ShowAll`,
+  `Probe`, `NoFog`, `Preview`, `HourShown`, `Refresh()`). Wrap it in `MapServices.Registry` to change what the layers and the
+  editor's controls get, or serve your own from a layer that replaces `core.game.environment`.
 
 ```csharp
-sealed class PresetJob(string path) : ConversionJob("mymod.presets:" + path, new[] { path })
+public void OnLoad(ModContext ctx)
 {
-    public override string Kind => "mymod.presets";
-    public override void Run(ConversionContext ctx) => ctx.Write(this, "mods/mymod/" + path + ".xml", ToXml(ctx.Read(path)));
+    ctx.Register(RenderGlobals.Registry, "mymod_glow", new ShaderGlobal(RenderingServer.GlobalShaderParameterType.Float, 0f));
+    ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), after: MapLayers.Terrain);
+    ctx.Register(MapServices.Registry, "mymod.fastDay",
+        MapServices.Of<IMapEnvironment>((renderer, below) => below is null ? null : new FastDay(below)));
 }
-
-ctx.Register(ConversionKinds.Registry, "mymod.presets", new ConversionKind("mymod.presets", 1,
-    new PerFileFactory(p => PerFileFactory.HasExtension(p, ".lep"), (_, p) => new PresetJob(p))));
-ctx.Register(ConversionKinds.Ignored, "mymod.backups", new IgnoreRule("*.bak", "backup copies"));
 ```
 
-- Your kinds claim after the base game's, from what those left and from what the base game ignores (`*.lep`, `*.psd`, …:
-  `ConversionKinds.BaseIgnored`), less what your own ignore rules take; a kind under a base game's name is left out.
-- Raise the version when your kind's output changes: the next conversion runs its jobs again and nothing else.
-- Your outputs go to `mods/<your id>/` beside the conversion's `data/`; the record (`conversion.json`) names your mod as
-  their owner, and a conversion without your mod leaves them alone.
-- Not yet: the game itself runs only the base game's kinds at its start; a loaded mod set's kinds run through
-  `Converter.RunAsync(…, registry: ConversionRegistry.Of(scope, mods))` (tools, tests) and their folder is not yet laid
-  over the installation (`docs/known-bugs.md`).
-
-A kind of asset of your own, an extension to one of the engine's kinds, what Godot gets for your kind through
-`ResourceLoader.Load("vfs://…")`, and an element of your own in the settings files are registrations too:
-
-```csharp
-var track = new AssetKind("mymod.track", ".trk");
-ctx.Register(AssetKinds.Registry, track.Name, track);
-ctx.AddAssetLoader(new AssetLoader<Track>(track, ".trk", s => Track.Read(s.ReadAllBytes())));
-AssetKinds.AddExtension(ctx.Registrar, AssetKinds.Texture, ".basis");        // after the kind's own extensions
-ctx.Register(VfsResourceFactories.Registry, track.Name,
-    new VfsResourceFactory("AudioStream", r => ((Track)r.Asset).Stream));
-ctx.Register(GameSettingsSections.Registry, "mymod.mist",
-    new GameSettingsSection("mymod.mist", "graphics.xml", doc => doc.Root?.Element("MyModMist") is { } e ? new Mist(e) : null));
-// in a layer: rc.GameSettings().Section<Mist>("mymod.mist")
-```
+`tests/TestMods/RenderMod` has all three (its `FastDay` runs the map's day twice as fast).
 
 ### Military flags
 
@@ -3091,9 +3553,53 @@ public sealed class ArcheryFlag : IMilitaryFlagProvider
 {
     public bool HasFlag(BuildingDef type) => type.Entry?.Key.StartsWith("archery.tower", StringComparison.Ordinal) == true;
     public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) =>
-        new(Active: !inputs.UnderConstruction, Soldiers: 0, Bow: true, Military: false, Zone: 0);
+        new(Active: !inputs.UnderConstruction, Soldiers: 0, SoldierKind: 1, Military: false, Zone: 0);
 }
 ```
+
+The flag's meshes come from the soldier kind (`MilitaryFlagState.SoldierKind`) through `visuals/buildings.xml`: the
+original's layout gives kind 0 (swords) meshes 1 to 11 and kind 1 (bows) 12 to 22, one a soldier count from 0 to 10; a mod
+that adds a soldier kind gives it a flag by a patch, and a kind without one shows the flag of `<Default kind>` (the
+swords'):
+
+```xml
+<Patch file="visuals/buildings.xml">
+  <Add xpath="/BuildingLooks/MilitaryFlags">
+    <Kind number="2"><Mesh file="mymod/flag_axe00.kex"/> ... </Kind>
+  </Add>
+</Patch>
+```
+
+### The minimap's parts and the exploration source (since 0.4)
+
+The minimap draws the entries of `MinimapContributors.Registry` (`core.game.minimapContributors`) in their order, each an
+`IMinimapContributor` that builds a control over the parts before it: the base game's picture (100), exploration mask
+(200), territory (300), buildings (400), ships and fights (500), view frame (600) and list symbols (700). A part hears the
+tick records' events (`Note`), the minimap's captures (`Capture`, once the dirty flag is set and every part is `Ready`),
+the frames (`Flush` after the ticks, `Process`) and the zoom (`SourceChanged`); its `MinimapContext` gives the world, the
+local player, the exploration, the symbols, the round shape's masks (`PictureMask`, `SymbolMask`) and a cell's place
+(`CellToLocal`, `DrawSymbol`). Add one by its order, replace or wrap one by its name:
+
+```csharp
+ctx.Register(MinimapContributors.Registry, "mymod.beacons", () => new Beacons(), 650);   // over the view frame
+ctx.Wrap(MinimapContributors.Registry, MinimapContributors.Territory, below => () => new MyTerritory(below()));
+```
+
+A symbol of your own is a `<symbol>` of `game/ui/layout/mapSymbols.xml` without a `type`, added by a patch; the list
+numbers it after the document's largest, and your code finds it by its name (`minimap.Symbols.TypeOf("mymod.beacon")`,
+`Symbols.Add("mymod.beacon", x, y)`).
+
+What the local player is shown explored is one service of the map, `IExplorationSource` (`IsExplored(x, y)`,
+`Follows(player)`): the fog of war builds its textures from it, the minimap paints its mask by it, the hover tip and the
+harbour's effect test it. Wrap it to show more, for example allies' exploration (follow the allies, and the shown map takes
+their changes as yours):
+
+```csharp
+ctx.Register(MapServices.Registry, "mymod.sharedVision",
+    MapServices.Of<IExplorationSource>((renderer, own) => new SharedVision(own, renderer)));
+```
+
+The test mod `tests/TestMods/RenderMod` adds a part with a symbol of its own and wraps the exploration source.
 
 ### Info boxes and action buttons
 
@@ -3310,6 +3816,18 @@ dispose to give back what you took:
 | `CursorMode.Request("mymod", CursorState.Captured)` | the mouse pointer hidden or captured (`Sadk.Presentation.Ui`); the strongest standing request wins, so nobody undoes another's; never set `Input.MouseMode` yourself |
 | `UiCursors.Select(3)` | the mouse pointer's picture: an index of `ui/layout/cursors.xml` (`Sadk.Presentation.Ui`; the original's 0 main, 1 busy, 2 over an own object, 3 the house, which its code never selects); bring your own pictures by patching that file in your mod's layer; `UiCursors.BusyWhile()` shows the clock around slow work |
 | `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
+| `e.IsActionPressed(InputActions.Name("mymod.key"))` | the action tested in an input handler by the name the registry keeps (a string there makes a Godot `StringName` per event, `SADK1004`) |
+
+A camera that moves by its own rule but stays the original's (the HUD, the jumps and the camera setting keep working) is a
+**camera mode** (`Core.Game.Rendering.Camera`): a `CameraModeKind` in `CameraModes.Registry` (`core.game.cameraModes`) steps
+the camera's state (`CameraRules`: focus, eye, view direction, zoom, turn) each frame and takes the wheel. The original's four
+modes are entries by name (`CameraModes.Standard`, `LookAround`, `FreeFlight`, `Cutscene`), so you wrap or replace one, or
+register your own and enter it (`c.Services.Get<IMatchCamera>().EnterMode("mymod.orbit")`; `ToStandardMode()` back):
+
+```csharp
+ctx.Register<CameraModeKind>(CameraModes.Registry, "mymod.orbit", new Orbit());           // Update, Wheel, Entered
+ctx.Wrap<CameraModeKind>(CameraModes.Registry, CameraModes.Standard, below => new MyStandard(below));
+```
 
 The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The mod `src/Mods/FirstPerson`
 walks the map in first person on these alone: its view node (`ProcessPriority = WorldRenderer.CameraProcessPriority`)
@@ -3343,12 +3861,32 @@ ctx.Register(MatchParts.Registry, "guild.blessing", c => c.Events.On<GuildHallBl
 `c.Events.OnRecord(r => …)` hands over each tick record whole (its events, motion samples, tick), and `c.Events.Tick` is
 the tick of the record being handed out. The base game's own consumers of a record are named entries in the same line
 (`MatchEvents.Records`, `BaseRecordConsumers`: the map's changes 100, the messages 200, the quests 300, the HUD 400, the
-map script's requests 500, the renderer's feeds 600, the outcome 700, the debug commands 800, the build mode 900); yours
+map script's requests 500, the renderer's feeds 600 to 665, the outcome 700, the debug commands 800, the build mode 900); yours
 come after them unless you name a place. From your part, put a consumer between two of theirs, wrap one, or replace one:
 
 ```csharp
 c.Events.OnRecord("mymod.tally", r => Tally(r), "mymod", after: BaseRecordConsumers.Messages);
 c.Registries.Wrap(MatchEvents.Records, BaseRecordConsumers.Messages, below => r => { if (!muted) below(r); }, "mymod");
+```
+
+The renderer's feeds are such consumers each (`BaseFeeds`, in the original's order: the map objects 600, the buoys' routes
+605, the buildings 610, the streets 615, the building layer's logic tick 620, the deposits 625, the animals 630, the doors
+635, the settlers 640, the ships 645, the goods 650, the scene's effects 655, and once a frame the deposits' objects 660 and
+the buoys' fires 665), each timed under its name in the frame profile. What they keep of the records is the match's: a
+building's, settler's or ship's render inputs as the records last said them (`IBuildingInputs`, `ISettlerInputs`,
+`IShipInputs` in `c.Services`), so a mod that draws on them keeps no copy. The building and street layers draw from the
+match's `IBuildingSource` and `IStreetSource`, which a match service of yours wraps (the layers take them once the services
+stand), and take sources of your own beside them (`BuildingLayer.AddSource`, `StreetLayer.AddSource`). A stream of your own
+("Streaming your values", above) is installed the same way, `MatchStreams.Install<T>(c, "mymod")`, and read by any part as
+`c.Services.Get<IStreamStore<T>>()`. A test mod that does both:
+
+<!-- excerpt: tests/TestMods/FeedMod/FeedMod.cs -->
+```csharp
+ctx.Register(MatchParts.Registry, Part, c => Install(c.Events, id));
+ctx.Register(MatchServices.Registry, Wrapped,
+    ScopeService<MatchContext>.Of<IBuildingSource>((_, below) => below is null ? null : new Counted(below)));
+// …
+events.OnRecord(Between, r => Calls.Add($"between {r.Tick}"), owner, after: BaseFeeds.Buildings);
 ```
 
 Some moments happen thousands of times a second late in a match (a good delivered, a need served, a stroke on a site:
@@ -3366,6 +3904,9 @@ The moments made while wanted: the economy's `GoodDelivered`, `NeedServed`, `Dep
 village's `BuildingOccupied`, `BuildingTerritoryChanged`, `OrderUnserved` and `OrderSupplierFound`, `GoodsSpilled`,
 `ConstructionStroke`; the military's `SoldierKilled`, `AttackStarted`, `BuildingConquered`; the navy's
 `ShipConditionChanged`; the players' `PlayerLockChanged`. Each doc comment names the original's code path it comes from.
+The players' locks themselves (`PlayerTable.Locks`, the same maps as `MapScriptSystem.Locks`: `Lock`, `Unlock`, `IsLocked`
+per player, category and id) are saved with the players and in the state hash: a mod that locks a building type keeps no
+copy of its own, and a load announces no `PlayerLockChanged` for the locks it brings back.
 A moment is an edge, never a condition repeated: `OrderUnserved` comes once when an order begins to wait without a
 supplier, `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) when it stops, so a view of the waiting orders keeps
 itself from the events; `VillageSystem.UnservedOrders` and `SettlerOrder.IsUnserved` hold the same state in the
@@ -3415,7 +3956,7 @@ What the interface shows all the time is asked as a standing question instead of
 #### What a part reads of the world
 
 The main thread of a match reads no live world (docs/remake/sim-boundary.md §4.4): the simulation runs on its own thread, and
-a read beside it would see half a tick. `c.World` (and `ISimHost.World`) on the main thread is what that thread has:
+a read beside it would see half a tick. `c.World` (and `c.Host.World`) on the main thread is what that thread has:
 
 | You need | Take it from |
 |---|---|
@@ -3425,7 +3966,7 @@ a read beside it would see half a tick. `c.World` (and `ISimHost.World`) on the 
 | the map's name, type and starts | `c.MapInfo` |
 | what happened | `c.Events` (the tick records' events, with what each carries) |
 | anything else, once (a click, a panel that opens) | `c.Ask(world => …, answer => …)`, or a query type `c.Ask(new MyQuery(…), answer => …)`; from a selection action `selection.Ask` |
-| anything else, while it is shown | a standing question: `WatchedAnswer<TQuery, TResult>` / `ISimHost.Watch` |
+| anything else, while it is shown | a standing question: `c.Watch(new MyQuery(…))` (its answer with each frame, `c.Host.TryAnswer`), or `WatchedAnswer<TQuery, TResult>` |
 | an info box's content | the box's `BoxContent.Read`, which already runs on the simulation's thread |
 
 Any other read of `c.World` there (`View<T>()`, `TryGet`, `Query`) throws and names this table. The function you hand to
@@ -3441,11 +3982,17 @@ if (c.World.Map is { } map && map.ObjectAt(cell, EntityKind.Building) is { IsVal
     c.Ask(world => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : -1, owner => label.Text = OwnerName(owner));
 ```
 
+What a part does to the match goes through its context too: `c.Submit(command)` sends a command, `c.Clock` is the shown
+clock (tick, interval, time scale), and the match's service `IMatchDriver` (`c.Services.Get<IMatchDriver>()`) saves
+(`Save(path)`, `SaveExtension`), writes the command log and sets the local time scale, as the base game's autosave and
+cinematic do. The tick driver's own host (`SimDriver.Host`, `ISimHost`: advancing the ticks, the pause, the hold) and the
+read model's wiring are the game's: a mod pauses through the game's pause (the intent `core.game.pause`), and a tool that
+holds the match between its calls sets the driver node's `Hold` (`SimDriver.Hold`).
+
 The shipped mods keep this rule under a test (`ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld`): outside the
 types of the simulation's side (a system, a rule's layer, a piece, a command, a component's state), which run on the
 simulation's thread anyway, a mod's code reads the live world only in a question, in a `[ReadsWorld]` function or in a
-function that is handed the world. `src/Mods/SadkMcp` shows the pattern for a tool that waits for its answer
-(`PlayerTools.Seen`), `src/Mods/Fleet` a box content and a selection action.
+function that is handed the world. `src/Mods/Fleet` shows the pattern for a box content and a selection action.
 
 ### Sounds and music
 
@@ -3578,7 +4125,8 @@ meet. Add it with a patch (or with a `types.xml` of your own, which is merged in
 </Patterns></terrain_static_data>
 ```
 
-`mirror="true"` makes the look read the planar mirror (as the ice; add `<Reflection mode="ScreenSpace" solid="…" blend="…"/>`
+A texture whose look is missing (its mod not loaded, a typo) is drawn with the look `<Default type="plain"/>` names and
+reported. `mirror="true"` makes the look read the planar mirror (as the ice; add `<Reflection mode="ScreenSpace" solid="…" blend="…"/>`
 for the screen-space reflection), `environmentCube="true"` gives it the sky's cube map as `env_cube` with `has_env_cube` (as
 the swamp). A `<Type id="2" …>` replaces a base look for every texture that has it.
 
@@ -3644,60 +4192,68 @@ Every colour button runs through the whole palette. In code, `Core.Game.Renderin
 `World`, `Interface`, `Count`, `Of(index)` and `InterfaceOf(index)`. A map saved in the Original format may use only the
 first eight (Check map says so).
 
-### Harmony patches
+## The editor and maps
 
-Every patch your mod makes through Harmony is reported: one line per patch in the log, and so in `Sadk.Headless
-validate-mods` (which prints the load's log; it loads no client code, so a client assembly's patches show in the game's
-log only):
+The map editor (`core.mapeditor`) is open as the match's interface is: its formats, importers, brush forms, mirror
+shortcuts, Environment tabs, generators' and logic's parameter kinds, modes, dialogs and overlays are registries, a map
+carries the sections and mods it needs, and a map's script is C# or the original's Lua. A test mod that adds a map format
+and an importer (`EditorKindsModTests` runs it):
 
-```
-harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
-harmony left: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
-harmony right: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
-harmony warning: 2 transpilers on Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() (left, right)
-```
-
-The line names the mod (the one whose code holds the patch method), the kind of patch, the patched method and where it
-stands. Two transpilers on one method are a warning: each rewrites the code as it finds it. On the mods screen a loaded
-mod that patches has a badge (how many patches, how many of them on simulation code) and the list of its patches under
-it. A patch made after the load, in a match, is caught when the match's world is made and logged with `(patched later)`;
-one taken back, with `(patch removed)`.
-
-**Surface.** `marked`: the method carries `[ModApi]` (directly, through its type, or as the override or implementation
-of a marked member): it stays as it is across versions (below, "The supported surface"). `unmarked`: public but not
-marked, it may change in any version. `non-public`: internal, private or protected, it may change at any time. A patch on
-an unmarked or non-public method is a request for a seam: ask for a rule, a named piece, an event or a mark.
-
-**Simulation or presentation.** A patched method counts as presentation code only when it is in Godot, in an assembly
-that references Godot, or in a mod's client assembly. Everything else, the engine, the base game's simulation, .NET and
-the libraries included, counts as simulation code: a patch wrongly counted as simulation only costs a line in the match's
-identity, one wrongly counted as presentation would let two players' matches part.
-
-**A client-only mod that patches simulation code counts as a simulation mod.** It is marked on the mods screen and in
-the report (`harmony <id>: patches simulation code without a simulation assembly, so it counts as a simulation mod`),
-not refused. Patches on simulation code enter the match's identity and the join hash, so peers whose simulation patches
-differ refuse each other.
-
-**Patch simulation code in `OnLoad`** (or your client entry's `OnLoad`), with `ctx.Harmony` or a Harmony instance of your
-own: the load takes your mod into the match set and hashes its code (its client code too when it patches simulation
-code), and a headless host, which loads no client code, refuses a peer whose client assembly patches the simulation. A
-patch made later still enters the match's identity by its target, kind and owner, but not by your code, and is logged
-with a warning; a world made while your patch is being made may or may not see it. Your patches are taken back when your
-mod unloads, from your own Harmony instances too.
-
-**When the simulation throws**, the log, the match's report on the screen and the headless runner name the mods whose
-patched methods or patch code are on the exception's stack, then every patch of the set on simulation code:
-
-```
-patched code on the failure's stack: promo (Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks))
-the mod set's patches on simulation code (1):
-  harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
+<!-- excerpt: tests/TestMods/EditorKindsMod/EditorKindsMod.cs -->
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(MapFormats.Registry, new MapFormat(FormatId, "!editorkinds.format", 300)
+    {
+        About = "!editorkinds.format.about",
+        Write = save => () => save.Say($"editorkinds: {save.Name} written, {save.Package.Length} bytes"),
+    });
+    ctx.Register(MapImporters.Registry, new MapImporter(ImporterId, "!editorkinds.import", 200, Flat) { Filters = ["*.txt"] });
+    // … a brush form, a mirror shortcut and row, an Environment tab, parameter kinds
+}
 ```
 
-A failure with no patched method on its stack still lists the set's simulation patches; a set without patches adds
-nothing. Your own screen gets the same from `ctx.PatchersOf(exception)`.
+The editor's registries with their base entries: [surface.md](surface.md#open-registries) (`core.mapeditor.…`).
 
-## Your mod in a map
+### The map editor's kinds
+
+The map editor's kinds are entries too, core.mapeditor's registered as yours are (`tests/TestMods/EditorKindsMod` has one
+of each):
+
+- **A map format** (`MapFormats.Registry`, `MapFormat`): its flags say what it holds of the remake's additions (`Mods`,
+  `Scripts`, `OwnContent`, `EnvironmentAdditions`, `Sections`, `ModEntries`) and whether the original loads its maps
+  (`OriginalClients`); `Write` is what Save writes beside the package. File, Set map format offers it, greys out what it
+  cannot hold and takes that off the map.
+
+  ```csharp
+  ctx.Register(MapFormats.Registry, new MapFormat("mymod.dng", "!mymod.format.dng", 300)
+      { About = "!mymod.format.dng.about", Write = save => () => MyFiles.Write(save.Name, save.Package) });
+  ```
+- **An importer** of File, Import (`MapImporters.Registry`, `MapImporter`): a file to a new map (`MapImported`: the
+  session, the report's lines), chosen by a menu entry of yours that emits `core.mapeditor.import` with `id=<your
+  importer>`. Build the map with `NewMaps.Create` and `NewMaps.Session`.
+- **A brush form** (`BrushForms.Registry`, a class over `BrushForm`): a brush file names it in `form="mymod.ring"`; it says
+  whether it uses the tools' radius, the scatter distance and the strengths, draws its cursor and paints (`BrushPaint`: the
+  places in the circle with their shares, the original's draws, the brush's entries by category).
+- **A shortcut of "Make the map fair"** (`MirrorShortcuts.Registry`, `MirrorShortcut`): a symmetry the hex grid offers
+  (`MirrorSymmetry`, `IsValid`) as a picture button; **a row of what Mirror applies to** (`MirrorRowKinds.Registry`,
+  `MirrorRow`): a check box and what it does once the copies are down (`MirrorRowApply.PointTo` says where a point lands).
+- **A tab of Edit, Environment** (`EnvironmentTabs.Registry`, `EnvironmentTab`): its page, and what fills it after the dialog's own
+  rows (`EnvironmentTabParts`: the state, the chosen zone or hour, whether the format holds the remake's additions).
+- **A kind of parameters** of a generator or of the logical editor (`GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry`):
+  its row; register one under core.mapeditor's id (`"toggle"`, `"choice"`, …) and every parameter of that kind gets your row.
+- **A mode or a dialog by attribute**: `[EditorMode("mymod.paint", "!mymod.paint", Order = 900, Icon = …)]` on a class over
+  `EditorMode`, `[EditorDialog("mymod.noise", "!mymod.noise.title", Order = 900)]` on a class over `EditDialog`, each with a
+  public constructor taking the `EditorContext`; registered for your mod when the mod set loads. A mode with a `Keep` (its options
+  kept between sessions) is registered in `OnLoad` with `MapEditorParts.Modes`.
+
+A system of yours whose objects come from a section of the map (`MapSections`) shows them in the editor's world with the
+capability `IEditorSetUp` (`Core.Game.Editing`, `[Capability]`): when the world is made, after the players are seated,
+`PlaceForEditing` places them as the map has them, with ids of the range the map does not count (`UniqueIds.ForSetUp`,
+opened around the call); when the map is exported, `TakeOffMarks` takes off what they mark on the exported grid bits.
+core.game's buildings, ships and chests do the same, in tick order.
+
+### Your mod in a map
 
 A map made in the map editor can bring your mod with it. Its author chooses per mod, under Edit, Mods of this map:
 
@@ -3724,7 +4280,7 @@ map accepts uses their own copy.
 A mode of your own that shows or plays a map says which one (`IMapMode`), and the map's mods are loaded before it is entered;
 `ctx.Maps!.Look(map)` tells what a map brings and needs, for a list of maps. `ctx.EnteredMap` is the map the game is in.
 
-## A map's script
+### A map's script
 
 A map can have a script of its own: quests, messages, what happens when, who wins. It is written in C#, part of the map and
 not a mod: it comes with the map's file, runs for matches on that map and is gone after them. The map has to be in the Remake
@@ -3844,667 +4400,162 @@ script that does not compile starts no match.
 goods, Harmony patches. Put them into a mod and let the map carry it (Edit, Mods of this map); the script then uses the mod's
 types as well.
 
-## The supported surface
+### Map-script functions and statistics series
 
-Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
-you can rely on across versions carries `[ModApi]` (`Sadk.Engine.ModApiAttribute`, shown on the declaration in your
-editor; declared in `Sadk.Formats`, the bottom of the engine, so format types such as the save sections' readers can be
-marked, and forwarded from `Sadk.Engine`, so a mod built against an older engine still finds it): a change to a marked
-type or member is a breaking change and is named in the release notes. A mark on a type covers its public members. Anything
-unmarked may change in any version without notice; if your mod needs it, ask for it to be marked. A type that a marked
-member names in its signature (a parameter, a return or property type, a base type) is marked as well, or it is on the
-written list of exceptions that `ModApiSurfaceTests` keeps (`tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt`,
-each with its reason): that list only shrinks. The repository keeps the whole marked surface, one line per signature, in
-`src/Sdk/api/modapi.txt`, and every break of it, with what to use instead, in `src/Sdk/api/breaking.md`.
+A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
+its `OnLoad`: a class derived from `Core.Game.MapScript.MapScriptLibrary` with `[LuaLibrary("logic")]` and `[LuaFunction]`
+methods (`LuaResult Name(LuaArgs a)`, a `BindingClass` that says what it does). The table keeps every function of the
+original's; one of the same name replaces only that function. `ctx.AddLuaLibrary` installs a table of the mod's own (and
+replaces a library of the same name whole).
 
-**Versions.** The engine, `core.game` and `core.mainmenu` share one version, the game's (`EngineInfo.Version`).
-It stays below 1.0 until multiplayer with mods is done, and while it does, a break of the marked surface raises the minor
-(0.2 → 0.3) and an addition only the patch (0.2.0 → 0.2.1). So `<Requires id="core.game" version="^0.2"/>` takes every
-version that only adds and refuses the first that may break your mod; when it comes, check the release notes, rebuild,
-and raise your range. From 1.0 on the major counts for breaks and the minor for additions, as usual.
+```csharp
+[LuaLibrary("logic")]
+public sealed class HillFunctions : MapScriptLibrary
+{
+    [LuaFunction("hill_getHeldTicks", Class = BindingClass.Query)]
+    public LuaResult HeldTicks(LuaArgs a) =>
+        IsSlot(a.Int(0)) ? LuaResult.Of(Held.Of(World, a.Int(0))) : LuaResult.None;
+}
+```
 
-**Since.** A mark added after 0.2, the first versioned release, names its version, `[ModApi(Since = "0.3")]`, shown in
-your editor and in the list below as `(since 0.3)`. A mark without one dates from 0.2.
+A statistics series is a kind of the statistics (registry `statistics.series`, `Core.Game.Statistics.IStatisticSeries`):
+a class derived from `StatisticSeriesKind` under a name of your own, with an id of 8 or more (the base game's eight are the
+original's 0..7, `StatisticSeriesNames`). Once per 600-tick period at its `Phase` the statistics sample it for every player
+with active statistics, keep the samples beside the original's series (saved in the records' tail, so the base game's saves
+do not change) and announce each one (`StatisticsSampled` with the series' id). `StatisticsSystem.Series` lists a match's
+series, `IStatisticsView.Series(player, id)` reads one. The system, a player's statistics (`statistics[player]`:
+`KillCount`, `CoinCount`, `RegionSize`, the goods' `History`) and the buildings' productivity table
+(`StatisticsSystem.Productivity`: `Get`, `RegisterEvent`, `Reset`) are marked since 0.4; a mod feeds the counters through
+`AddGoodAmount` and `AddKill`.
 
-**Records grow by properties.** A marked query, event or context keeps its positional parameters as they are: none is
-added, removed, reordered or retyped, so `new SoldierUpgradeQuery(…)` and `Deconstruct` in your code keep compiling. A
-new field comes as a `{ get; init; }` property whose default means "as the original" (an empty list, `false`, the
-original's value), which `q with { … }` and an object initializer set. A marked enum gains values only at its end, and
-its numbers never change. A rule gains a member only as a fuller answer to the same question, with a default body for
-replacements and a virtual on its layer class for wrappers (above, "Game rules"); a new question is a new rule.
+```csharp
+[SlotImplementation("hill.held")]
+public sealed class HeldTicksStatistic : StatisticSeriesKind
+{
+    public override int Id => 8;
+    public override int Phase => 4;                       // with the productivity
+    protected override int Sample(World world, int player) => Held.Of(world, player);
+}
+```
 
-**Deprecation.** A marked member on its way out stays one released version with `[Obsolete("use …; removed in …",
-DiagnosticId = "SADKnnnn")]`: your build warns with that id and the message names the replacement. Move to the
-replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0005</NoWarn>`) only while you do. A later
-release removes the member, which is a break, so it raises the minor; `api/breaking.md` names each one with its
-replacement. The members 0.3 deprecated (SADK0001 to SADK0004) are gone in 0.4. Deprecated in 0.4, SADK0005: the slots'
-old attribute names. `[GameRule]` and `[NamedContract]` are `[Slot]` (a piece registry with `Pieces = true`); `[Rule]`,
-`[Named]` and the attributes derived from it (`[WorkBehaviour]`, `[PlacementRule]`, `[SacrificeEffect]`, `[AiTask]`,
-`[VictoryCondition]`, `[CommandHandler]`, `[ComponentType]` and the others) are `[SlotImplementation]`; what two of them
-carried beside the name stands in an attribute of its own (`[AiTaskAfter("ai.economy")]`, `[VictoryConditionTitle("!KEY")]`).
-A mod that still writes the old names loads and runs, and the game names it in a message at its start: it will not work
-in a future version.
+The statistics screen's player graph lists a match's series after the original's eight in its filter, in the order of
+their ids (`IStatisticsView.ModSeries`, `StatisticsSeriesFilter`), each titled by the text `!<name>` of your text tables
+(`!hill.held	Hill held (ticks)`; a missing text reads as the key), and draws its samples per player as it draws the
+original's. A series without samples yet draws no curve; when your mod is off, its series is no entry (a save loaded
+without it leaves its samples out). `core.game.statistics?series=8` opens the panel on series 8.
 
-**Built for another version.** When your mod's built assembly uses a type or a member the running game does not have,
-the game refuses the mod as it loads and names the member and the game's version (`bin/YourMod.dll uses … which the game
-0.4.0 does not have`): build the mod again for that version, with `api/breaking.md` for what changed. A reference to a
-member outside the marked surface is counted in the log and never refused.
+## The session and the network
 
-The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
+A match between remakes is a lockstep session over the network: every machine runs the same ticks with the same
+commands. A mod adds session messages of its own (a vote in the room, the host's word), a link of its own and a wrapper of
+every match's command transport, by registry (`SessionMessageTests` runs this mod):
 
-<!-- ModApi list: kept by ModApiSurfaceTests -->
-- `Core.Game`: `CoreGameHostility` (since 0.4), `CoreGameLowStock` (since 0.4), `CoreGamePlayerStart` (since 0.4),
-  `CoreGameStartLevel` (since 0.4), `GameSystem`, `HostilityLayer` (since 0.4), `HostilityQuery` (since 0.4),
-  `IHostilityRule` (since 0.4), `ILowStockRule` (since 0.4), `INewPlayerHandler`, `IPlayerStartRule` (since 0.4),
-  `IStartLevelRule` (since 0.4), `LowStockLayer` (since 0.4), `LowStockQuery` (since 0.4), `Player`,
-  `PlayerAssetsTransferred` (since 0.4), `PlayerRelation` (since 0.4), `PlayerRelationChanged` (since 0.4),
-  `PlayerStart`, `PlayerStartLayer` (since 0.4), `PlayerStartQuery` (since 0.4), `PlayerStarted` (since 0.4),
-  `PlayerTable`, `PlayerTeamChanged` (since 0.4), `StartLevelLayer` (since 0.4), `StartLevelQuery` (since 0.4),
-  `StartPlan` (since 0.4)
-- `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
-  `AiPlayer.Want`, `AiProfileLayer` (since 0.4), `AiProfileQuery` (since 0.4), `AiTask`,
-  `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.BaseOrderOwners` (since 0.4), `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
-  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`,
-  `ComputerPlayerSystem.ProfileFor` (since 0.4), `ComputerPlayerSystem.ScoreSite` (since 0.4),
-  `ComputerPlayerSystem.StreetKindFor` (since 0.4), `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4),
-  `IAiProfileRule` (since 0.4), `IAiTask`, `IAiTaskOrder` (since 0.3)
-- `Core.Game.AI.Construction`: `AiOrderOwner` (since 0.4), `AiOrderOwnerNames` (since 0.4),
-  `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4), `ConstructionOrder` (since 0.4),
-  `CoreGameAiSiteScore` (since 0.4), `CoreGameCasernOrders` (since 0.4), `CoreGameCatapultOrders` (since 0.4),
-  `CoreGameClearingOrders` (since 0.4), `CoreGameDepotOrders` (since 0.4), `CoreGameForesterOrders` (since 0.4),
-  `CoreGameHunterOrders` (since 0.4), `CoreGameMilitaryBuildingOrders` (since 0.4), `CoreGameNeedsOrders` (since 0.4),
-  `CoreGameShipOrders` (since 0.4), `IAiOrderOwner` (since 0.4), `IAiSiteScoreRule` (since 0.4)
-- `Core.Game.AI.Economy`: `AiBuildingRoleLayer` (since 0.4), `AiBuildingRoleQuery` (since 0.4),
-  `AiGoodRolesDef.Has` (since 0.4), `AiGoodRolesDef.Names` (since 0.4), `AiRoleNames` (since 0.4),
-  `CoreGameAiBuildingRole` (since 0.4), `EconomyTribe.FindBuildingWithRole` (since 0.4),
-  `EconomyTribe.FindPlanterOf` (since 0.4), `EconomyTribe.FindProducerOfResource` (since 0.4),
-  `EconomyTribe.FirstGoodWithRole` (since 0.4), `EconomyTribe.HasRole` (since 0.4), `IAiBuildingRoleRule` (since 0.4)
-- `Core.Game.AI.Expansion`: `AiMilitaryRankingLayer` (since 0.4), `AiMilitaryRankingQuery` (since 0.4),
-  `AiSiteRankLayer` (since 0.4), `AiSiteRankQuery` (since 0.4), `CoreGameAiMilitaryRanking` (since 0.4),
-  `CoreGameAiSiteRank` (since 0.4), `CoreGameAttackFallbackProducer` (since 0.4), `CoreGameCellsProducer` (since 0.4),
-  `CoreGameNeedsArrangementProducer` (since 0.4), `CoreGameResourcesProducer` (since 0.4),
-  `ExpansionProducerNames` (since 0.4), `IAiMilitaryRankingRule` (since 0.4), `IAiSiteRankRule` (since 0.4),
-  `IExpansionProducer` (since 0.4)
-- `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackTargeting` (since 0.4),
-  `AiAttackTargetingNames` (since 0.4), `AiAttackWeights`, `AiMilitarySystem.AttackRule`, `AiMilitarySystem.StrengthOf`,
-  `AiMilitarySystem.StrengthRule`, `AiSoldierKindLayer` (since 0.4), `AiSoldierKindQuery` (since 0.4),
-  `AiSoldierStrengthQuery`, `AiStrengthLayer`, `AiStrengthRatioQuery`, `AttackTarget` (since 0.4),
-  `CoreGameAiSoldierKind` (since 0.4), `IAiAttackRule`, `IAiAttackTargeting` (since 0.4),
-  `IAiSoldierKindRule` (since 0.4), `IAiStrengthRule`, `StrengthTally`
-- `Core.Game.AI.Needs`: `AiBuildOrder` (since 0.4), `AiBuildOrderNames` (since 0.4),
-  `AiConstructionScoreLayer` (since 0.4), `AiConstructionScoreQuery` (since 0.4), `AiGoodPriorityLayer`,
-  `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`, `CoreGameAiConstructionScore` (since 0.4),
-  `ExpansionTarget` (since 0.4), `IAiBuildOrder` (since 0.4), `IAiConstructionScoreRule` (since 0.4),
-  `IAiGoodPriorityRule`, `IAiProducerRule`
-- `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificePolicy` (since 0.4),
-  `AiSacrificePolicyNames` (since 0.4), `AiSacrificeState`, `IAiSacrificePolicy` (since 0.4)
-- `Core.Game.AI.Streets`: `AiStreetKindLayer` (since 0.4), `AiStreetKindQuery` (since 0.4),
-  `CoreGameAiStreetKind` (since 0.4), `IAiStreetKindRule` (since 0.4)
-- `Core.Game.Chests`: `Chest`, `ChestContentKind` (since 0.4), `ChestContentNames` (since 0.4), `ChestOpened`,
-  `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `CoreGameGoodsContent` (since 0.4),
-  `CoreGameRefereeContent` (since 0.4), `IChestContent` (since 0.4), `IChestOpenedRule`, `MapChest` (since 0.3),
-  `MapChests` (since 0.3)
-- `Core.Game.Debug`: `CheatCommand` (since 0.4), `CheatNames` (since 0.4), `Cheats` (since 0.4),
-  `CoreGameExploreCheat` (since 0.4), `CoreGameJackpotCheat` (since 0.4), `ICheat` (since 0.4),
-  `IGoodsCheat` (since 0.4)
-- `Core.Game.Editing`: `BuildingCheck` (since 0.3), `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3),
-  `EditRecord` (since 0.3), `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3),
-  `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `IEditorSetUp` (since 0.4), `MapEditing` (since 0.3),
-  `RouteCosts` (since 0.3), `RouteLeg` (since 0.3), `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
-- `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
-  `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
-  `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `AnimalBehaviourNames` (since 0.4), `AnimalContext` (since 0.4),
-  `CoreGameDepositGrowth` (since 0.4), `CoreGamePatternFlush` (since 0.3), `CoreGameResourceConsume` (since 0.4),
-  `DepositGrowthLayer` (since 0.4), `DepositGrowthQuery` (since 0.4), `DoodadSystem.Add`, `DoodadSystem.ById`,
-  `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Obstructed` (since 0.3),
-  `DoodadSystem.Reattach` (since 0.3), `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
-  `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
-  `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`,
-  `GroundResources.OriginalConsume` (since 0.4), `GroundResources.Unlimited`, `IAnimalBehaviour` (since 0.4),
-  `IDepositGrowthRule` (since 0.4), `IPatternFlushRule`, `IResourceConsumeRule` (since 0.4), `MapEntity`,
-  `PatternFlushLayer`, `PatternFlushQuery`, `ResourceConsumeLayer` (since 0.4), `ResourceConsumeQuery` (since 0.4),
-  `ResourceSystem.AnimalById`, `ResourceSystem.AnimalTime` (since 0.4), `ResourceSystem.AnimalsAt`,
-  `ResourceSystem.BehaviourOf` (since 0.4), `ResourceSystem.CanPlaceDepositAt`,
-  `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
-  `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3), `ResourceSystem.DetachDeposit` (since 0.3),
-  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
-  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt` (since 0.4),
-  `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
-  `ResourceSystem.PerTickOf` (since 0.3), `ResourceSystem.ReattachAnimal` (since 0.3),
-  `ResourceSystem.ReattachDeposit` (since 0.3), `ResourceSystem.RemoveDeposit` (since 0.4),
-  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.Roam` (since 0.4), `ResourceSystem.SetAnimalState` (since 0.4),
-  `ResourceSystem.Sow` (since 0.4), `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
-  `ResourceSystem.StartWalk` (since 0.4), `ResourceSystem.UpdateAnimal` (since 0.4),
-  `ResourceSystem.UpdateMovement` (since 0.4), `SpawnPointSystem.AddSpawn` (since 0.3),
-  `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
-  `SpawnPointSystem.ReattachSpawn` (since 0.3), `WildAnimal` (since 0.4)
-- `Core.Game.Map`: `CellOwnerLayer` (since 0.4), `CellOwnerQuery` (since 0.4), `CoreGameCellOwner` (since 0.4),
-  `CoreGameLargePlot` (since 0.4), `CoreGameMediumPlot` (since 0.4), `CoreGameMinePlot` (since 0.4),
-  `CoreGameShipPlot` (since 0.4), `CoreGameSiteTest` (since 0.4), `CoreGameSmallPlot` (since 0.4),
-  `CoreGameTerrainWalk` (since 0.4), `EntityTurned` (since 0.3), `FixedTribes` (since 0.3), `FootprintWalk` (since 0.4),
-  `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
-  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `ICellOwnerRule` (since 0.4),
-  `IPlacementClass` (since 0.4), `ISiteTestRule` (since 0.4), `ITerrainWalkRule` (since 0.4),
-  `MapDirections` (since 0.3), `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3),
-  `MapPoints` (since 0.3), `MapPointsChanged` (since 0.3), `MapSystem`, `PlacementClass` (since 0.4),
-  `PlacementClassKind` (since 0.4), `PlacementClassNames` (since 0.4), `PlacementClassSet` (since 0.4),
-  `SiteTestLayer` (since 0.4), `SiteTestQuery` (since 0.4), `SiteTests` (since 0.4), `TerrainWalkLayer` (since 0.4),
-  `TerrainWalkQuery` (since 0.4), `TerrainWalks` (since 0.4)
-- `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4), `TerrainWalk` (since 0.4)
-- `Core.Game.MapScript`: `GameCinematic` (since 0.4), `ICinematicPause` (since 0.4), `MapComputer` (since 0.3),
-  `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`, `MapScriptSystem.Locks` (since 0.4),
-  `PlaceSize` (since 0.3), `PlayerLockChanged` (since 0.4), `PlayerLocks` (since 0.4), `QuestSlot`, `QuestSlots`,
-  `Scene` (since 0.3)
-- `Core.Game.Military`: `AttackContext` (since 0.4), `AttackDispatch` (since 0.4),
-  `AttackDispatch.AssignBestSoldiers` (since 0.4), `AttackDispatch.AttackTargetState` (since 0.4),
-  `AttackDispatch.AttackTargetStates` (since 0.4), `AttackDispatch.Availability` (since 0.4),
-  `AttackDispatch.AvailableAttackers` (since 0.4), `AttackDispatch.CachedPathLength`,
-  `AttackDispatch.CountAttackersByKind` (since 0.4), `AttackDispatch.CountDefendersByKind` (since 0.4),
-  `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`,
-  `AttackDispatch.Reach`, `AttackDispatch.SeaContext`, `AttackDispatch.StartAttack` (since 0.4),
-  `AttackPolicy` (since 0.4), `AttackReachLayer`, `AttackReachQuery`, `CatapultContext` (since 0.4),
-  `CatapultPolicy` (since 0.4), `CoreGameBowSoldiers` (since 0.4), `CoreGameBuildingEnd` (since 0.4),
-  `CoreGamePositionEnd` (since 0.4), `CoreGameRegeneration` (since 0.4), `CoreGameSettlerEnd` (since 0.4),
-  `CoreGameSwordSoldiers` (since 0.4), `DamageQuery`, `EnemyDistances.UpdateBuildingDistances`, `Fight`,
-  `FightContext` (since 0.4), `FightController.LinkToFight` (since 0.4), `FightController.OutcomeOf`,
-  `FightController.PhaseOf` (since 0.4), `FightController.Rebind`, `FightController.Retreat` (since 0.4),
-  `FightController.TryAssignSoldierToBuilding` (since 0.4), `FightController.UnlinkFromFight`, `FightGroup`,
-  `FightGroupSizePlan` (since 0.4), `FightSoldierList`, `FightTactics` (since 0.4), `GarrisonContext`, `GarrisonOrder`,
-  `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4),
-  `GroupSuperiorityLayer`, `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackPolicy` (since 0.4),
-  `IAttackReachRule`, `ICatapultPolicy` (since 0.4), `IFightTactics` (since 0.4), `IGarrisonPolicy`,
-  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IProjectileEnd` (since 0.4), `IRegenerationRule` (since 0.4),
-  `ISeaLink`, `ISoldierKind` (since 0.4), `ISoldierStateMachine` (since 0.4), `IStrikeRule`,
-  `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`,
-  `ProjectileEndKind` (since 0.4), `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `Regeneration` (since 0.4),
-  `RegenerationLayer` (since 0.4), `RegenerationQuery` (since 0.4), `SeaLinkAttribute`, `SeaLinkContext`, `SeaLinkPair`,
-  `SoldierContext` (since 0.4), `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
-  `SoldierKindNames` (since 0.4), `SoldierStateHandler` (since 0.4), `SoldierStateMachine` (since 0.4),
-  `SoldierStateTable` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
-  `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler` (since 0.4), `StrikeRules.HitThreshold`,
-  `StrikeRules.HitThresholdOf`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`,
-  `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage` (since 0.4), `StrikeValueQuery`
-- `Core.Game.Military.Barracks`: `CoreGameSoldierUpgrade` (since 0.3), `IPromotionOrderRule`, `ISoldierUpgradeRule`,
-  `OriginalPromotionOrder`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
-  `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
-- `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `CoreGameShipCapacity` (since 0.4), `DockingPosition`,
-  `ExpeditionArrival`, `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`,
-  `FerryContext`, `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`,
-  `IMilitaryMission`, `IRouteCapacityRule`, `ISeaStreet` (since 0.4), `IShipCapacityRule` (since 0.4),
-  `IShipExpedition`, `IShipFerry`, `MapShip` (since 0.3), `MapShips` (since 0.3), `MilitaryMission`,
-  `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`,
-  `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
-  `SeaRoutes.HasPlayerShip`, `SeaRoutes.IsStreetValidForPlayer` (since 0.4), `SeaRoutes.LinkMovementRoute`,
-  `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`,
-  `SeaStreet` (since 0.4), `SeaStreetContext` (since 0.4), `Ship`, `ShipCapacityLayer` (since 0.4),
-  `ShipCapacityQuery` (since 0.4), `ShipCargo.AssignWaitingSettlers`, `ShipCargo.DisembarkAt`,
-  `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`, `ShipCargo.IsAboard`,
-  `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`, `ShipCargo.LoadAtHarbour`,
-  `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`, `ShipCargo.UnloadOnePackage`,
-  `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
-  `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
-- `Core.Game.Net`: `CoreGameLandStreet` (since 0.4), `CoreGameLandStreetSearch` (since 0.4),
-  `CoreGameRouting` (since 0.4), `CoreGameSeaStreet` (since 0.4), `CoreGameSeaStreetSearch` (since 0.4),
-  `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `CoreGameUpgradedStreet` (since 0.4),
-  `CoreGameWaterStreet` (since 0.4), `CoreGameWaterStreetSearch` (since 0.4), `Flag`, `IRoutingRule` (since 0.4),
-  `IStreetKind` (since 0.4), `IStreetSearchRule` (since 0.4), `IStreetSplitRule`, `IStreetUpgradeRule`,
-  `IWaterStreetRule`, `LinkCostQuery` (since 0.4), `LinkUsableQuery` (since 0.4), `NetLinkCosts` (since 0.4),
-  `OriginalWaterStreet`, `RoutingLayer` (since 0.4), `Street`, `StreetKind` (since 0.4), `StreetKindNames` (since 0.4),
-  `StreetKindPiece` (since 0.4), `StreetKindSet` (since 0.4), `StreetNetSystem`, `StreetPlanner.ctor`,
-  `StreetSearch` (since 0.4), `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`,
-  `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
-- `Core.Game.Net.Kernels`: `ILinkCosts<TFlag, TStreet>` (since 0.4), `StreetOrder`, `StreetStep` (since 0.4),
-  `StreetTraffic`
-- `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
-  `FlagOwnerAt` (since 0.3), `FlagRemoveBlockReason`, `HomeBuildingCell` (since 0.3), `NearestBuilding`,
-  `NearestBuildingPlace` (since 0.3), `NearestPlaceableCell` (since 0.3), `PlacementRulesRefuse`, `PlannerState`,
-  `PlayerGoodBalance` (since 0.3), `PlayerRow` (since 0.3), `PlayerRows` (since 0.3), `PointsPlanner`,
-  `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
-  `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
-  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`, `UpgradeTargetOf` (since 0.4)
-- `Core.Game.Rendering`: `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4), `ExtraValues` (since 0.3),
-  `GameSettingsSections` (since 0.4), `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4),
-  `IMatchOutcome` (since 0.4), `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`,
-  `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4),
-  `MapLayers` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3), `MatchContext.Events` (since 0.4),
-  `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`,
-  `MatchContext.MapInfo` (since 0.3), `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3),
-  `MatchContext.Registries` (since 0.4), `MatchContext.Renderer`, `MatchContext.Services` (since 0.4),
-  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
-  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
-  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
-  `RendererMod.RegisterEntries` (since 0.4), `ScriptUiHandler` (since 0.4), `ScriptUiHandlers` (since 0.4),
-  `ScriptUiPresenter` (since 0.4), `WeatherMix` (since 0.3)
-- `Core.Game.Rendering.Audio`: `CoreGameAudible` (since 0.4), `CoreGameBattleMusic` (since 0.4),
-  `CoreGameDucking` (since 0.4), `CoreGameEmitterTarget` (since 0.4), `CoreGameTrackPick` (since 0.4)
-- `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
-- `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3),
-  `LockedBuildingsQuestion` (since 0.3), `PlotLift` (since 0.4), `PlotLook` (since 0.4), `PlotLookSet` (since 0.4),
-  `PlotLooks` (since 0.4)
-- `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
-- `Core.Game.Rendering.Characters`: `CharacterFamilies` (since 0.4), `CharacterRecord`, `ICharacterPlaces`
-- `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
-  `CutsceneFiles`, `CutscenePath`
-- `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
-- `Core.Game.Rendering.Hud`: `BookDialog`, `GameMenu` (since 0.4), `GameMenuEntry` (since 0.4),
-  `GameMenuItem` (since 0.4), `GameMenuState` (since 0.4), `HudFrame.Need` (since 0.4), `HudFrame.Services` (since 0.4),
-  `HudServices` (since 0.4), `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
-  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
-  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Offer` (since 0.4), `HudWidgetContext.Press`,
-  `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets` (since 0.4),
-  `IChatHud` (since 0.4), `IGameMenuHud` (since 0.4), `IGoodsBarHud` (since 0.4), `IHudWidget`,
-  `IMessageFilterHud` (since 0.4), `IMessagesHud` (since 0.4), `IMinimapHud` (since 0.4), `IQuestLinesHud` (since 0.4),
-  `IQuestLogHud` (since 0.4), `ISacrificeBarHud` (since 0.4), `ISacrificeEffectHud` (since 0.4),
-  `ISacrificeTargetsHud` (since 0.4), `ISelectionPictureHud` (since 0.4), `IStatisticsHud` (since 0.4),
-  `ITutorialHud` (since 0.4), `StatisticsQuestion` (since 0.3), `StatisticsShown` (since 0.3),
-  `StatsBuildingRow` (since 0.3), `TutorialPages`, `TutorialPanel`, `TypedCommandContext` (since 0.4),
-  `TypedCommands` (since 0.4)
-- `Core.Game.Rendering.Hud.Sacrifices`: `SacrificeBarFrame` (since 0.3), `SacrificeBarLayout` (since 0.3),
-  `SacrificeBarQuestion` (since 0.3), `SacrificeGauge` (since 0.3), `SacrificeSlot` (since 0.3),
-  `SacrificeSlotState` (since 0.3)
-- `Core.Game.Rendering.InfoMaps`: `BuildingOverlayContent` (since 0.3), `BuildingOverlayInput` (since 0.3),
-  `FightOverlayContent` (since 0.3), `OverlayContent` (since 0.3), `OverlayQuestion` (since 0.3),
-  `OverlaySeed` (since 0.3), `OverlaySeedQuery` (since 0.3), `OverlayWanted` (since 0.3),
-  `SoldierOverlayContent` (since 0.3)
-- `Core.Game.Rendering.Messages`: `MessageKind` (since 0.4), `MessageKinds` (since 0.4)
-- `Core.Game.Rendering.Minimap`: `MapSymbolDef` (since 0.4), `MinimapBuilding` (since 0.3),
-  `MinimapObjectsQuery` (since 0.3), `MinimapSymbols` (since 0.4), `MinimapSymbolsQuestion` (since 0.3),
-  `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
-- `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
-  `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
-- `Core.Game.Rendering.Options`: `OptionsControlKind` (since 0.4), `OptionsControlKinds` (since 0.4),
-  `OptionsItem` (since 0.4), `OptionsValue` (since 0.4)
-- `Core.Game.Rendering.Panels`: `ArrangementEntry` (since 0.3), `ArrangementGroup` (since 0.3),
-  `PlayerSettingsQuestion` (since 0.3), `PlayerSettingsShown` (since 0.3)
-- `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
-- `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxAction` (since 0.4), `BoxContent` (since 0.3),
-  `BoxContentQuery` (since 0.3), `BoxContentReader` (since 0.3), `BoxExtension` (since 0.4), `BoxMember`,
-  `BuildingDefaultBoxContent` (since 0.3), `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3),
-  `ConstructionBoxContent` (since 0.3), `CoreGameSelectionActions` (since 0.4), `CoreGameSelectionBox` (since 0.4),
-  `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
-  `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3), `GameActions`, `GameSelection`,
-  `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3), `HoverQuestion` (since 0.3), `HoverTip` (since 0.3),
-  `HoverTipQuery` (since 0.4), `HoverTipSource` (since 0.4), `HoverTips` (since 0.4), `IInfoBox`,
-  `ISelectionActionsRule` (since 0.4), `ISelectionBoxRule` (since 0.4), `InfoBox`, `InfoBoxExtension`,
-  `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3),
-  `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`,
-  `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`,
-  `InfoBoxes` (since 0.4), `MenuSelection.Actions`, `MenuSelection.Answer`, `MenuSelection.Ask` (since 0.3),
-  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3),
-  `MenuSelection.Kind`, `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`,
-  `MenuSelection.Send`, `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`,
-  `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3),
-  `ProductionBoxContent` (since 0.3), `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3),
-  `SacrificeShown` (since 0.3), `SelectionAction`, `SelectionActions` (since 0.4), `SelectionActionsLayer` (since 0.4),
-  `SelectionActionsQuery` (since 0.4), `SelectionBoxLayer` (since 0.4), `SelectionBoxQuery` (since 0.4),
-  `SelectionChoice` (since 0.3), `SelectionDecisions` (since 0.4), `SelectionFacts` (since 0.3), `SelectionKind`,
-  `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3), `SelectionPick` (since 0.3),
-  `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShownShip`,
-  `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3), `WorldHits` (since 0.3)
-- `Core.Game.Rendering.Streets`: `IStreetBuoys`
-- `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
-- `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
-  `CarrierSpeedEffect`, `CoreGameArcherAttackSpeedModifier` (since 0.4), `CoreGameArcherHitChanceModifier` (since 0.4),
-  `CoreGameBuildingArmorModifier` (since 0.4), `CoreGameCarrierSpeedModifier` (since 0.4),
-  `CoreGameCornDoubleProductionModifier` (since 0.4), `CoreGameExpandTerritoryModifier` (since 0.4),
-  `CoreGameMinerNeedNoFoodModifier` (since 0.4), `CoreGameNoEffectModifier` (since 0.4),
-  `CoreGamePeaceTimeModifier` (since 0.4), `CoreGameProductionSpeedModifier` (since 0.4),
-  `CoreGameSacrificeAbort` (since 0.4), `CoreGameSacrificeOrder` (since 0.4), `CoreGameSacrificeResearch` (since 0.4),
-  `CoreGameSacrificeStart` (since 0.4), `CoreGameShipSpeedModifier` (since 0.4),
-  `CoreGameSoldierArmorModifier` (since 0.4), `CoreGameSoldierDamageModifier` (since 0.4),
-  `CoreGameSoldierSpeedModifier` (since 0.4), `CoreGameWorkerPauseModifier` (since 0.4), `CornDoubleProductionEffect`,
-  `DestroyShipsEffect`, `ExpandTerritoryEffect`, `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`,
-  `FlagValueModifier` (since 0.4), `GoodExchangeEffect`, `ISacrificeAbortRule` (since 0.4), `ISacrificeEffect`,
-  `ISacrificeModifier` (since 0.4), `ISacrificeOrderRule` (since 0.4), `ISacrificeResearchRule` (since 0.4),
-  `ISacrificeStartRule` (since 0.4), `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4),
-  `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
-  `ProductionSpeedEffect`, `RaisedPercentModifier` (since 0.4), `RaisedValueModifier` (since 0.4), `RunScriptEffect`,
-  `RunningSacrifice`, `SacrificeAbortLayer` (since 0.4), `SacrificeAbortQuery` (since 0.4), `SacrificeEffectAttribute`,
-  `SacrificeEffectContext`, `SacrificeEffectNames`, `SacrificeExtensions`, `SacrificeModifier` (since 0.4),
-  `SacrificeModifierContext`, `SacrificeModifierKind` (since 0.4), `SacrificeModifierNames` (since 0.4),
-  `SacrificeModifierSet` (since 0.4), `SacrificeModifierValue` (since 0.4), `SacrificeModifiers`,
-  `SacrificeOrderLayer` (since 0.4), `SacrificeOrderQuery` (since 0.4), `SacrificeResearchLayer` (since 0.4),
-  `SacrificeResearchQuery` (since 0.4), `SacrificeStartLayer` (since 0.4), `SacrificeStartQuery` (since 0.4),
-  `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`,
-  `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
-- `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `Carrier` (since 0.4),
-  `Constructor` (since 0.4), `CoreGameSettlerHome` (since 0.4), `HomeBuilding`, `HomeList`, `HomeSearch`,
-  `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`,
-  `ISettlerHomeRule` (since 0.4), `ISettlerHomes`, `IStepSpeedRule`, `LeaveMap.StrayRetries`, `NamedSettler`,
-  `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerClassNames`,
-  `SettlerExtensions`, `SettlerHomeLayer` (since 0.4), `SettlerHomeQuery` (since 0.4), `SettlerInit`, `SettlerNames`,
-  `SettlerStates`, `SettlerSystem`, `Soldier`, `Specialist` (since 0.4), `StepSpeed`, `StepSpeedLayer`,
-  `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`,
-  `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`,
-  `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`,
-  `VillageWorkerJobs.TryStartCatapultAttack`, `Worker` (since 0.4)
-- `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
-  `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
-- `Core.Game.Statistics`: `CoreGameBuildingsSeries` (since 0.4), `CoreGameCoinsSeries` (since 0.4),
-  `CoreGameKillsSeries` (since 0.4), `CoreGamePopulationSeries` (since 0.4), `CoreGameProductivitySeries` (since 0.4),
-  `CoreGameStoredGoodsSeries` (since 0.4), `CoreGameStrengthSeries` (since 0.4), `CoreGameTerritorySeries` (since 0.4),
-  `IStatisticSeries` (since 0.4), `PlayerStatistics` (since 0.4), `StatisticSeries` (since 0.4),
-  `StatisticSeriesKind` (since 0.4), `StatisticSeriesNames` (since 0.4), `StatisticsSystem` (since 0.4)
-- `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
-  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`,
-  `GoodsOrderContext` (since 0.4), `GoodsOrderService` (since 0.4), `ICarrierBehaviour`, `IFlagAdmission`,
-  `IFlagOverflowRule`, `IGoodsOrders` (since 0.4), `INextHop`, `IPackageChooser`, `IReturnDepot`,
-  `NeedGood` (since 0.4), `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `NextHopPurpose`, `Package`,
-  `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`, `ReturnDepotAttribute`, `ReturnDepotChooser`,
-  `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`, `TransportNames`, `TransportSystem`
-- `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
-  `FlagStacks<TPackage>.OverflowCapacity`, `NeedBucket<TNeed>` (since 0.4)
-- `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
-  `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
-  `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
-  `VictoryConditionQuery`, `VictoryConditionTitleAttribute` (since 0.4), `VictoryConditions` (since 0.4),
-  `VictoryContext`, `VictoryEntry` (since 0.4), `VictorySystem` (since 0.4), `WinConditions`
-- `Core.Game.Village`: `Building`, `BuildingExtensions`, `BuildingOccupied` (since 0.4),
-  `BuildingTerritoryChanged` (since 0.4), `ComponentAction`, `ConstructionStroke` (since 0.4),
-  `CoreGameLevelPlot` (since 0.3), `CoreGameMustEat` (since 0.4), `CoreGamePlaceBuilding` (since 0.3),
-  `CoreGameUpgradeTarget` (since 0.4), `GoodsSpilled` (since 0.4), `ILevelPlotRule`, `IMustEatRule` (since 0.4),
-  `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`, `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`,
-  `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `MustEatLayer` (since 0.4),
-  `MustEatQuery` (since 0.4), `OrderContext`, `OrderSupplierFound` (since 0.4), `OrderUnserved` (since 0.4),
-  `PlaceBuildingLayer`, `PlaceBuildingQuery`, `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`,
-  `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
-  `SettlerOrderService`, `SettlerOrdersAttribute`, `TrainingCycle` (since 0.4), `UpgradeTargetLayer` (since 0.4),
-  `UpgradeTargetQuery` (since 0.4), `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
-- `Core.Game.Village.Kernels`: `BuffInputs` (since 0.4), `BuildingBuffKind` (since 0.4),
-  `BuildingBuffNames` (since 0.4), `BuildingBuffSet` (since 0.4), `CoreGameArmorBuff` (since 0.4),
-  `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),
-  `CoreGameTerritoryBuff` (since 0.4), `CoreGameWorkerPauseBuff` (since 0.4), `IBuildingBuff` (since 0.4),
-  `IWareRequests`, `MineOwner` (since 0.4), `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
-  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`, `ProductivityTable` (since 0.4)
-- `Core.Game.Village.Orders`: `CoreGameCommonOrders` (since 0.4), `CoreGameExpeditionOrders` (since 0.4),
-  `CoreGameKindExchangeOrders` (since 0.4), `CoreGamePromotionFarOrders` (since 0.4),
-  `CoreGamePromotionNearOrders` (since 0.4), `CoreGameReplacementOrders` (since 0.4),
-  `CoreGameRestockOrders` (since 0.4), `IOrderCategory` (since 0.4), `OrderCategory` (since 0.4),
-  `OrderCategoryKind` (since 0.4), `OrderCategoryNames` (since 0.4), `SettlerOrder`
-- `Core.Game.Work`: `AnimalBreedingWork` (since 0.4), `CatapultWork` (since 0.4), `CoreGameActStep` (since 0.4),
-  `CoreGameCarryStep` (since 0.4), `CoreGameConsumeStep` (since 0.4), `CoreGameDeliverStep` (since 0.4),
-  `CoreGameFindStep` (since 0.4), `CoreGameProduceStep` (since 0.4), `CoreGameRestStep` (since 0.4),
-  `CoreGameRestTime` (since 0.4), `CoreGameShoreQuery` (since 0.4), `CoreGameTakeStep` (since 0.4),
-  `CoreGameWalkToStep` (since 0.4), `CoreGameWorkArea` (since 0.4), `FarmingWork` (since 0.4),
-  `FishingWork` (since 0.4), `ForestingWork` (since 0.4), `GatheringWork` (since 0.4), `HuntingWork` (since 0.4),
-  `IJobStepKind`, `IRestTimeRule` (since 0.4), `ITargetQuery`, `ITargetQueryKind` (since 0.4),
-  `IWorkAreaRule` (since 0.4), `IWorkBehaviour`, `IdlingWork` (since 0.4), `Job`, `JobState`, `JobStep`, `JobStepKind`,
-  `JobStepKindAttribute`, `JobStepKindSet` (since 0.4), `JobStepKinds`, `JobTarget`, `LibraryStep` (since 0.4),
-  `LibrarySteps` (since 0.4), `MiningWork` (since 0.4), `ProducingWork` (since 0.4), `ProductionWork` (since 0.4),
-  `RestTimeLayer` (since 0.4), `RestTimeQuery` (since 0.4), `SacrificeWork` (since 0.4), `ScholarWork` (since 0.4),
-  `SettlerBreedingWork` (since 0.4), `StepBehaviour`, `StepOutcome`, `TargetQueries`, `TargetQueryNames` (since 0.4),
-  `WorkArea` (since 0.4), `WorkAreaLayer` (since 0.4), `WorkAreaQuery` (since 0.4), `WorkAreas` (since 0.4),
-  `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkBehaviourLayer` (since 0.4), `WorkBehaviourNames`, `WorkContext`,
-  `WorkSearch` (since 0.4)
-- `Core.MainMenu`: `CampaignMapChosen`, `IMenuPanelController` (since 0.4), `MainMenuButton` (since 0.4),
-  `MainMenuConditions`, `MainMenuMod.RegisterEntries` (since 0.4), `MenuItem`, `MenuPanel`,
-  `MenuPanelContext` (since 0.4), `MenuPanelControllers` (since 0.4)
-- `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
-  `EditorContext` (since 0.3), `EditorDialogAttribute` (since 0.4), `EditorDialogType` (since 0.3),
-  `EditorEntries` (since 0.4), `EditorHook` (since 0.4), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3),
-  `EditorLook` (since 0.3), `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeAttribute` (since 0.4),
-  `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3), `EditorPick` (since 0.3),
-  `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
-  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EditorVariations` (since 0.3),
-  `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3),
-  `EnvironmentState` (since 0.3), `EnvironmentTab` (since 0.4), `EnvironmentTabParts` (since 0.4),
-  `EnvironmentTabs` (since 0.4), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `FormatSave` (since 0.4),
-  `GroundMarks` (since 0.3), `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3),
-  `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3),
-  `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3),
-  `MapContentKind` (since 0.4), `MapContentKinds` (since 0.4), `MapDataLayer` (since 0.4), `MapDataLayers` (since 0.3),
-  `MapEditorMod.RegisterEntries` (since 0.4), `MapEditorMod.RegisterMapContent` (since 0.4),
-  `MapEditorParts` (since 0.3), `MapFileObject` (since 0.4), `MapFix` (since 0.3), `MapFormat` (since 0.4),
-  `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3), `MapPackages` (since 0.3),
-  `MapPlacer` (since 0.4), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3),
-  `MapStatistics` (since 0.3), `MenuCheck` (since 0.4), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
-  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
-  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
-  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlaceRule` (since 0.4),
-  `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3),
-  `RemakeOnlyUse` (since 0.3), `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3),
-  `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3),
-  `SnapshotOverlay` (since 0.3), `StatisticsCount` (since 0.4), `StatisticsGroup` (since 0.4),
-  `StatisticsRow` (since 0.3), `StatisticsSource` (since 0.4), `StatusField` (since 0.3), `ToolMemory` (since 0.3),
-  `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3),
-  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
-- `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
-- `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
-  `GroundLooks` (since 0.3), `GroundLooksDialog` (since 0.3), `LookWrapper` (since 0.3), `OwnContent` (since 0.3),
-  `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnLook` (since 0.3), `OwnLookEdits` (since 0.3),
-  `OwnSound` (since 0.3), `OwnTexture` (since 0.3), `ReliefSource` (since 0.3), `RemoveContentDialog` (since 0.3),
-  `SoundDialog` (since 0.3), `SoundRequest` (since 0.3), `TestShader` (since 0.3), `TextureDialog` (since 0.3),
-  `TextureImages` (since 0.3), `TextureMaking` (since 0.3), `TextureRequest` (since 0.3)
-- `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
-  `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
-  `PreviewMarks` (since 0.3)
-- `Core.MapEditor.Generate`: `ArrayHeightField` (since 0.3), `GeneratorImages` (since 0.3),
-  `GeneratorParameter` (since 0.3), `GeneratorParameterKind` (since 0.4), `GeneratorParameterKinds` (since 0.4),
-  `GeneratorRow` (since 0.4), `GeneratorRun` (since 0.3), `GeneratorValues` (since 0.3), `Heightmap` (since 0.3),
-  `IHeightField` (since 0.3), `InfomapGenerator` (since 0.3), `MapGenerator` (since 0.3),
-  `MapGeneratorType` (since 0.3), `MapGenerators` (since 0.3), `NoiseGenerator` (since 0.3),
-  `NoiseParameters` (since 0.3), `OriginalNoise` (since 0.3), `PngDecoder` (since 0.3), `RasterImage` (since 0.3),
-  `TerrainBuffer` (since 0.3), `TerrainGenerator` (since 0.3), `TerrainMode` (since 0.3), `TerrainSettings` (since 0.3),
-  `VertexFrame` (since 0.3)
-- `Core.MapEditor.Import`: `DngImport` (since 0.3), `DngImportCount` (since 0.3), `DngImportKinds` (since 0.3),
-  `DngImportLeftOut` (since 0.3), `DngImportReasons` (since 0.3), `DngImportReport` (since 0.3),
-  `DngImportResult` (since 0.3), `DngImportRules` (since 0.3), `DngImportSwap` (since 0.3),
-  `MapImportRequest` (since 0.4), `MapImported` (since 0.4), `MapImporter` (since 0.4), `MapImporters` (since 0.4),
-  `MapInfoUpgrades` (since 0.3)
-- `Core.MapEditor.Logic`: `AnimalLogicKind` (since 0.3), `DepositLogicKind` (since 0.3), `DoodadLogicKind` (since 0.3),
-  `GridFlag` (since 0.3), `ILogicCondition` (since 0.3), `ILogicMap` (since 0.3), `ILogicOperation` (since 0.3),
-  `LogicBase` (since 0.3), `LogicCatalog` (since 0.3), `LogicCompile` (since 0.3), `LogicConditionType` (since 0.3),
-  `LogicDialog` (since 0.3), `LogicEditor` (since 0.3), `LogicEngine` (since 0.3), `LogicGrid` (since 0.3),
-  `LogicNoise` (since 0.3), `LogicObject` (since 0.3), `LogicObjectKind` (since 0.3), `LogicOperationType` (since 0.3),
-  `LogicOption` (since 0.3), `LogicParam` (since 0.3), `LogicParamKind` (since 0.4), `LogicParamKinds` (since 0.4),
-  `LogicParts` (since 0.3), `LogicPlace` (since 0.3), `LogicPresetDialog` (since 0.3), `LogicResult` (since 0.3),
-  `LogicRow` (since 0.4), `LogicRule` (since 0.3), `LogicRuleList` (since 0.3), `LogicRun` (since 0.3),
-  `LogicStep` (since 0.3), `ObjectFilter` (since 0.3), `SpawnLogicKind` (since 0.3), `StepEditor` (since 0.3),
-  `SwapDialog` (since 0.3), `SwapKind` (since 0.4), `SwapLine` (since 0.3), `SwapResult` (since 0.3),
-  `Swaps` (since 0.3)
-- `Core.MapEditor.Mirror`: `FitKind` (since 0.3), `LatticeMap` (since 0.3), `MirrorApply` (since 0.3),
-  `MirrorCopy` (since 0.3), `MirrorFit` (since 0.3), `MirrorFits` (since 0.3), `MirrorPlan` (since 0.3),
-  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRow` (since 0.4), `MirrorRowApply` (since 0.4),
-  `MirrorRowKinds` (since 0.4), `MirrorRows` (since 0.3), `MirrorSeam` (since 0.3), `MirrorShortcut` (since 0.4),
-  `MirrorShortcuts` (since 0.4), `MirrorSymmetry` (since 0.3), `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
-- `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
-  `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.4), `BrushForms` (since 0.4),
-  `BrushGroups` (since 0.3), `BrushListing` (since 0.3), `BrushPaint` (since 0.4), `BrushSource` (since 0.3),
-  `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `BuildingSection` (since 0.3), `CellOutline` (since 0.3),
-  `ChestSection` (since 0.3), `CopyCapture` (since 0.4), `CopyClear` (since 0.4), `CopyKeys` (since 0.4),
-  `CopyObject` (since 0.4), `CopyPaste` (since 0.4), `DepositSection` (since 0.3), `DoodadSection` (since 0.3),
-  `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3), `ObjectData` (since 0.3),
-  `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3), `ObjectPlace` (since 0.3),
-  `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3), `ObjectsTab` (since 0.3),
-  `PasteOrder` (since 0.4), `PictureKind` (since 0.4), `PictureSubject` (since 0.4), `RegistrySection` (since 0.3),
-  `ResourceSection` (since 0.3), `ScatterForm` (since 0.4), `ShipSection` (since 0.3), `SpawnSection` (since 0.3),
-  `SpreadForm` (since 0.4), `TextureSection` (since 0.3)
-- `Core.MapEditor.Resize`: `MapCarry` (since 0.4), `MapResize` (since 0.3), `ObjectRule` (since 0.3),
-  `ResizeNote` (since 0.3), `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3),
-  `ResizeStep` (since 0.3), `ResourceRule` (since 0.3)
-- `Core.MapEditor.Shaping`: `CliffChange` (since 0.3), `CliffMarks` (since 0.3), `CliffOverlay` (since 0.3),
-  `CliffReach` (since 0.3), `CopyCell` (since 0.3), `CopyContent` (since 0.3), `CopyEdge` (since 0.3),
-  `CopyPart` (since 0.4), `CopyVertex` (since 0.3), `DirectionTurn` (since 0.3), `HarbourRouteReport` (since 0.3),
-  `HarbourRoutes` (since 0.3), `HeightPaste` (since 0.3), `KeptCopies` (since 0.3), `MapCopy` (since 0.3),
-  `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteOptions` (since 0.3),
-  `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `PlacedPaste` (since 0.3), `ShapingState` (since 0.3),
-  `StartMarks` (since 0.3)
-- `Sadk.Convert`: `ConversionContext` (since 0.4), `ConversionJob` (since 0.4), `ConversionKind` (since 0.4),
-  `ConversionKinds` (since 0.4), `ConversionRegistry` (since 0.4), `ConversionReport` (since 0.4),
-  `IJobFactory` (since 0.4), `IgnoreRule` (since 0.4), `InstallIdentity` (since 0.4), `Installation` (since 0.4),
-  `OutputRecord` (since 0.4), `PerFileFactory` (since 0.4), `RegisteredConversionKind` (since 0.4),
-  `RegisteredIgnoreRule` (since 0.4), `SourceFile` (since 0.4)
-- `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
-- `Sadk.Engine.Assets`: `AssetCache.ImportSourceOf` (since 0.4), `AssetCache.Imports` (since 0.4),
-  `AssetExtension` (since 0.4), `AssetKind`, `AssetKinds.AddExtension` (since 0.4), `AssetKinds.Extensions` (since 0.4),
-  `AssetKinds.Registry` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`,
-  `BaseImporters` (since 0.4), `EffectImporter` (since 0.4), `FontImporter` (since 0.4), `IAssetImporter` (since 0.4),
-  `IAssetLoader`, `ImportCache` (since 0.4), `ImportNote` (since 0.4), `ImportResult` (since 0.4),
-  `ImportSource` (since 0.4), `ImportedFile` (since 0.4), `LuaImporter` (since 0.4), `ModelImporter` (since 0.4),
-  `NpcImporter` (since 0.4), `PictureImporter` (since 0.4), `SoundImporter` (since 0.4),
-  `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4), `TextureRules` (since 0.4),
-  `VfsLayer.Imports` (since 0.4)
-- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiBuildOrderSection` (since 0.4),
-  `AiCatapultSection`, `AiLevel` (since 0.3), `AiLevels` (since 0.3), `AiLimitsSection` (since 0.4), `AiMilitaryMode`,
-  `AiOrdersSection` (since 0.4), `AiPeriodsSection` (since 0.4), `AiProfileDef`, `AiSacrificeSection`,
-  `AiSpecialSection`, `AnimalDef`, `AnimalLimitsSection` (since 0.4), `AnimalScheduleSection` (since 0.4), `BaseKinds`,
-  `BuildingAiSection`, `BuildingDef`, `BuildingTimingsSection` (since 0.4), `BuildingWorkingMode`,
-  `ConstructionSection`, `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`,
-  `GathererLimitsSection` (since 0.4), `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
-  `HarbourDef`, `MilitaryConfigDef`, `MilitaryLimitsSection` (since 0.4), `MilitarySection`, `PatternDef`,
-  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
-  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerLimitsSection` (since 0.4),
-  `SettlerType`, `ShipConfigDef`, `ShipTypeDef` (since 0.4), `SignDoodad`, `SignList`, `SignTableDef`,
-  `SlotOfAttribute` (since 0.4), `SlotParameter`, `SlotRegistries` (since 0.4), `SlotUse`, `SoldierKindTable`,
-  `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
-  `TribeDef`, `UseList`
-- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
-  `XmlDefinitions`
-- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IIntentHost` (since 0.3), `IMapMode` (since 0.3),
-  `Intent`, `IntentBus` (since 0.3), `IntentEmitter`, `IntentView`, `MapUse` (since 0.3), `Mode`, `Mode<TParams>`,
-  `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
-- `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
-  `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
-- `Sadk.Engine.Mods`: `DeprecatedMod` (since 0.4), `DeprecatedNames` (since 0.4), `IClientMod`,
-  `ILoadCheck` (since 0.4), `IMod`, `ISettingsStage`, `LoadCheckContext` (since 0.4), `MapAdmission` (since 0.3),
-  `MapGate` (since 0.3), `MapOutlook` (since 0.3), `MapScriptSurface` (since 0.4), `ModContentKind` (since 0.3),
-  `ModContentKinds` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModReferenceCheck` (since 0.4),
-  `ModSetConsumer` (since 0.4), `ModSetConsumers` (since 0.4), `ModSettingAttribute` (since 0.4), `ModSettings.Bool`,
-  `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`,
-  `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
-  `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
-  `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `Registrar` (since 0.4),
-  `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4),
-  `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4), `RegistryTie` (since 0.4),
-  `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`,
-  `UserSettingAttribute` (since 0.4)
-- `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
-  `IDefCollection`, `IDefMap`, `OmitWhenDefaultAttribute` (since 0.4), `OmitWhenEmptyAttribute`,
-  `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`,
-  `RegistryIgnoreAttribute`, `RegistryKind`, `ValidationContext`
-- `Sadk.Engine.Settings`: `SettingAttribute` (since 0.4), `SettingDescriptor` (since 0.4), `SettingInfo` (since 0.4),
-  `SettingsSchema` (since 0.4), `SettingsSection` (since 0.4), `SettingsSectionAttribute` (since 0.4),
-  `SettingsSectionEntry` (since 0.4), `SettingsSections` (since 0.4)
-- `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `AttackStarted` (since 0.4), `BuildOrderAttribute`,
-  `BuildingAdded`, `BuildingBuffState`, `BuildingCompleted`, `BuildingConquered` (since 0.4), `BuildingHit` (since 0.4),
-  `BuildingRemoved`, `BuildingRenderInputs` (since 0.3), `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`,
-  `BuildingStockChanged`, `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`,
-  `CellResource`, `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
-  `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentAttached` (since 0.4), `ComponentBar`,
-  `ComponentButton`, `ComponentContext`, `ComponentDetached` (since 0.4), `ComponentGood`,
-  `ComponentHolder` (since 0.4), `ComponentInstance` (since 0.4), `ComponentOrigin` (since 0.4), `ComponentRow`,
-  `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentSet` (since 0.4), `ComponentState`,
-  `ComponentStore` (since 0.4), `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`,
-  `ConstructionChanged`, `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositHarvested` (since 0.4),
-  `DepositShown`, `DepositSown` (since 0.4), `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`,
-  `EntityStateChanged`, `EventDispatcher` (since 0.4), `EventInterest` (since 0.4), `FightChanged`, `FightEnded`,
-  `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`,
-  `GarrisonChanged`, `GoodBalance`, `GoodDelivered` (since 0.4), `GoodFlagChanged`, `GridBits`,
-  `GridExtent` (since 0.4), `GridLayer` (since 0.4), `GridLayer<T>` (since 0.4), `GridLayerStore` (since 0.4),
-  `GridLayerType<T>` (since 0.4), `GridLayerTypes` (since 0.4), `GridRect`, `GroupMembershipLayer`,
-  `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`,
-  `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`,
-  `ICommandHandler`, `IComponentKindOwner` (since 0.4), `IComponentStateView<TView>`, `IComponentType`,
-  `IComponentView`, `IEntityView`, `IEventSubscription` (since 0.4), `IFightListView`, `IFightView`, `IFlagView`,
-  `IGameCommand`, `IGridLayerType` (since 0.4), `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
-  `IMapMove` (since 0.3), `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`,
-  `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
-  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
-  `IProductAmountRule`, `IRenderInputSource` (since 0.3), `ISacrificesView`, `ISaveSection`, `ISessionView` (since 0.3),
-  `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`,
-  `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`,
-  `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3), `MapChanged`,
-  `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3),
-  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3),
-  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `ModState` (since 0.4),
-  `ModStates` (since 0.4), `MotionSample.PathCount`, `MotionSample.PathIndex`, `MotionSample.PathStart`,
-  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NeedServed` (since 0.4), `NetTickCheck` (since 0.3), `NetTickLengthChanged`, `PackageHolderChanged` (since 0.3),
-  `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`,
-  `PlayerRemoved`, `PlayerRenamed`, `PresentationRules` (since 0.4), `ProductAmountLayer`, `ProductAmountQuery`,
-  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
-  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
-  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
-  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipConditionChanged` (since 0.4),
-  `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3),
-  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
-  `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
-  `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4), `SoldierFightLinkChanged`,
-  `SoldierKilled` (since 0.4), `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
-- `Sadk.Engine.Simulation.ReadModel`: `DirtyTiles` (since 0.4), `FramePublication`, `FrameSnapshot`, `GridChange`,
-  `GridMirror`, `GridPatch`, `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3),
-  `IWorldRefill<TResult>` (since 0.3), `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
-  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
-  `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`,
-  `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`, `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`,
-  `WorldFrame`, `WorldQuery` (since 0.3), `WorldRead<TResult>` (since 0.3)
-- `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
-  `TaggedWriter` (since 0.3)
-- `Sadk.Formats.Install`: `BareNameIndex` (since 0.4)
-- `Sadk.Formats.Map`: `Cell` (since 0.3)
-- `Sadk.Formats.Settings`: `GameSettings.Section` (since 0.4), `GameSettings.Sections` (since 0.4),
-  `GameSettingsSection` (since 0.4)
-- `Sadk.Presentation`: `PresentationCatalog` (since 0.4), `PresentationScope` (since 0.4)
-- `Sadk.Presentation.Assets`: `VfsResourceFactories` (since 0.4), `VfsResourceFactory` (since 0.4),
-  `VfsResourceRequest` (since 0.4)
-- `Sadk.Presentation.Audio`: `AudibleLayer` (since 0.4), `AudibleQuery` (since 0.4), `AudioBuses` (since 0.4),
-  `AudioMath` (since 0.4), `AudioRules` (since 0.4), `AudioService` (since 0.4), `BattleMusicLayer` (since 0.4),
-  `BattleMusicQuery` (since 0.4), `BattleMusicStep` (since 0.4), `BusRecorder` (since 0.4), `DuckingLayer` (since 0.4),
-  `DuckingQuery` (since 0.4), `EffectChannels` (since 0.4), `EmitterTargetLayer` (since 0.4),
-  `EmitterTargetQuery` (since 0.4), `GameMusicState` (since 0.4), `GodotSoundOutput` (since 0.4),
-  `IAudibleRule` (since 0.4), `IBattleMusicRule` (since 0.4), `IDuckingRule` (since 0.4), `IEffectSounds` (since 0.4),
-  `IEmitterTargetRule` (since 0.4), `ISoundOutput` (since 0.4), `ISoundSource` (since 0.4),
-  `ITrackPickRule` (since 0.4), `MatchAudio` (since 0.4), `MenuMusic` (since 0.4), `MixerChannels<T>` (since 0.4),
-  `MusicFacts` (since 0.3), `MusicPlayer` (since 0.4), `MusicQuestion` (since 0.3), `SoundEmitterManager` (since 0.4),
-  `SoundEntry` (since 0.4), `SoundEvents` (since 0.4), `SoundLibrary` (since 0.4), `SoundLoops` (since 0.4),
-  `SoundPlayerKind` (since 0.4), `SoundPlaylist` (since 0.4), `SoundRecord` (since 0.4), `SoundStarted` (since 0.4),
-  `SoundSystem` (since 0.4), `TrackPick` (since 0.4), `TrackPickLayer` (since 0.4), `TrackPickQuery` (since 0.4),
-  `UiSoundPlayer` (since 0.4), `UiSounds` (since 0.4), `VoiceOverPlayer` (since 0.4)
-- `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
-  `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
-- `Sadk.Presentation.Diagnostics`: `IPerformanceSource` (since 0.4), `MemorySweep`,
-  `PerformanceHud.Sources` (since 0.4), `PerformanceRow` (since 0.4)
-- `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyCameraPreset` (since 0.4), `LobbyCameraPresets` (since 0.4),
-  `LobbyFadePart`, `LobbyGfxClass` (since 0.4), `LobbyGfxClasses` (since 0.4), `LobbyGraphics`, `LobbyLightMapBox`,
-  `LobbyLodClasses` (since 0.4), `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`,
-  `LobbyMaterialVariants`, `LobbyPassMask`, `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderCategory` (since 0.4),
-  `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`, `OriginalLobbyMaterials`
-- `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `PipelineWarmup` (since 0.3), `RenderGlobals.Declare`,
-  `RenderServices`, `WorldLayerAttribute` (since 0.4), `WorldLayers` (since 0.4), `WorldRenderer.Camera`,
-  `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
-  `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
-  `WorldRenderer.Warmup` (since 0.3), `WorldServices` (since 0.4)
-- `Sadk.Presentation.Settings`: `EngineOptions.Sections` (since 0.4), `InputActions.Declare`, `InputActions.Remove`
-- `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
-- `Sadk.Presentation.Ui`: `CountColour` (since 0.4), `CursorMode`, `CursorState`, `GaramondRole` (since 0.4),
-  `GoodSlot`, `IPreparingView` (since 0.3), `IUiTipOwner` (since 0.4), `IUiWidget` (since 0.4), `UiBuilder` (since 0.4),
-  `UiButton` (since 0.4), `UiButtonStyle` (since 0.4), `UiButtonStyles` (since 0.4), `UiCursor`, `UiCursorDef`,
-  `UiCursors`, `UiElement` (since 0.4), `UiGoodButton` (since 0.4), `UiGoodList` (since 0.4),
-  `UiLayoutFont` (since 0.4), `UiLayoutFonts` (since 0.4), `UiNode` (since 0.4), `UiPicture` (since 0.4),
-  `UiRadialMenu`, `UiTemplates` (since 0.4), `UiText` (since 0.4), `UiTextBlock`, `UiTipLayout` (since 0.4),
-  `UiTips.Providers` (since 0.4), `UiWidgetKinds` (since 0.4)
-- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `CommandTransportKind` (since 0.4),
-  `CommandTransportRequest` (since 0.4), `CommandTransportWrapper` (since 0.4), `CommandTransports` (since 0.4),
-  `ICommandTransport` (since 0.4), `NetTickState` (since 0.4), `Questions` (since 0.3), `ScheduledCommand` (since 0.4),
-  `StandingAnswers`, `SubmitResult` (since 0.4), `WatchedAnswer<TQuery, TResult>`
-- `Sadk.Session.Net`: `EventSender` (since 0.4), `IListeningLink` (since 0.4), `INetLink` (since 0.4),
-  `IRejoinLink` (since 0.4), `ISessionMessages` (since 0.4), `LinkPath` (since 0.4), `NetChannel` (since 0.4),
-  `NetIds` (since 0.4), `NetLinkConnect` (since 0.4), `NetLinkEvent` (since 0.4), `NetLinkEventKind` (since 0.4),
-  `NetLinkKind` (since 0.4), `NetLinkListen` (since 0.4), `NetLinks` (since 0.4), `SessionMessageReceived` (since 0.4),
-  `SessionMessageType` (since 0.4), `SessionMessages` (since 0.4)
+<!-- excerpt: tests/TestMods/SessionMod/SessionMod.cs -->
+```csharp
+public sealed record Vote(int Choice, string Note = "");
 
-## Rules that keep the game stable
+public sealed class SessionModEntry : IMod
+{
+    public void OnLoad(ModContext ctx)
+    {
+        ctx.Register(SessionMessages.Registry, "sessionmod.vote", SessionMessageType.Of<Vote>(EventSender.SlotOwner));
+        ctx.Register(SessionMessages.Registry, "sessionmod.outcome", SessionMessageType.Of<Outcome>(EventSender.Host));
+        var hub = new LoopbackHub();
+        ctx.Register(NetLinks.Registry, "sessionmod.loop", new NetLinkKind(_ => hub.Host(), _ => hub.Join()));
+        ctx.Register(CommandTransports.Registry, "sessionmod.count", new CommandTransportKind(r => new Counting(r.Transport)));
+    }
+}
+```
+
+### The network session (since 0.4)
+
+What changes the game in a network match is a command (above); the session around it opens for mods as well
+(`docs/remake/multiplayer.md` §5).
+
+**Session messages.** A room's or a match's talk outside the lockstep (a vote, a pause request, a ready check of your
+own) is a session message: a record of yours, registered with who may send it, that reaches the other players at once
+and changes no simulation state.
+
+```csharp
+public sealed record PauseVote(bool Yes);
+
+public void OnLoad(ModContext ctx) =>
+    ctx.Register(SessionMessages.Registry, "mymod.pauseVote", SessionMessageType.Of<PauseVote>(EventSender.SlotOwner));
+
+// a match part of yours: the network match offers the messages as a service (none offline); the part's undo ends the
+// subscription
+ctx.Register(MatchParts.Registry, "mymod.votes", c =>
+    c.Services.Get<ISessionMessages>()?.On<PauseVote>((vote, slot) => Count(vote.Yes, slot)));
+
+// to everyone, yourself included; Send(message, slot) to one player
+c.Services.Get<ISessionMessages>()?.Send(new PauseVote(true));
+```
+
+- The record is written by its fields as a command's are (numbers, strings, enums, lists, nested records); a field added
+  at the end with a default reads from a peer that does not have it yet.
+- `EventSender.SlotOwner`: a player who holds a slot sends it, and the handler gets that slot, taken from the
+  connection, never from what the peer wrote. `EventSender.Host`: only the host. `EventSender.Connection`: anyone
+  connected. A message its sender may not send, or of a name a peer does not know, is dropped with a notice.
+- Handlers run on the main thread in the order the messages arrived. The name is the message's identity on the wire
+  (its hash), so start it with your mod's id.
+
+**Links and transports.** A session runs on a link (`INetLink`: the host in the middle, every message stamped with the
+connection it came on). The engine's are `NetLinks.Udp` and `NetLinks.Tcp`; yours (another platform's relay, a test
+network) is a `NetLinkKind` in `NetLinks.Registry`. Registered under `engine.udp`, it carries the LAN's rooms: their
+announcement (from a socket of its own, with the port your link names), the join and the fetch of a map or mod a player lacks;
+under a name of its own, the headless runner opens it with `--transport=<name>`, its fetch included. Implement
+`IListeningLink` to name your port and `IRejoinLink` (with `IHostLink` for the new host's tries) to give your matches the
+reconnect and the host change; such a link binds its ways back to the session's match (`Match`): a return or a try names it,
+and a host of another match neither takes nor answers it. The lobby's rooms stay on the engine's UDP link: its connection
+ladder speaks to the lobby's rendezvous from that link's own socket (the game says so in its log when a mod's link is
+registered under `engine.udp`).
+
+```csharp
+ctx.Register(NetLinks.Registry, NetLinks.Udp, new NetLinkKind(
+    l => MyLink.Listen(l.Address, l.Port, l.AcceptRemote),
+    c => MyLink.Connect(c.Host)));
+```
+
+A match's commands reach the simulation through a transport (`ICommandTransport`: offline, a replay's, the network
+session). Every entry of `CommandTransports.Registry` gets the one chosen and returns the one the match runs on: derive from
+`CommandTransportWrapper` to record, filter or delay, return `r.Transport` to stay out of a match.
+
+```csharp
+ctx.Register(CommandTransports.Registry, "mymod.recorder", new CommandTransportKind(r => new Recorder(r.Transport)));
+
+sealed class Recorder(ICommandTransport inner) : CommandTransportWrapper(inner)
+{
+    public override SubmitResult Submit(int sender, IGameCommand command) { Write(sender, command); return base.Submit(sender, command); }
+}
+```
+
+## Testing a mod
+
+A mod is tried in the game it is built against: `dotnet run` starts it with the mod switched on, the game's options trace
+intents, emit one, press a button, and the log names a mod that fails to load. What a simulation mod must also hold
+(the same result on every machine and after a load, nothing left behind when it unloads) is below, with the ways to check
+it. A run of the game with the example switched on and every intent traced, from its project folder:
+
+```bash
+dotnet run -- --trace-intents
+```
+
+(`GameArguments` in the project gives the same options to every `dotnet run`, "Starting the game from your project".)
+
+### Testing
+
+- `"SAdK Remake.exe" -- --trace-intents` logs every intent: who emitted it and where it went.
+- `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button;
+  `--enable=vikings` switches a mod on for one run (what `dotnet run` does).
+- The log is in `%APPDATA%\sadk-remake\logs`. A mod that cannot be used (a version range that does not fit, a mod it
+  requires that is missing, code that fails to load) is left out with the mods that require it, and the others load. A
+  message in the main menu, the mod's row under "Mods & Tools" and the log name the reason. With `--enable=<your mod>` and
+  `--quit` the game ends with exit code 3 when your mod is left out.
+- `Sadk.Headless` (`validate-mods`, `world`, `host`, `join`, named below) is a tool of the source repository
+  (`src/Sadk.Headless`: `dotnet run --project src/Sadk.Headless -- validate-mods --game-folder=<game folder>`); the game folder
+  does not ship it.
+
+### Rules that keep the game stable
 
 - Never ship the game's or another mod's dlls in your `bin\`; reference them (the SDK does).
 - Simulation code (your systems, component states, `On<T>` handlers, commands, work behaviours) must not use Godot and
@@ -4538,7 +4589,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   attribute (systems, commands, rules, named pieces, intents), your Harmony patches made through `ctx.Harmony`, your
   `On<T>` subscriptions (they end with the match), your entries of the open registries (`ctx.Register`, `ctx.Wrap`:
   "The open registries" below) and everything you handed to `ctx.Own`. The rest is yours:
-  - hand what is not a registry entry to `ctx.Own` where you make it (a shader global: `ctx.Own(RenderGlobals.Declare(…))`).
+  - hand what is not a registry entry to `ctx.Own` where you make it (an event subscription, a service you offer to a
+    container that is not yours).
     A handle you drop stays in the game for good;
   - undo every `+=` on the engine's or another mod's events in `OnUnload`;
   - keep nothing of yours in static fields of other code, connect no signal to a node you do not own, leave no thread
@@ -4546,15 +4598,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 
   If something keeps your code alive, the mods screen says so and the game needs a restart.
 
-## Testing
-
-- `"SAdK Remake.exe" -- --trace-intents` logs every intent: who emitted it and where it went.
-- `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button;
-  `--enable=vikings` switches a mod on for one run (what `dotnet run` does).
-- The log is in `%APPDATA%\sadk-remake\logs`. A mod that fails to load is named there and on the mods screen; the
-  game then starts without mods, so "Mods" can switch it off.
-
-## Troubleshooting
+### Troubleshooting
 
 | Message | Cause |
 |---|---|
@@ -4567,3 +4611,131 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 | `a simulation part is compiled without Godot` | a source mod's `<SimulationSources>` uses Godot: move that code into a `<ClientSources>` folder |
 | `X derives from Godot.GodotObject, which needs Godot's source generators` | the game has no `sdk\analyzers\Godot.SourceGenerators.dll`: ship that mod built with the SDK |
 | `could not be unloaded, restart to remove: <your mod>` | something holds an object of your mod after unloading (a static field, an event subscription) |
+
+## Compatibility
+
+What your mod may rely on across versions, how the game's version and your ranges meet, and what changed. A mod written
+for 0.3 is moved to 0.4 by [api/migrating-0.4.md](api/migrating-0.4.md), symptom by symptom; every break of every version,
+with its replacement, is [api/breaking.md](api/breaking.md). Harmony comes last: a patch reaches what no mechanism above
+does, and is the one tool here that the next version may break without a note. A test mod's patch of a method, made
+through the mod's own Harmony instance, so it goes when the mod unloads (`PatchBlameTests` and `ModSetTests` load it):
+
+<!-- excerpt: tests/TestMods/PatchMod/PatchMod.cs -->
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Harmony.Patch(AccessTools.Method(typeof(PatchTarget), nameof(PatchTarget.Value)),
+                      postfix: new HarmonyMethod(typeof(Entry), nameof(Postfix)));
+    // … an asset loader and a registry entry of the test's own
+}
+
+public static void Postfix(ref int __result) => __result = 42;
+```
+
+### The supported surface
+
+Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
+you can rely on across versions carries `[ModApi]` (`Sadk.Engine.ModApiAttribute`, shown on the declaration in your
+editor; declared in `Sadk.Formats`, the bottom of the engine, so format types such as the save sections' readers can be
+marked, and forwarded from `Sadk.Engine`, so a mod built against an older engine still finds it): a change to a marked
+type or member is a breaking change and is named in the release notes. A mark on a type covers its public members. Anything
+unmarked may change in any version without notice; if your mod needs it, ask for it to be marked. A type that a marked
+member names in its signature (a parameter, a return or property type, a base type) is marked as well, or it is on the
+written list of exceptions that `ModApiSurfaceTests` keeps (`tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt`,
+each with its reason): that list only shrinks. The repository keeps the whole marked surface, one line per signature, in
+`src/Sdk/api/modapi.txt`, and every break of it, with what to use instead, in `src/Sdk/api/breaking.md`.
+
+**Versions.** The engine, `core.game` and `core.mainmenu` share one version, the game's (`EngineInfo.Version`).
+It stays below 1.0 until multiplayer with mods is done, and while it does, a break of the marked surface raises the minor
+(0.2 → 0.3) and an addition only the patch (0.2.0 → 0.2.1). So `<Requires id="core.game" version="^0.2"/>` takes every
+version that only adds and refuses the first that may break your mod; when it comes, check the release notes, rebuild,
+and raise your range. From 1.0 on the major counts for breaks and the minor for additions, as usual.
+
+**Since.** A mark added after 0.2, the first versioned release, names its version, `[ModApi(Since = "0.3")]`, shown in
+your editor and in [surface.md](surface.md)'s lists as `(since 0.3)`. A mark without one dates from 0.2.
+
+**Records grow by properties.** A marked query, event or context keeps its positional parameters as they are: none is
+added, removed, reordered or retyped, so `new SoldierUpgradeQuery(…)` and `Deconstruct` in your code keep compiling. A
+new field comes as a `{ get; init; }` property whose default means "as the original" (an empty list, `false`, the
+original's value), which `q with { … }` and an object initializer set. A marked enum gains values only at its end, and
+its numbers never change. A rule gains a member only as a fuller answer to the same question, with a default body for
+replacements and a virtual on its layer class for wrappers (above, "Game rules"); a new question is a new rule.
+
+**Deprecation.** A marked member on its way out stays one released version with `[Obsolete("use …; removed in …",
+DiagnosticId = "SADKnnnn")]`: your build warns with that id and the message names the replacement. Move to the
+replacement within that version; suppress the id (`<NoWarn>$(NoWarn);SADK0005</NoWarn>`) only while you do. A later
+release removes the member, which is a break, so it raises the minor; `api/breaking.md` names each one with its
+replacement. The members 0.3 deprecated (SADK0001 to SADK0004) are gone in 0.4. Deprecated in 0.4: SADK0006, the rule
+`construction.builderFinished` (`IBuilderFinishedRule`, `BuilderFinishedQuery`, `BuilderFinishedLayer`): derive from the
+piece `construction.builder` (`CoreGameConstructionBuilder`, override `Finished`), and a layer of the old rule is still asked
+in its place; SADK0007, `AiAttackQuery`'s building as the simulation's class (its 0.3 constructor, `Target` and deconstruction):
+read `TargetId` and `TargetView`; SADK0008, the view publication's `[Published]` and `[PublishedOver]`, which do nothing:
+take them off. SADK0005: the slots' old attribute names. `[GameRule]` and `[NamedContract]` are `[Slot]` (a piece registry with `Pieces = true`); `[Rule]`,
+`[Named]` and the attributes derived from it (`[WorkBehaviour]`, `[PlacementRule]`, `[SacrificeEffect]`, `[AiTask]`,
+`[VictoryCondition]`, `[CommandHandler]`, `[ComponentType]` and the others) are `[SlotImplementation]`; what two of them
+carried beside the name stands in an attribute of its own (`[AiTaskAfter("ai.economy")]`, `[VictoryConditionTitle("!KEY")]`).
+A mod that still writes the old names loads and runs, and the game names it in a message at its start: it will not work
+in a future version.
+
+**Built for another version.** When your mod's built assembly uses a type or a member the running game does not have,
+the game refuses the mod as it loads and names the member and the game's version (`bin/YourMod.dll uses … which the game
+0.4.0 does not have`): build the mod again for that version, with `api/breaking.md` for what changed. A reference to a
+member outside the marked surface is counted in the log and never refused.
+
+The marked types and members, one line per namespace, are the end of the SDK's reference
+[surface.md](surface.md#everything-marked-by-namespace), which lists the surface by mechanism before them (every rule,
+piece, service, system, event, command and open registry with the base game's entries); the tests keep it equal to the
+code (`SADK_API_WRITE=1` writes it anew).
+
+### Harmony patches
+
+Every patch your mod makes through Harmony is reported: one line per patch in the log, and so in `Sadk.Headless
+validate-mods` (which prints the load's log; it loads no client code, so a client assembly's patches show in the game's
+log only):
+
+```
+harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
+harmony left: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
+harmony right: transpiler Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() [unmarked, simulation]
+harmony warning: 2 transpilers on Core.Game.Military.Barracks.SoldierTraining.UpdateInputRequests() (left, right)
+```
+
+The line names the mod (the one whose code holds the patch method), the kind of patch, the patched method and where it
+stands. Two transpilers on one method are a warning: each rewrites the code as it finds it. On the mods screen a loaded
+mod that patches has a badge (how many patches, how many of them on simulation code) and the list of its patches under
+it. A patch made after the load, in a match, is caught when the match's world is made and logged with `(patched later)`;
+one taken back, with `(patch removed)`.
+
+**Surface.** `marked`: the method carries `[ModApi]` (directly, through its type, or as the override or implementation
+of a marked member): it stays as it is across versions (above, "The supported surface"). `unmarked`: public but not
+marked, it may change in any version. `non-public`: internal, private or protected, it may change at any time. A patch on
+an unmarked or non-public method is a request for a seam: ask for a rule, a named piece, an event or a mark.
+
+**Simulation or presentation.** A patched method counts as presentation code only when it is in Godot, in an assembly
+that references Godot, or in a mod's client assembly. Everything else, the engine, the base game's simulation, .NET and
+the libraries included, counts as simulation code: a patch wrongly counted as simulation only costs a line in the match's
+identity, one wrongly counted as presentation would let two players' matches part.
+
+**A client-only mod that patches simulation code counts as a simulation mod.** It is marked on the mods screen and in
+the report (`harmony <id>: patches simulation code without a simulation assembly, so it counts as a simulation mod`),
+not refused. Patches on simulation code enter the match's identity and the join hash, so peers whose simulation patches
+differ refuse each other.
+
+**Patch simulation code in `OnLoad`** (or your client entry's `OnLoad`), with `ctx.Harmony` or a Harmony instance of your
+own: the load takes your mod into the match set and hashes its code (its client code too when it patches simulation
+code), and a headless host, which loads no client code, refuses a peer whose client assembly patches the simulation. A
+patch made later still enters the match's identity by its target, kind and owner, but not by your code, and is logged
+with a warning; a world made while your patch is being made may or may not see it. Your patches are taken back when your
+mod unloads, from your own Harmony instances too.
+
+**When the simulation throws**, the log, the match's report on the screen and the headless runner name the mods whose
+patched methods or patch code are on the exception's stack, then every patch of the set on simulation code:
+
+```
+patched code on the failure's stack: promo (Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks))
+the mod set's patches on simulation code (1):
+  harmony promo: prefix Core.Game.Military.Barracks.SoldierTraining.CanStart(Sadk.Engine.Registry.RegistryEntry, Core.Game.MapScript.JobLocks) [unmarked, simulation]
+```
+
+A failure with no patched method on its stack still lists the set's simulation patches; a set without patches adds
+nothing. Your own screen gets the same from `ctx.PatchersOf(exception)`.

@@ -65,15 +65,23 @@ interface (`DescriptionChanged`, `ChatReceived`) are raised on the main thread a
   the sender's address as the host's. The original's TinCat records and `TinCatLink` are gone: the remake plays only with remakes.
   A LAN game needs the host's UDP game port and UDP `broadcastPort` (6582) open in a firewall.
 
-**Links** [implemented; the lobby's ladder and the LAN's fetch stay UDP's]. A link is a named way to carry a session
-(`NetLinks`, registry `engine.netLinks`; `NetLinkKind`: how a host listens and how a joiner connects, each returning an
-`INetLink`). The engine has `engine.udp` (`UdpLink`) and `engine.tcp` (`TcpLink`, no reconnect); a mod's entry under a
-built-in name takes its place. The LAN's rooms open `engine.udp` by name, so a mod that registers or wraps it carries them;
-the headless runner opens any name (`--transport=<name>`; `udp` and `tcp` keep the runner's own sockets with their loss
-options). A link that is an `IRejoinLink` gives its matches the reconnect and the host change, one that is an
-`IListeningLink` names its port (the LAN record carries it, a public room maps it at the router). [TODO: the lobby's
-connection ladder (§3) and a LAN room's fetch of what it needs (`RoomFetch`, §6) open UDP sockets of their own, so a room
-on a mod's link is joined but not fetched from; the lobby's rooms stay UDP's.] The match's transport (offline, a replay's,
+**Links** [implemented; the lobby's rooms stay UDP's]. A link is a named way to carry a session (`NetLinks`, registry
+`engine.netLinks`; `NetLinkKind`: how a host listens and how a joiner connects, each returning an `INetLink`). The engine has
+`engine.udp` (`UdpLink`) and `engine.tcp` (`TcpLink`, no reconnect); a mod's entry under a built-in name takes its place. The
+LAN's rooms open `engine.udp` by name, so a mod that registers or wraps it carries them whole: the room's announcement (from
+the UDP link's socket, or for another link from a socket of the announcement's own with the port that link names,
+`LanAnnouncement`), the join, and the fetch of a map or mod a player lacks (§4: `RoomFetch` on a connection of the same name,
+`AssetShareTests.ARoomOnAModsLinkIsAnnouncedAndItsMapAndModComeOverThatLink`). The headless runner opens any name
+(`--transport=<name>`, `--lan` with it; `udp` and `tcp` keep the runner's own sockets with their loss options), and its fetch goes
+on the same link. A link that is an `IRejoinLink` gives its matches the reconnect and the host change (with `IHostLink`, the new
+host's tries of §5), its ways back bound to the match (`Match`, §5 "The way back"); one that is an `IListeningLink` names its
+port (the LAN record carries it, a public room maps it at the router). **The lobby's rooms run on the engine's UDP link**: the
+connection ladder (§3) speaks to the rendezvous, punches and binds the relay from the UDP link's own socket and connects from it
+rung by rung, which no other link offers. A lobby room on a game with a mod's link under `engine.udp` still opens the UDP link,
+and the game says so in its log (`LobbyOverlay`); headless `--rendezvous` with `--transport=<name>` is refused with the reason. A
+mod's link in the lobby needs a contract of its own: a datagram outside the link's connections from its socket, the datagrams that
+arrive outside them, and a connection to the next rung from the same socket (docs/known-bugs.md, "The lobby's rooms on a mod's
+link"). The match's transport (offline, a replay's,
 the network session) passes through every entry of `CommandTransports.Registry` (`engine.commandTransports`) in order before
 the tick driver takes it (`CommandTransports.Apply`, the game's match and the headless runner): a mod's
 `CommandTransportWrapper` records, filters or delays commands, or a transport of its own replaces the one chosen.
@@ -85,12 +93,23 @@ nation up by name (`NComm_GetNationIdForTribe` S 004538b0). The room's setup tak
 then the registry's other named tribes as the free game does (`RoomTribes.Entries`), and a player starts the room with room
 tribe 0's nation (`LobbySetupGameDialog.DefaultNation`). A room's save records its players' nations (`RoomSavePlayer.Tribe`).
 
-**The slot count** [implemented in the session; the room dialog TODO]. A description has the original's six slots unless its
-setup or its room needs more, up to a setup's eight (`SessionDescription.MaxSlots`): a setup-hosted session takes the setup's
-slots up to its last player, a room grows with its map's player count (`HostRoom`, `SetGameSettings`); the count travels at the
-head of the description's slots. Headless hosts and tests play seven and eight players; the LAN's and the lobby's rooms take
-no more players than their dialog's six rows (`LobbySetupGameDialog.Rows`, the original's layout) [TODO: rows 7 and 8 in the
-room dialog, docs/known-bugs.md].
+**The slot count** [implemented]. A description has the original's six slots unless its setup or its room needs more, up to a
+setup's eight (`SessionDescription.MaxSlots`): a setup-hosted session takes the setup's slots up to its last player, a room grows
+with its map's player count (`HostRoom`, `SetGameSettings`) and a room's save with its humans (`SetRoomSave`); the count travels
+at the head of the description's slots. The room dialog has eight rows (`RoomRows`): the original's six and the remake's
+`PlayerSeven` and `PlayerEight` (core.game's `patches/lobby-rows.xml`: a fourth column, the dialog 68 pixels wider, rows 1 to 4
+on the upper line and 5 to 8 on the lower). A room on a map opens a seat per start position, two at least
+(`RoomRows.Seats`); a row the description has no slot for, or past the room's player count, shows `!LOBBY_SLOT_DISABLED` as the
+original's rows past a smaller map's players and sends nothing (`RoomRows.Shows`; `RoomSeatTests`: rooms of 2, 6, 7 and 8 seats
+on the LAN's and the lobby's options over UDP, a room from a save of seven or eight humans). The team button reaches a team per
+seat (`OnCycleTeam` S 00453290), so eight players can each have their own; a team without an emblem (the original's table
+S 0087a7c8 has six; core.game's `visuals/team-emblems.xml` and a mod's patch add more, `TeamEmblems`) shows its number in the
+button's text, as the free game's does. The host refuses a team past its seats or a start position the room lacks, a
+player's or its own (`NetSession.SeatValid`; the original takes any, and a start position past the map's players put the
+player on a seat the map lacks). A computer seat's difficulty is the host's (the row's `PlayerDifficulty`: a level, or an
+offered AI profile with its level, `AiDifficulties`; docs/remake/mods.md §6.2): its level (`SetSlotAiLevel`) and the slot value
+`core.game.aiProfile` (`SetSlotValues`) on the wire as before; the host refuses a level or a profile the set-ups do not offer
+(`NetSessionOptions.AcceptAiLevel`, `AcceptComputerValue`).
 
 **The slot's values** [implemented on the wire; the settings' side TODO]. Beside the original's fields (tribe, colour, team,
 start position, computer level) a room's slot carries values by name (`SessionSlot.Values`, ordered by name, at most 64): the
@@ -121,8 +140,8 @@ A host tries to be reachable, and a joiner tries each way in turn; the first tha
 reached by no way, with each rung's reason. The meeting at the rendezvous starts beside the direct try, so the punch is ready when
 the direct try gives up (four seconds a rung). The host knows which way each player came in (`UdpPeerInfo.Path`: own network,
 direct, punched through, relayed) and logs it; the other players learn it from the host's peer list (`PeerAddressesEvent`, sent
-again at every join; `NetSession.WayInOf`). The room screen shows it beside each human player's ready state
-(`LobbySetupGameDialog`'s `PlayerStatus`, the remake's texts `!core.game.net.way.*`), and the match's network info (key `x`,
+again at every join; `NetSession.WayInOf`). The room screen shows it over each human player's ready state
+(`LobbySetupGameDialog`'s `PlayerWayIn`, core.game's `patches/lobby-wayin.xml`, the remake's texts `!core.game.net.way.*`), and the match's network info (key `x`,
 `menunetinfo.xml`, `nMenu::NetInfo` S 005fd080, refreshed every second by `RefreshInfo` S 005fd5a0) shows it where the original
 shows the slot's line type (`!MODEM` .. `!LAN`, a line type the remake does not have): `!Host` or `!Client`, the way in (the
 host's own line `!NONE`) and `(+)`/`(-)` for a filled slot.
@@ -154,8 +173,8 @@ for a two-player map at the start). The player loads it (`World.Load` with its o
 per-machine values are its own) and drives it on from the host's tick at the host's game speed (`SimHost.Resume` sets the speed
 from the host's ticks per net tick: a load starts at speed 1, the original's, which would part a player resynced from a host
 at speed 2 again at once; `RejoinTests.APlayerResyncedAfterAnUpgradeGoesOnInSync`); it sends its packages from the first one
-the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own check, so no package
-arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
+the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own check (at the match's
+first net tick, which has no check of the host's yet, an empty one), so no package arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
 `NetSession.ResyncSaveWanted` asks and load one when `NetSession.ResyncWanted` brings it; the game builds the match view again from
 it, the session carried on. The game's host takes that save as a request to its simulation thread (`SimHost.RequestSave` without a
 file, sim-boundary.md §9), once the driver stands at the net tick asked for, and hands the session the capture when it is told; a
@@ -175,18 +194,131 @@ capture of another net tick is not handed over, and the save is asked for again.
 - **Reconnect** [decision 3]: a player whose connection ends in a running match keeps its slot (found again by its `NetGuid`) for
   60 s (`ReconnectSeconds`); the match waits for everyone with a letter. The player's game runs the packages it has, then comes
   back by itself on its own socket (a greeting that comes back to a slot, `RejoinEvent` 0x3000e), gets the host's world, and the
-  match goes on. A player who does not come back in time leaves as by the original's leave rule (0x3000b, 0x2002B).
-- **Host change** (network-session.md §3.9, the original's reconnect machine, ported): a player whose host connection ended runs
-  out the packages that came (state 1), then tries the old host (the remake's: two tries; a host that is still there keeps the
-  slot as above), then the next host by the original's rule, the first player in slot order (the remake leaves a player reached
-  only through the relay to the last). The next host becomes the host on its own socket (`IRejoinLink.BecomeHost`), so the address
-  the others know stays valid; the others learn every player's addresses from the host's peer list at the match start
-  (`PeerAddressesEvent`) and come back to it with `timeClientWaits`, `timesClientRetries` and `timeClientWaitsFailed`
-  (`network.ini [Reconnector]`). The new host waits `timeHostWaitForClients` (30 s) or until everyone is back, removes the missing
-  with 0x2002B and sends 0x3000f; the match goes on. A player that froze where the new host did goes on as in the original; one
-  that froze elsewhere gets the new host's world (the original kicks it with `!COULD NOT RECONNECT`). A player whose next host is
-  not reached either hosts alone (`Reconnector_DropRemotePlayers`). The remake keeps the net tick length and the driver's sub-tick
-  across the change (the original resets them to 4 and 0): every peer froze at the same point, so they agree without it.
+  match goes on. The host's packages know a block by the net id of the connection it came on, and the player comes back on a new
+  one: the blocks it sent before are bound to its new net id (`NetSession.RebindBlocks`, `TickPackageList.Rebind`), so a package
+  the host holds counts as sent; the player sends from the first one at or after the host's net tick that the host's packages
+  lack, and the host puts in one with its own check for each it lacks below its net tick (`NetSession.SendResync`; an empty one at
+  the match's first net tick, whose check the host does not keep: else the host waited for it and the player never sent it,
+  `RejoinTests.PlayersBackBeforeTheFirstNetTickClosedAreNotWaitedForThere`). The host
+  often holds the player's packages up to its own net tick, when its own machine stopped for longer than the disconnect timeout
+  or it held the match for another player
+  (`RejoinTests.APlayerDroppedWhileTheHostHoldsItsNewestPackagesComesBackAndTheMatchGoesOn`). A hold for the host's world ends with
+  the connection it came on: a player that loses the host whose world it waits for comes back again without waiting for that
+  world (one that had come is still loaded, and its tick is the frozen point), and the host it reaches, or the player itself as
+  the next host, holds anew (`RejoinTests.APlayerHeldForTheWorldOfAHostThatIsGoneHostsNextAndTheMatchGoesOn`). A player who does
+  not come back in time leaves as by the original's leave rule (0x3000b, 0x2002B). A save the host loads into the match (§9) goes
+  on when every player of its round dropped: the host loads it alone, and a player who comes back gets the loaded world.
+- **Host change** (network-session.md §3.9, the original's reconnect machine, ported, with the remake's order, walk and way back):
+  a player whose host connection ended runs out the packages that came (state 1), then tries the old host (the remake's: two
+  tries; a host that is still there keeps the slot as above), then walks the order below. The next host becomes the host on its
+  own socket (`IRejoinLink.BecomeHost`), so the address the others know stays valid; the others learn every player's addresses
+  from the host's peer list (`PeerAddressesEvent`) and come back to it with `timeClientWaits`, `timesClientRetries` and
+  `timeClientWaitsFailed` (`network.ini [Reconnector]`). The new host waits `timeHostWaitForClients` (30 s) or until everyone is
+  back and sends 0x3000f. A player that froze where the new host did goes on as in the original; one that froze elsewhere gets the
+  new host's world (the original kicks it with `!COULD NOT RECONNECT`) and waits for it: the new host holds it (`ResyncHold`)
+  before its 0x3000f, whose world comes later, once the new host's driver has captured it, so the player does not run on from its
+  own frozen world in between (`RejoinTests.APlayerBackWithANewHostThatResyncsItWaitsForTheWorldAndTheMatchGoesOn`). The remake
+  keeps the net tick length and the driver's sub-tick across the change (the original resets them to 4 and 0): every peer froze
+  at the same point, so they agree without it.
+
+  **The invariant: a match has one host.** Two machines that can reach each other never both go on hosting it; a machine goes on
+  hosting without a player only when the two could not reach each other for the whole change (a partition), and then each side
+  is told. The original breaks it: its next host is the first player of the host's peer list, and a player that does not reach
+  that one hosts alone (`Reconnector_DropRemotePlayers` S 004109b0), so every player that missed the next host for a moment, and
+  every player the others passed over, became a host of its own. The remake keeps it by three rules:
+
+  1. **One order, alike on every machine** (`NetSession.Succession`): the human slots in slot order, the players the peer list
+     shows as come through the relay after the others (they cannot be reached directly). It is taken once per match, when it
+     starts running, from what every machine holds alike: the slots, which never move, and the peer list, which the host sends to
+     everyone on the session lane on every join in the room, so that each list arrives before the start does. A player's
+     own place is the one the others give it (its own entry in the list, not what it thinks of itself), and nothing in it depends
+     on a player's state at the moment: a dropped player keeps its place, as does one just back. Out of it are only the players
+     gone for good (`leftPlayers`: left by 0x3000b, kicked, or removed after their 60 s, the host's word to everyone).
+  2. **The walk**: after the old host's tries, a machine tries the players before it in the order, one after the other, with
+     `timesClientRetries` tries each; one that answers as a host is joined; one that does not is passed over; the machine whose
+     own place comes hosts. Every machine passes over the same players in the same time, so the first player that is there hosts
+     and the others reach it.
+  3. **The way back** (`NetSession.PumpProbes`, `IHostLink.Probe`): a machine that hosts by the walk keeps trying, for 60 s
+     (`ReconnectSeconds`) from then and every `timeClientWaitsFailed` seconds, the old host and every player before it in the
+     order, from its own socket and without letting its players go (a connection that comes back to a slot of this match, closed
+     once it is answered). When a host of this match answers, this host gives way: it tells its players to follow (`HostMoves`
+     0x3f009, the slot of the host to follow), closes, comes back to that host as a player and gets its world (the resync above);
+     its players do the same without trying it first. The UDP link lets each player go only once the player acknowledged every
+     session frame sent to it (LiteNetLib's delivery event; a frame lost on the way is sent again meanwhile), or after the
+     library's timeout: a player whose copy of `HostMoves` was lost still learns whom to follow (`UdpLinkGiveWayTests`). The test is the same on both sides, so between two hosts that reach each
+     other exactly one gives way: the old host never does (it never learned of a change), and of two others the later in the order
+     does.
+
+  **The match's identity** (`SessionDescription.MatchId`, protocol `0x5adc0008`). The host that opens the session draws it (16
+  random bytes, `NetSession.Host`, `HostRoom`), the description's remake part carries it to every player, and every machine keeps
+  it for the session's life: a host change (the new host's description is the match's), a resync and a save loaded into the
+  running match keep it; a room opened anew, one that starts from a save included, draws its own. Every way back names it: a
+  player's return (`IRejoinLink.Rejoin`) and a new host's try (`IHostLink.Probe`), each link bound to it by the session
+  (`IRejoinLink.Match`, `IHostLink.Match`). On the UDP link the connection request carries it and the host's greeting names its
+  own: a host takes back only a return or a try that names its match and refuses the others at the request, and a player or a
+  trying host takes only a greeting that names its match (none, from a host of protocol 7, is another). So a machine at an
+  address where a host of this match was, which hosts another match now (the old host's player left and opened a room on the same
+  port within the 60 s), answers no try of this match and takes none of its players back: the new host goes on, its players pass
+  that address over in the walk as a host that is gone (`RejoinTests.AnotherMatchOnTheOldHostsPortDoesNotAnswerTheNewHostsTries`,
+  `AnotherMatchOnTheOldHostsPortDoesNotTakeItsPlayersBack`; before the identity, any host of the protocol answered: the new host
+  gave way to the other room, and it and its players were refused there with `!COULD NOT RECONNECT` and left their match). An
+  answer that comes after the host stopped trying (its 60 s, or it gave way) finds no try and is dropped (`UdpLinkMatchTests`).
+  The referee's seed could not serve: a LAN match has none (0), and the lobby draws a new one for a match continued from a save.
+
+  A player that is missing when the new host's wait ends stays dropped (the remake's: the original removes it with 0x2002B), with
+  its 60 s counted from the change: the match waits for it as for any dropped player, so a machine that gave way, its players and
+  a player that was slow in its tries come back and get the new host's world instead of being removed after 30 s
+  (`APlayerBackAfterTheNewHostsWaitGetsItsWorldAndTheMatchGoesOn`). With the world comes the host's view of the lockstep, the
+  checks it expects and the players gone for good, which replaces the player's own: a machine that gave way counted itself alone
+  and had removed the old host, and a player that comes back after the new host's wait never gets its 0x3000f and still counted
+  the old host. One that is not back in 60 s leaves as above: every machine stops expecting its checks (a client finds the
+  leaver's slot though it is dropped, `APlayerNotBackInItsTimeLeavesEveryMachinesCount`), and a machine that comes back after that
+  is refused (`!COULD NOT RECONNECT`) and its session ends, so it does not go on hosting a match of its own.
+
+  Why every view comes to one host (the tests are `RejoinTests`):
+  - **A dropped player that is alive**: it does not know it is dropped, and nobody passes it over for it; it hosts if its place
+    comes first and the others come to it, or it walks to the one before it like everyone else
+    (`AHostGoneWhileAPlayerIsDroppedLeavesOneHost`).
+  - **The others**: they hold the same order and walk it in the same time.
+  - **A host gone during the player's 60 s**: the same, the dropped player's place stays where it was.
+  - **A host gone just after the player's return, before the others heard of it**: a return changes no place, so nothing differs.
+  - **A host gone during a resync or a load**: the hold for the host's world ends with the connection (above); a load goes with
+    the host whose save it was, and the match goes on from the new host's world. A player whose host's world came but was not
+    loaded yet when it hosts next (its driver stood still through its tries) loads that world as the match's and starts the
+    lockstep again from its net tick, as at the change, and the players that come back get it
+    (`APlayerWhoseWorldCameButIsNotLoadedHostsNextAndTheMatchGoesOn`); it takes no load of its own before.
+  - **Two machines that still disagree for a moment**: a machine that was slow (its machine stood still during its tries) hosts
+    later than one after it, which then reaches it and gives way (`ALateNextHostIsJoinedByTheOneThatHostedBeforeIt`); the old host
+    that was only slow (its machine stood still longer than the others' tries, and the player's wait as a host) is reached by the
+    player that hosted, which comes back to it with its slot kept (`AHostThatWasOnlySlowGetsItsPlayerBack`). A player that was
+    back with the machine that gives way, or still on its way to it, goes to the host it names at once.
+
+  **A partition** (two groups that cannot reach each other) [the rule; the maintainer's policy]: each group walks to its own first
+  player, which tries the others for 60 s; when none answered, it says so ("the players before this one in the order were not
+  reached: the match goes on here without them") and goes on as the host of its group, and the missing leave after their 60 s
+  with the leave letter. So the match has two hosts while the groups cannot reach each other, and after they can again for at
+  most one try's interval (`timeClientWaitsFailed`, 4 s) and a connection: then the later host in the order reaches the earlier
+  one, gives way (rule 3), and its group takes the earlier host's world. What the later group played on its own since the split
+  is discarded; the earlier host's group loses nothing. A group that gives way only after the earlier host's 60 s for its players
+  is refused there (`!COULD NOT RECONNECT`) and its sessions end, so after those 60 s the two matches do not join again and neither
+  goes on as a second host of this one. Two worlds run between the split and the giving way: neither the tests nor the soak
+  exclude such a passing divergence, the rule ends it.
+
+  Measured (`RejoinTests.APartitionThatHealsWithinTheWayBackEndsWithOneHostAndTheOldHostsWorld`, three machines on
+  MP_4P_icicles over UDP on 127.0.0.1, the drivers unpaced; the game's times with `SADK_NET_GAME_TIMES=1`: the sockets' and the
+  reconnector's defaults):
+
+  | Cut off | Times | Second host after the cut | Heal | One host after the heal | Every machine in step after the heal | Discarded |
+  |---|---|---|---|---|---|---|
+  | the old host | tests' | 2.3 s | 1.5 s later | 0.01 s | 0.44 s | the players' group: 1.8 s of its own play |
+  | the old host | game's | 29.0 s (the players' tries) | 10 s later | 0.50 s | 3.8 to 4.1 s | the players' group: 10.7 to 11.1 s of its own play |
+  | the last player | tests' | 6.0 s | 1.5 s later | 0.01 s | 0.21 s | nothing: both groups waited for their dropped players |
+  | the last player | game's | 77.0 s (its tries of the old host, then of the player before it) | at once | 0.50 s | 3.5 s (the two others) | the lone player: refused, its session ended |
+
+  At the game's times a lone player hosts only after its whole walk, later than the old host's 60 s for it (counted from the drop
+  it noticed 8 s after the cut): it can only come back as a player before that, while it still tries the old host. The old host's
+  machine lost nothing in every case. Under the network soak's loss the old host's cut ended with two hosts until a giving-way
+  host waited for its players' acknowledgements (rule 3 above): a player whose copy of `HostMoves` was lost hosted alone.
 
 A resynced player's command log begins at the resync and says so (`CommandLog.StartTick`, as every log of a world loaded from a
 save): its replay runs from the host's save of that tick (`WorldInputs.Save`) and is refused without it, never run from the map; the
@@ -292,7 +424,7 @@ agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
   hash; a replay compares the checks net tick
   by net tick and names what differs. A log of format 1 to 10 is read for its header and its commands, not for its checksums (the
   original's form): a replay of it runs unproven (`ReplayResult.Proven`, headless `replay` says so).
-- **Protocol** `0x5adc0006`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
+- **Protocol** `0x5adc0008`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
 
 ## 7. Tests
 
@@ -301,7 +433,9 @@ agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
 - The ladder against a rendezvous of the lobby's protocol (`LadderTests`); the lobby's own tests run its Python server
   (`lobby/tests/test_rendezvous.py`).
 - Assetshare (`AssetShareTests`): over a lossy link, a broken transfer resumed, a mod that arrives as the same mod, a forbidden one.
-- Resync, reconnect and the host change on real maps (`RejoinTests`).
+- Resync, reconnect and the host change on real maps (`RejoinTests`): both sides of a partition with its numbers (§5), another
+  match on the old host's port, a player not back in its time; the UDP link's ways back by the match's identity
+  (`UdpLinkMatchTests`: a try and a return answered only by a host of their match, a host of protocol 7, a late answer).
 - Two peers whose ticks run on threads of their own, each by its own clock, with commands posted from both main threads at their own
   moments (`LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual`, over the loopback): the same commands at the same ticks, the same
   check at every net tick, the session's events on the main thread only. [TODO: the game's own network match on the free-running

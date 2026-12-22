@@ -18,6 +18,7 @@ namespace Sadk.Session;
 /// <param name="GameSpeed">the session's game speed (the speed command's, the same on every machine)</param>
 /// <param name="Stalled">the transport refused a due tick this frame (the lockstep gate)</param>
 /// <param name="Hang">whether the session counts as hanging, and why</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct SimClock(
     int Tick,
     double TickInterval,
@@ -42,6 +43,7 @@ public readonly record struct SimClock(
 /// <summary>
 /// Why a session hangs (the original's <c>IsGameHanging</c> S 00408860 and <c>GetHangReason</c> S 0040d260).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum HangReason
 {
     None,
@@ -65,6 +67,7 @@ public enum HangReason
 /// <summary>
 /// The hang state: while hanging, commands submitted without <c>force</c> are dropped, not queued (game-commands.md §3.1).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct HangState(HangReason Reason, string? Detail = null)
 {
     public static HangState None => default;

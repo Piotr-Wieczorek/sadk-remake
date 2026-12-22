@@ -71,6 +71,13 @@ public sealed class ResolvedRule
     /// </summary>
     public bool IsBase { get; internal init; }
 
+    /// <summary>
+    /// The match records the rule (<see cref="RuleSet.Record"/>): a layer of its chain is a mod's beyond the base game, or is
+    /// decided by the match (a match setting's switch or parameter). A rule of the base game's layers alone is not recorded
+    /// (docs/remake/mod-api.md U4).
+    /// </summary>
+    public bool Recorded { get; internal init; }
+
     public object Implementation { get; }
 
     /// <summary>
@@ -91,12 +98,16 @@ public sealed class ResolvedRule
 /// such layers serves every match of its mod set.
 /// </para>
 /// <para>
-/// The rule set is part of what a match records: a save and a command log name every rule's layers, a replay or load warns
-/// when its own differ, and when any rule has more than one layer, or a layer of the match reads a match setting (a rule's
-/// only layer too), the fingerprint of the layers with their values enters the world's own part of the state hash, which the
-/// check of net tick 0 carries (<see cref="World.ComputeNetTickCheck"/>), so peers of different rules or values part at the first
-/// net tick. A set whose every rule runs a single implementation that reads no match setting (the base game with its match
-/// settings off) adds nothing to it.
+/// The rule set is part of what a match records (docs/remake/mod-api.md U4): a save and a command log name the layers of every
+/// rule that goes beyond the base game (<see cref="Record"/>: a mod's layer is in its chain, or the match decides a layer by a
+/// match setting), and a replay or load warns when its own differ. A rule whose chain is the base game's alone (the engine's
+/// and the built-in mods' classes, none decided by a match setting) is not recorded, so the base game opening another rule
+/// changes no save or log. When any rule has more than one layer, or a layer of the match reads a match setting (a rule's only
+/// layer too), the fingerprint of every rule's layers with their values enters the world's own part of the state hash, which
+/// the check of net tick 0 carries (<see cref="World.ComputeNetTickCheck"/>), so peers of different rules or values part at
+/// the first net tick; the base game alone (its match settings off) adds nothing to it. [TODO] U4 for the checksum: while a
+/// mod layers a rule, the fingerprint lists the base game's rules too, so a rule the base game opens changes a modded match's
+/// checks (docs/known-bugs.md "The base game's rules in a modded match's checksum").
 /// </para>
 /// </summary>
 [ModApi]
@@ -113,7 +124,8 @@ public sealed class RuleSet
         Rules = rules;
         Layered = layered;
         matchBoundRuns = bound;
-        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
+        Record = rules.Where(r => r.Recorded).Select(r => (r.Name, r.Layers)).ToList();
+        Fingerprint = string.Join(";", rules.Select(r => r.ToString()));
         byContract = rules.ToDictionary(r => r.Contract);
         byName = rules.ToDictionary(r => r.Name, StringComparer.Ordinal);
     }
@@ -139,6 +151,7 @@ public sealed class RuleSet
             {
                 Layers = chain.Select(m => new RuleLayer(m.Layer.Owner, (m.Layer.Type.FullName ?? m.Layer.Type.Name) + m.Parameters)).ToList(),
                 IsBase = chain.Count == 1 && ReferenceEquals(top.Layer, slots.Layers.First(l => l.Name == name)),
+                Recorded = slots.Recorded(top),
             };
             rules.Add(rule);
             layered |= chain.Count > 1;
@@ -164,7 +177,8 @@ public sealed class RuleSet
 
     /// <summary>
     /// Every rule's layers (<see cref="ResolvedRule.Layers"/>) in name order, as one line
-    /// (<c>name=owner:class&gt;owner:class</c> joined by <c>;</c>).
+    /// (<c>name=owner:class&gt;owner:class</c> joined by <c>;</c>): the checksum's part (<see cref="WriteChecksum"/>). What a match
+    /// records is <see cref="Record"/>, the rules beyond the base game.
     /// </summary>
     public string Fingerprint { get; }
 
@@ -221,14 +235,16 @@ public sealed class RuleSet
     public ResolvedRule? Find(string name) => byName.GetValueOrDefault(name);
 
     /// <summary>
-    /// The layers of every rule as a match records them (a save, a command log): name and layers (switched ones included),
-    /// in name order.
+    /// The rules as a match records them (a save, a command log; docs/remake/mod-api.md U4): name and layers (the switched ones
+    /// that run) of every rule whose chain goes beyond the base game (<see cref="ResolvedRule.Recorded"/>: a mod's layer, or a
+    /// layer a match setting decides), in name order. Empty while every rule is the base game's alone: a rule the base game
+    /// opens changes no record.
     /// </summary>
-    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> Record => Rules.Select(r => (r.Name, r.Layers)).ToList();
+    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> Record { get; }
 
     /// <summary>
-    /// The fingerprint of a recorded rule set (<see cref="Record"/>), comparable with <see cref="Fingerprint"/> while every
-    /// switched layer runs.
+    /// The fingerprint of a recorded rule set (<see cref="Record"/>): its rules' layers as one line, in the form of
+    /// <see cref="Fingerprint"/>.
     /// </summary>
     public static string FingerprintOf(IEnumerable<(string Name, IReadOnlyList<RuleLayer> Layers)> record) =>
         string.Join(";", record.OrderBy(r => r.Name, StringComparer.Ordinal).Select(r => $"{r.Name}={string.Join(">", r.Layers)}"));
@@ -256,10 +272,20 @@ public sealed class RuleSet
     /// implements no rule interface or two, a constructor of another shape, a wrapper with nothing below it, a switch that is
     /// not a declared bool startup or match setting, a match switch with nothing below to fall back to or on an interface it
     /// cannot stand for, a setting property its setting does not fit, two contracts of one name. The match settings' values are
-    /// <paramref name="settings"/>' current ones (<see cref="ForMatch"/> binds a world's).
+    /// <paramref name="settings"/>' current ones (<see cref="ForMatch"/> binds a world's). No owner is the base game's: every
+    /// rule is recorded (the overload with the base game's owners leaves theirs out).
     /// </summary>
     public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics) =>
         new(SlotSet.Resolve(RuleKind.Instance, sources, settings, diagnostics));
+
+    /// <summary>
+    /// The resolve of the overload without them, with the owners whose classes are the base game's (<paramref name="baseOwners"/>, <see cref="SimulationCatalog.BaseOwners"/>): a rule
+    /// whose chain holds only their layers, none decided by a match setting, is left out of <see cref="Record"/>
+    /// (docs/remake/mod-api.md U4).
+    /// </summary>
+    public static RuleSet Resolve(IEnumerable<(string Owner, IReadOnlyList<Type> Types)> sources, ModSettings? settings, Diagnostics diagnostics,
+        IReadOnlySet<string> baseOwners) =>
+        new(SlotSet.Resolve(RuleKind.Instance, sources, settings, diagnostics, baseOwners: baseOwners));
 
     /// <summary>
     /// The game rules' kind of slot: <see cref="SlotImplementationAttribute"/> on the class, <see cref="SlotAttribute"/>

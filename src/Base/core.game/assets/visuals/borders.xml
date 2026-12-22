@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How core.game draws the territory border posts of each kind (docs/remake/renderer.md §15.2), a presentation document
+     read over the original's code constants: a mod patches a <Post> (BorderLooks.cs).
+     The kinds are the original's two lists (BorderMgr::ctor S 006b3290): a post on a cell with the water bit is a water
+     post, every other a land post. Per kind:
+       model       the post's model ([data]\map\objects\limes.GR2 and buoy.GR2 in the original's code, S 006b3290; a .GR2
+                   name is loaded as the .KEX of the same base name)
+       shader      the remake's shader of the posts (tinted with the owner's colour per instance; the water posts bob)
+       atSeaLevel  the posts stand at the water level (TerrainGrid::GetSeaLevelHeight S 00687050), else at their cell's
+                   height
+     An attribute left out keeps the original's; a kind no rule makes is reported. -->
+<BorderLooks>
+  <Post kind="land" model="[data]\map\objects\limes.GR2" shader="shaders/objects/border.gdshader" atSeaLevel="false"/>
+  <Post kind="water" model="[data]\map\objects\buoy.GR2" shader="shaders/objects/border_water.gdshader" atSeaLevel="true"/>
+</BorderLooks>

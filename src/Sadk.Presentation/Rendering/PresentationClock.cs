@@ -25,10 +25,11 @@ namespace Sadk.Presentation.Rendering;
 /// </para>
 /// <para>
 /// <see cref="ClockDriver"/> advances it once per frame before any other node; <see cref="Advance"/> does not touch Godot,
-/// so tests drive the clock with it.
+/// so tests drive the clock with it. A part of the game or a mod reads a renderer's clock through
+/// <see cref="IPresentationClock"/> (<c>WorldRenderer.Clock</c>); only the driver advances it.
 /// </para>
 /// </summary>
-public sealed class PresentationClock
+public sealed class PresentationClock : IPresentationClock
 {
     double realStart = double.NaN;
     double lastReal;
@@ -87,6 +88,40 @@ public sealed class PresentationClock
         if (!(speed > 0)) throw new ArgumentOutOfRangeException(nameof(speed), speed, "the game speed must be above 0; pause with SceneTree.Paused");
         Godot.Engine.TimeScale = speed;
     }
+}
+
+/// <summary>
+/// What a part reads of a presentation clock (<see cref="PresentationClock"/>): the game's time, scaled by the game speed
+/// and stopped while paused, and real time, with the step of the last frame of each. Advancing the clock and setting the
+/// game speed are the driver's (<see cref="ClockDriver"/>, the simulation's driver), not a part's.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface IPresentationClock
+{
+    /// <summary>
+    /// Presentation time in seconds: scaled by the game speed, stopped while paused.
+    /// </summary>
+    double Game { get; }
+
+    /// <summary>
+    /// How far <see cref="Game"/> moved in the last frame (0 while paused).
+    /// </summary>
+    double GameDelta { get; }
+
+    /// <summary>
+    /// Real time in seconds since the first frame: never scaled, never paused.
+    /// </summary>
+    double Real { get; }
+
+    /// <summary>
+    /// How far <see cref="Real"/> moved in the last frame; what the player drives (a camera, the interface) moves by it.
+    /// </summary>
+    double RealDelta { get; }
+
+    /// <summary>
+    /// Whether the scene tree was paused in the last frame.
+    /// </summary>
+    bool Paused { get; }
 }
 
 /// <summary>

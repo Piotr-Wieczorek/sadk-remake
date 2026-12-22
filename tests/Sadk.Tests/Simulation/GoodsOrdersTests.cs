@@ -39,7 +39,6 @@ public sealed class GoodsOrdersTests
         return (world, MatchKit.Host(world), village.BuildingAt(cell)!);
     }
 
-    [Heavy]
     [Fact]
     public void ALayerAskingTheBaseGamesLeavesTheMatchAsItWas()
     {
@@ -49,7 +48,8 @@ public sealed class GoodsOrdersTests
         Assert.IsType<GoodsOrderService>(orders.Next);
         plainHost.Step(1500);
         countedHost.Step(1500);
-        Assert.True(orders.Selects > 0 && orders.Suppliers > 0);
+        // the dispatcher asks the layer (the base game's service alone it runs directly, without asking it)
+        Assert.True(orders.Selects > 0 && orders.Suppliers > 0 && orders.FreeTests > 0, $"{orders.Selects} {orders.Suppliers} {orders.FreeTests}");
         // the systems' states (the world's own part records the mod set, which differs)
         Assert.Equal(plain.ComputeStateHashes().Where(h => h.Id != World.HeadPart), counted.ComputeStateHashes().Where(h => h.Id != World.HeadPart));
     }
@@ -60,7 +60,6 @@ public sealed class GoodsOrdersTests
     /// site); routed at once (<see cref="TransportSystem.SetNextHop"/>), the transport carries it there, where the need is
     /// delivered.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AModGivesAPackageToANeedThroughTheLink()
     {
@@ -100,7 +99,6 @@ public sealed class GoodsOrdersTests
         Assert.DoesNotContain(need, transport.NeedsOf(site));
     }
 
-    [Heavy]
     [Fact]
     public void ALayerWithoutSuppliesKeepsTheSitesNeedsOpen()
     {

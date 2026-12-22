@@ -10,7 +10,7 @@ namespace Core.MapEditor.Resize;
 /// keeps it while the memory it takes allows (<see cref="Bytes"/>: the larger of the two worlds), as any other entry.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class ResizeStep : IHistoryStep
+public sealed class ResizeStep : IHistoryStep, IHoldsWorlds
 {
     readonly Action<EditorSession, XElement?, ResizePlan, bool>? show;
 
@@ -97,6 +97,8 @@ public sealed class ResizeStep : IHistoryStep
             return ZoneSpace.FromVertex(moved, (float)nx, (float)ny);
         }, plan.Stretch ? (float)Math.Sqrt(1 / (fx * fy)) : 1);
     }
+
+    IEnumerable<Sadk.Engine.Simulation.World> IHoldsWorlds.Worlds => [Before.World, After.World];
 
     public void Undo() => Go(Before, SidecarBefore, false);
 

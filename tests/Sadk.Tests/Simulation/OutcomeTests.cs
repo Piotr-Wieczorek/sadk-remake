@@ -418,7 +418,6 @@ public sealed class OutcomeTests
         Assert.Equal((true, false), (qa.Finished, qa.Failed));
         Assert.Equal((false, true), (qb.Finished, qb.Failed));
         Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
-        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
     }
 
     [Fact]
@@ -431,7 +430,6 @@ public sealed class OutcomeTests
         b.Tick();
         Assert.Equal((true, false), (a.Victory.Conditions.Won[0], a.Victory.Conditions.Won[1]));
         Assert.Equal((false, true), (b.Victory.Conditions.Won[0], b.Victory.Conditions.Won[1]));
-        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
         Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
     }
 
@@ -612,7 +610,6 @@ public sealed class OutcomeTests
         Assert.Single(run.Events.Select(e => e.Event).OfType<MatchDecided>());
     }
 
-    [Heavy]
     [Fact]
     public void TheSameSessionGivesTheSameStateEveryTick()
     {
@@ -627,7 +624,7 @@ public sealed class OutcomeTests
                 else if (t == 900) run.Tick((new PlayerLeft(3), -1));
                 else run.Tick();
                 if (t % 50 == 0) run.Statistics.AddGoodAmount(t % 4, run.Good("coinBav"), 1);
-                hashes.Add(run.World.ComputeStateHash() ^ run.World.ComputeStateHash());
+                hashes.Add(run.World.ComputeStateHash());
             }
             Assert.Single(run.Events.Select(e => e.Event).OfType<MatchDecided>());
             return hashes;

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Sadk.Formats.Settings;
 using Core.Game.Rendering;
@@ -17,7 +16,7 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public sealed class BuildingsTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
     static string CoreGameAssets => Path.Combine(Repo(), "src", "Base", "core.game", "assets");
 
     // ── colour-map variation slots ──────────────────────────────────────────────────────────────────────────────
@@ -200,15 +199,16 @@ public sealed class BuildingsTests
     }
 
     [Theory]
-    [InlineData(true, 0, false, false, 0, 1, 0)]
-    [InlineData(true, 3, false, true, 2, 4, 2)]
-    [InlineData(true, 3, true, true, -1, 15, 0)]
-    [InlineData(true, 14, true, false, 1, 22, 0)]     // soldiers capped at 10
-    [InlineData(false, 5, true, true, 1, 0, 1)]
-    public void TheFlagsMeshAndTextureFollowItsState(bool active, int soldiers, bool bow, bool military, int zone, int mesh, int texture)
+    [InlineData(true, 0, 0, false, 0, 1, 0)]
+    [InlineData(true, 3, 0, true, 2, 4, 2)]
+    [InlineData(true, 3, 1, true, -1, 15, 0)]
+    [InlineData(true, 14, 1, false, 1, 22, 0)]     // soldiers capped at 10
+    [InlineData(false, 5, 1, true, 1, 0, 1)]
+    [InlineData(true, 3, 7, true, 0, 4, 0)]        // a kind without a flag of its own: the default kind's (0)
+    public void TheFlagsMeshAndTextureFollowItsState(bool active, int soldiers, int kind, bool military, int zone, int mesh, int texture)
     {
-        var flag = new MilitaryFlagState(active, soldiers, bow, military, zone);
-        Assert.Equal(mesh, BuildingRules.FlagMesh(flag));
+        var flag = new MilitaryFlagState(active, soldiers, kind, military, zone);
+        Assert.Equal(mesh, BuildingRules.FlagMesh(flag, TestPaths.BaseBuildingLooks));
         Assert.Equal(texture, BuildingRules.FlagTexture(flag));
     }
 
@@ -315,6 +315,38 @@ public sealed class BuildingsTests
         Assert.Contains(d.Problems, p => p.Contains("lodScale", StringComparison.Ordinal));
         Assert.Contains(d.Problems, p => p.Contains("twice", StringComparison.Ordinal));
         Assert.Contains(d.Problems, p => p.Contains("without name", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AClipIsEveryChildWithAFileByItsNameOnTheDoorOrTheWorkSlot()
+    {
+        // the original's three, a mod's own work clip with an event of its own kind, a door clip of a mod's by its slot, a clip
+        // with an unknown slot; children without a file (Production, Sacrifice) are no clips
+        var d = BuildingDescriptors.Parse(XDocument.Parse("""
+            <Buildings>
+              <Building name="Bavarian_Sawmill" mesh="a.KEX">
+                <DoorOpen file="open.KEX"/>
+                <DoorClose file="close.KEX"/>
+                <Working file="work.KEX"><Sound start="4" name="sawmill blades"/></Working>
+                <Celebrate file="celebrate.KEX"><Flash start="0.5" duration="1" colour="gold"/></Celebrate>
+                <Knock file="knock.KEX" slot="door"/>
+                <Spin file="spin.KEX" slot="sideways"/>
+                <Sacrifice name="x"/>
+                <Celebrate file="again.KEX"/>
+              </Building>
+            </Buildings>
+            """));
+        var saw = d.Find("Bavarian_Sawmill")!;
+        Assert.Equal(new[] { "DoorOpen", "DoorClose", "Working", "Celebrate", "Knock", "Spin" }, saw.Clips.Keys);
+        Assert.Equal(new[] { true, true, false, false, true, false }, saw.Clips.Values.Select(c => c.Door));
+        Assert.Same(saw.Clips["Working"], saw.Working);
+        Assert.Equal("celebrate.KEX", saw.Clip("Celebrate")!.File);           // the first of a name
+        var flash = Assert.Single(saw.Clip("Celebrate")!.Events);
+        Assert.Equal(("Flash", 0.5f, 1f), (flash.Kind, flash.Start, flash.Duration));
+        Assert.Equal("gold", flash.Attributes["colour"]);
+        Assert.Contains(d.Problems, p => p.Contains("<Spin slot=\"sideways\">", StringComparison.Ordinal));
+        Assert.Contains(d.Problems, p => p.Contains("<Celebrate> twice", StringComparison.Ordinal));
+        Assert.Null(saw.Clip("Sacrifice"));
     }
 
     [Fact]

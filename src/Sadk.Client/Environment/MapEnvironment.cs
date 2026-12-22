@@ -7,6 +7,7 @@ namespace Core.Game.Rendering;
 /// The environment's values at one point: the map's default and its local spheres blended (<c>MapEnvData::Update</c>
 /// S 006ae700 [known]). Colours are the original's, in gamma space.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct EnvValues(Vector3 Background, Vector3 Ambient, Vector3 LightColor, float ShadowIntensity,
     float FogStart, float FogEnd);
 

@@ -36,7 +36,7 @@ static partial class Program
         var matchSettings = set.Simulation!.MatchSettings(defaults: true);
         matchSettings.Apply(log.Identity.MatchSettings ?? Array.Empty<(string, string)>());
         var replayIdentity = Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry, matchSettings);
-        foreach (var warning in log.Identity.Compare(replayIdentity, "the log"))
+        foreach (var warning in log.Identity.Compare(replayIdentity, "the log", set.Simulation!.BaseOwners))
             Console.WriteLine($"warning: {warning}");
         Sadk.Engine.Simulation.WorldInputs? inputs = null;
         if (log.Setup.Map is { } mapRef)

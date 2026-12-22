@@ -9,7 +9,8 @@ namespace Sadk.Tests.Settings;
 /// <summary>
 /// The dump of every setting the game declares (mods.md §6.2; mod-api.md §7): the engine's sections with each setting's element,
 /// attribute, type, default, bounds, step, choices and label; every declaring mod's settings (the base game's built-in mods and
-/// the shipped mods) with scope, type, default, bounds, choices and description, and the places they show in; and the options
+/// the shipped mods) with scope, type, default, bounds, choices and description (a slot setting's registry kind and its being a
+/// computer's where it has them), and the places they show in; and the options
 /// plan of the base game (tabs, sections, rows), equal to the kept file <c>Settings/settings.txt</c>. A change of a declaration
 /// shows here as a difference. Run with <c>SADK_SETTINGS_DUMP=&lt;file&gt;</c> it writes the dump to that file (copy it over the
 /// kept one when the change is meant).
@@ -23,7 +24,7 @@ public sealed class SettingsDumpTests
     static readonly (string Id, string Assembly)[] ShippedMods =
     {
         ("archery", "ArcheryMod"), ("builderprofession", "BuilderProfession"), ("fleet", "FleetMod"), ("highestfirst", "HighestFirstMod"),
-        ("hill", "HillMod"), ("navalcombatfix", "NavalCombatFix"), ("sadk-mcp", "SadkMcp"),
+        ("hill", "HillMod"), ("navalcombatfix", "NavalCombatFix"),
     };
 
     static string F(object? v) => v switch
@@ -53,7 +54,8 @@ public sealed class SettingsDumpTests
     {
         foreach (var d in mods.Declarations.OrderBy(d => d.Name, StringComparer.Ordinal))
             lines.Add($"{d.Name} owner={d.Owner} scope={d.Scope} type={d.Type.Name} default={SettingValue.Format(d.Default)} min={F(d.Min)} max={F(d.Max)} "
-                      + $"choices={(d.Choices is { } c ? string.Join("|", c) : "-")} description=\"{d.Description}\"");
+                      + $"choices={(d.Choices is { } c ? string.Join("|", c) : "-")} description=\"{d.Description}\""
+                      + (d.Entries is { } kind ? $" entries={kind}" : "") + (d.ComputerOnly ? " computerOnly" : ""));
         foreach (var t in mods.Tabs) lines.Add($"tab {t.Id} owner={t.ModId} title={t.TitleKey}");
         foreach (var s in mods.Sections)
             lines.Add($"section {s.ModId}/{s.Id} tab={s.Tab ?? "-"} title={s.TitleKey ?? "-"} settings={string.Join(",", s.Settings)}");
@@ -62,6 +64,9 @@ public sealed class SettingsDumpTests
     static IReadOnlyList<string> Dump()
     {
         var lines = new List<string> { "[engine sections]" };
+        // each registered section's key (its options items' first part and its place in settings.xml), owner and control prefix
+        foreach (var e in EngineOptions.Sections.Entries)
+            lines.Add($"section {e.Key} owner={e.Owner} element={e.Schema.Element} prefix={e.ControlPrefix} tab={e.Schema.Tab ?? "-"}");
         foreach (var type in EngineOptions.Sections.Entries.Select(e => e.Type).Append(typeof(InputSettings)))
         {
             var schema = SettingsSchema.Of(type);

@@ -20,7 +20,6 @@ public sealed record FixedElement(string Id, string Element, bool StreetShift);
 /// type grows (<see cref="GrowthOf"/>); <c>fells="true"</c>: a deposit of the type falls when it is worked at
 /// (<see cref="Fells"/>); <c>groundDecal</c>: the model file whose <c>GROUND</c> mesh lies under every object of the type
 /// (<see cref="GroundDecalOf"/>).</description></item>
-/// <item><description><c>&lt;Border land water&gt;</c>: the border posts' models (<see cref="BorderLand"/>).</description></item>
 /// </list>
 /// </summary>
 public sealed class MapObjectVisuals
@@ -55,11 +54,6 @@ public sealed class MapObjectVisuals
     {
         var v = new MapObjectVisuals();
         foreach (var f in Original) v.fixedElements[f.Id] = f;
-        if (doc?.Root?.Element("Border") is { } border)
-        {
-            v.BorderLand = (string?)border.Attribute("land");
-            v.BorderWater = (string?)border.Attribute("water");
-        }
         foreach (var e in doc?.Root?.Elements("Fixed") ?? Enumerable.Empty<XElement>())
             if ((string?)e.Attribute("id") is { } id && (string?)e.Attribute("element") is { } element)
                 v.fixedElements[id] = new FixedElement(id, element, (bool?)e.Attribute("streetShift") ?? false);
@@ -74,14 +68,6 @@ public sealed class MapObjectVisuals
             }
         return v;
     }
-
-    /// <summary>
-    /// <c>&lt;Border land water&gt;</c>: the border posts' models on land and in water (<see cref="Borders.BorderLayer"/>); null
-    /// where the document names none.
-    /// </summary>
-    public string? BorderLand { get; private set; }
-
-    public string? BorderWater { get; private set; }
 
     /// <summary>
     /// The fixed element of an id, or null.

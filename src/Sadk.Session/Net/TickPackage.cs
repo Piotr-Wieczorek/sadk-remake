@@ -16,7 +16,7 @@ public sealed class TickPackage
     public const ushort Magic2 = 0x4b38;
     public const int HeaderBytes = 8;
 
-    readonly List<byte> events = new(0x400);
+    readonly MemoryStream events = new();
     readonly List<uint> contributors = new();
 
     public TickPackage(int tick) => Tick = tick;
@@ -42,14 +42,14 @@ public sealed class TickPackage
     /// <summary>
     /// The events without the header.
     /// </summary>
-    public int EventBytes => events.Count;
+    public int EventBytes => (int)events.Length;
 
     /// <summary>
     /// Appends one event's bytes (<c>TickPackage::AddEvent</c>): to the outgoing package.
     /// </summary>
     public void AddEvent(ReadOnlySpan<byte> e)
     {
-        foreach (var b in e) events.Add(b);
+        events.Write(e);
     }
 
     /// <summary>
@@ -61,10 +61,23 @@ public sealed class TickPackage
     {
         if (!IsPackage(block, out int tick) || tick != Tick) return false;
         if (contributor != NetIds.None && contributors.Contains(contributor)) return false;
-        foreach (var b in block[HeaderBytes..]) events.Add(b);
+        events.Write(block[HeaderBytes..]);
         BlockCount++;
         if (contributor != NetIds.None) contributors.Add(contributor);
         return true;
+    }
+
+    /// <summary>
+    /// The remake's: the blocks of contributor <paramref name="from"/> count as <paramref name="to"/>'s (a player who comes back on a
+    /// new connection has a new net id, docs/remake/multiplayer.md §5). The bytes stay as they are; when <paramref name="to"/> has a
+    /// block already, <paramref name="from"/> is only forgotten.
+    /// </summary>
+    public void Rebind(uint from, uint to)
+    {
+        int i = contributors.IndexOf(from);
+        if (i < 0 || from == to || to == NetIds.None) return;
+        if (contributors.Contains(to)) contributors.RemoveAt(i);
+        else contributors[i] = to;
     }
 
     /// <summary>
@@ -72,9 +85,9 @@ public sealed class TickPackage
     /// </summary>
     public byte[] ToBytes()
     {
-        var data = new byte[HeaderBytes + events.Count];
+        var data = new byte[HeaderBytes + EventBytes];
         WriteHeader(data, Tick);
-        events.CopyTo(data, HeaderBytes);
+        events.GetBuffer().AsSpan(0, EventBytes).CopyTo(data.AsSpan(HeaderBytes));
         return data;
     }
 
@@ -82,6 +95,9 @@ public sealed class TickPackage
     /// The events without the header.
     /// </summary>
     public byte[] Events() => events.ToArray();
+
+    // The package only appends. A reader sees exactly the bytes present when it opened.
+    internal SimBinaryReader OpenEvents() => new(events.GetBuffer(), 0, EventBytes);
 
     static void WriteHeader(Span<byte> data, int tick)
     {
@@ -127,6 +143,14 @@ public sealed class TickPackageList
     {
         if (!TickPackage.IsPackage(data, out int tick)) return false;
         return FindOrCreate(tick).AppendBlock(data, contributor);
+    }
+
+    /// <summary>
+    /// <see cref="TickPackage.Rebind"/> in every package.
+    /// </summary>
+    public void Rebind(uint from, uint to)
+    {
+        foreach (var p in packages.Values) p.Rebind(from, to);
     }
 
     public void EraseOlderThan(int tick)

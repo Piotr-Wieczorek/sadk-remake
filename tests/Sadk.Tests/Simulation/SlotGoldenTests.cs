@@ -42,8 +42,7 @@ public sealed class SlotGoldenTests
         new[] { ("t.factor", "7"), ("m.factor", "9"), ("matchpiece.toll", "true") },
     };
 
-    static string GoldenPath([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
-        Path.Combine(Path.GetDirectoryName(source)!, "SlotGolden.txt");
+    static string GoldenPath() => Path.Combine(TestPaths.Repository, "tests", "Sadk.Tests", "Simulation", "SlotGolden.txt");
 
     [Fact]
     public void TheResolversGiveWhatTheyGaveBeforeTheyShareOneCore()

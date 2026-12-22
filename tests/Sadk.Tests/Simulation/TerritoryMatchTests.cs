@@ -198,7 +198,6 @@ public sealed class TerritoryMatchTests(ITestOutputHelper output)
         // loaded without a presentation writes its loaded list again (byte for byte the save without the letter)
         var plain = World.Load(MatchKit.Catalog(), MatchKit.Registry, SaveGame.Parse(host.Save(), MatchKit.Registry));
         Assert.Equal(plain.ComputeStateHash(), loaded.ComputeStateHash());
-        Assert.Equal(plain.ComputeStateHash(), loaded.ComputeStateHash());
         var loadedHost = MatchKit.Host(loaded);
         loadedHost.Flush();
         var resaved = loadedHost.Save();

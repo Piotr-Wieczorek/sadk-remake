@@ -156,7 +156,7 @@ public sealed class ShipSwell
 /// §4.4); a ship the records said nothing of is finished and afloat. The feed reads nothing of the world; the simulation never
 /// waits for the presentation, and nothing here goes back.
 /// </summary>
-public sealed class ShipFeed
+public sealed class ShipFeed : IShipInputs
 {
     /// <summary>
     /// The quarter turn <c>Ship::UpdateVisuals</c> adds to the hex direction's yaw (S 006a5e12: the float at S 007fccfc over
@@ -224,6 +224,21 @@ public sealed class ShipFeed
     /// The ships the feed knows.
     /// </summary>
     public int Count => hulls.Count;
+
+    /// <summary>
+    /// A ship's render inputs as the records last said them (the match's <see cref="IShipInputs"/>); false for a ship the feed
+    /// does not draw or the records said nothing of yet (finished and afloat).
+    /// </summary>
+    public bool TryGet(EntityId entity, out ShipRenderInputs values)
+    {
+        if (hulls.TryGetValue(entity.Value, out var h) && h.Inputs is { } known)
+        {
+            values = known;
+            return true;
+        }
+        values = default;
+        return false;
+    }
 
     /// <summary>
     /// The clip a ship plays now (empty for an unknown ship).

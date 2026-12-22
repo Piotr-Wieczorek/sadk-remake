@@ -47,7 +47,6 @@ public sealed class WorkAreaTests
     /// A woodcutter placed by the castle of MP_2P_steinfjord (god mode builds it at once) links a tree within 600 ticks;
     /// with <c>work.area</c> answering radius 0 for the deposit search it links none.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AWoodcuttersDepositSearchGoesOverTheRulesArea()
     {

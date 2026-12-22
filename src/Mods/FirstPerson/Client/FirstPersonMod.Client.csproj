@@ -7,8 +7,5 @@
     <!-- mod.xml and assets/ sit one folder up -->
     <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
   </PropertyGroup>
-  <Import Project="../../Mod.props" />
-  <ItemGroup>
-    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
-  </ItemGroup>
+  <Import Project="../../../Sdk/Mod.props" />
 </Project>

@@ -109,13 +109,14 @@ public class AiSacrificePolicy : StackedPiece<AiSacrificePolicy, IAiSacrificePol
 
     /// <summary>
     /// <c>CanUseSacrifice</c> S 0059ce50 by the category: economic needs an enemy when it is aimed at enemies
-    /// (<see cref="PlayerTable.HasEnemyOf"/>); military and fight need a spotted enemy; navy a ready own ship when aimed at the
+    /// (<see cref="PlayerTable.HasEnemyOf"/>; while a mod layers <c>sacrifice.targets</c>, a player the rule allows,
+    /// <see cref="AiSacrificeState.HasTarget"/>); military and fight need a spotted enemy; navy a ready own ship when aimed at the
     /// owner, a ready enemy ship when aimed at enemies; an exchange is never usable here (the manager scores those); another
     /// category always.
     /// </summary>
     public static bool OriginalCanUse(AiSacrificeState state, SacrificeDef def) => def.Category switch
     {
-        SacrificeCategory.Economic => def.Target != SacrificeTarget.Enemies || state.Player.System.Players.HasEnemyOf(state.Player.GamePlayer.Index),
+        SacrificeCategory.Economic => def.Target != SacrificeTarget.Enemies || state.HasTarget(def),
         SacrificeCategory.Military or SacrificeCategory.Fight => state.HasSpottedEnemy,
         SacrificeCategory.Navy => def.Target switch
         {
@@ -145,7 +146,9 @@ public class AiSacrificePolicy : StackedPiece<AiSacrificePolicy, IAiSacrificePol
     /// The candidates of <c>PickRandomTargetPlayer</c> S 0059d120 by the category, players in slot order: economic every active
     /// enemy (<see cref="AiPlayer.IsEnemy"/>); military every active enemy the player has spotted; navy the owner of every ready
     /// enemy ship in the navy's order; fight every active enemy the player attacks or is attacked by
-    /// (<c>FightList::IsPlayerAttackingPlayer</c> S 005738c0, both ways).
+    /// (<c>FightList::IsPlayerAttackingPlayer</c> S 005738c0, both ways). While a mod layers <c>sacrifice.targets</c> a candidate
+    /// is a player the rule allows in place of an enemy (<see cref="AiSacrificeState.MayAimAt"/>): the start then accepts every
+    /// one of them; with core.game's rule alone the candidates are the original's.
     /// </summary>
     public static void OriginalTargetCandidates(AiSacrificeState state, SacrificeDef def, List<int> candidates)
     {
@@ -155,23 +158,23 @@ public class AiSacrificePolicy : StackedPiece<AiSacrificePolicy, IAiSacrificePol
         {
             case SacrificeCategory.Economic:
                 for (int i = 0; i < PlayerTable.SlotCount; i++)
-                    if (players[i].Active && player.IsEnemy(i)) candidates.Add(i);
+                    if (players[i].Active && state.MayAimAt(def, i)) candidates.Add(i);
                 break;
             case SacrificeCategory.Military:
                 for (int i = 0; i < PlayerTable.SlotCount; i++)
-                    if (players[i].Active && player.IsEnemy(i) && player.GamePlayer.HasSpotted(i)) candidates.Add(i);
+                    if (players[i].Active && state.MayAimAt(def, i) && player.GamePlayer.HasSpotted(i)) candidates.Add(i);
                 break;
             case SacrificeCategory.Navy:
                 if (player.World.TryGetSystem<NavySystem>(out var navy))
                     foreach (var ship in navy.Ships)
-                        if (player.IsEnemy(ship.Owner) && AiSacrificeState.IsReady(ship)) candidates.Add(ship.Owner);
+                        if (state.MayAimAt(def, ship.Owner) && AiSacrificeState.IsReady(ship)) candidates.Add(ship.Owner);
                 break;
             case SacrificeCategory.Fight:
                 if (player.World.TryGetSystem<MilitarySystem>(out var military))
                 {
                     int me = player.GamePlayer.Index;
                     for (int i = 0; i < PlayerTable.SlotCount; i++)
-                        if (players[i].Active && player.IsEnemy(i)
+                        if (players[i].Active && state.MayAimAt(def, i)
                             && (military.IsPlayerAttacking(me, i) || military.IsPlayerAttacking(i, me)))
                             candidates.Add(i);
                 }

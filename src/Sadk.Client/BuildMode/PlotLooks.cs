@@ -158,7 +158,7 @@ public static class PlotLooks
     /// <summary>
     /// The looks of the classes of a host's world (<see cref="SimHost.Named"/>; another host, or none: the base game's classes).
     /// </summary>
-    internal static PlotLookSet OfHost(ISimHost? host) => For((host as SimHost)?.Named);
+    internal static PlotLookSet OfHost(IMatchHost? host) => For(host?.Named);
 
     internal static int BaseBit(string name) => Array.IndexOf(BaseNames, name);
 }

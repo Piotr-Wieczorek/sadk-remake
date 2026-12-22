@@ -309,6 +309,29 @@ public sealed record NetSessionOptions
     /// value out. Null: every value with a name is taken. The match's per-slot settings name what a slot may carry.
     /// </summary>
     public Func<string, string, bool>? AcceptSlotValue { get; init; }
+
+    /// <summary>
+    /// The host's check of a computer seat's level it sets (<see cref="NetSession.SetSlotAiLevel"/>): false refuses it, as a team
+    /// or a start position the room lacks is refused. Null: any level. core.game's: a level its set-ups offer
+    /// (<c>AiDifficulties.LevelCheck</c>).
+    /// </summary>
+    public Func<int, bool>? AcceptAiLevel { get; init; }
+
+    /// <summary>
+    /// The host's check of a value it sets on a computer seat (<see cref="NetSession.SetSlotValues"/>): one refused value refuses
+    /// the whole change. Null: every value. core.game's: a chosen AI profile its set-ups offer, none of the campaign's or of a
+    /// profile no mod defines (<c>AiDifficulties.ProfileCheck</c>).
+    /// </summary>
+    public Func<string, string, bool>? AcceptComputerValue { get; init; }
+
+    /// <summary>
+    /// The match's slot setting declarations by full name (the mod set's, <c>ModSettings.Find</c>): a slot keeps only the values
+    /// whose setting applies to its kind (<see cref="Sadk.Engine.Settings.SettingDescriptor.AppliesTo"/>, a computer's setting a
+    /// computer's slot alone). The host drops the others from its description before it goes out, so a slot that stops being a
+    /// computer's, a human's included, carries none; a peer's set-up (<see cref="NetSession.BuildRoomSetup"/>,
+    /// <see cref="NetSession.LocalSetup"/>) holds none for the kind it gives the seat. Null: every value stays.
+    /// </summary>
+    public Func<string, Sadk.Engine.Settings.SettingDescriptor?>? SlotSetting { get; init; }
 }
 
 /// <summary>
@@ -339,9 +362,14 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>); 4: the room's save and the autosave interval; 5: the
     /// net tick's check in place of the original's checksum (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6); 6: the
     /// mods' session messages (<see cref="SessionMessageEvent"/>), the slot's values, nation and count, and one wire form of
-    /// commands (the base game's in the remake's form as a mod's, <see cref="CommandEvent"/>).
+    /// commands (the base game's in the remake's form as a mod's, <see cref="CommandEvent"/>); 7: the host change's order, walk and
+    /// way back (<see cref="NetEventIds.HostMoves"/>, a new host's probes; a player missing after the new host's wait stays dropped;
+    /// the resync's world carries the host's view of the lockstep, the checks it expects and the players gone for good); 8: the
+    /// match's identity (<see cref="SessionDescription.MatchId"/> in the description's remake part, named by the UDP link's ways
+    /// back and greetings, <see cref="IRejoinLink.Match"/>), so a host of another match at an address answers no player and no new
+    /// host of this one.
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0006;
+    public const int RemakeProtocolVersion = 0x5adc0008;
 
     readonly object sync = new();
     INetLink link;
@@ -548,8 +576,12 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                     case NetLinkEventKind.Received:
                         Received(report.From, report.Channel, report.Data!);
                         break;
+                    case NetLinkEventKind.HostFound:
+                        HostFound(report.Reason ?? "");
+                        break;
                 }
             }
+            BindLink();
             double now = clock();
             if (leaveRequested && !leaveCompleted && now >= leaveDeadline) leaveCompleted = true;
             if (IsHost && state == NetSessionState.GameStarting && description.AreAllSlotsLoaded()) BroadcastStartGame();
@@ -773,6 +805,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 break;
             case IntEvent { Type: NetEventIds.ResyncHold or NetEventIds.ResyncReady or NetEventIds.ResyncLoaded } resync:
                 HandleResyncEvent(resync);
+                break;
+            case IntEvent { Type: NetEventIds.HostMoves } moves:
+                if (!IsHost && e.SenderId == NetIds.Host) HandleHostMoves(moves.Value);
                 break;
             case RejoinEvent rejoin:
                 if (IsHost) HandleRejoin(rejoin);

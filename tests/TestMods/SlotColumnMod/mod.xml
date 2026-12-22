@@ -1,0 +1,8 @@
+<Mod id="slotcolumnmod" version="1.0.0">
+  <Title>Slot column test mod</Title>
+  <Description>Slot settings chosen per player row of the free game and of a room: a production handicap (a range), a stance (a list shown by a control kind of the mod's own), a motto (a free text), and an unlisted note the rows do not show.</Description>
+  <Dependencies><Requires id="core.game" version="^0.4"/></Dependencies>
+  <Assemblies>
+    <Client>bin/SlotColumnMod.dll</Client>
+  </Assemblies>
+</Mod>

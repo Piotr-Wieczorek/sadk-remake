@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Godot;
 using Sadk.Engine.Assets;
@@ -107,7 +106,7 @@ public sealed class CampaignProfileTests
         Assert.True(CampaignRules.FourthDifficultyShown(main, states));
     }
 
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     [Fact]
     public void TheDiamondStandsFromTheStartAndTheDifficultiesAreFittedAroundIt()

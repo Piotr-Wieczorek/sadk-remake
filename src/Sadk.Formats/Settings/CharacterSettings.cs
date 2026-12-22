@@ -5,11 +5,32 @@ namespace Sadk.Formats.Settings;
 
 /// <summary>
 /// One child event of an <c>&lt;Animation&gt;</c> (<c>EffectScriptMgr::LoadAnimEvents</c> S 006867d0;
-/// animation-models.md §3.12): a <c>Sound</c>, <c>Particle</c> or <c>Item</c> with its <c>start</c> and <c>duration</c> on the
-/// clip's own time axis (seconds of the file, before <c>globalSpeed</c>), its <c>name</c>, the <c>slot</c> it is bound to and,
-/// for particles, an <c>offset</c>.
+/// animation-models.md §3.12) or of a building's clip: its kind, the element's name (the original knows <c>Sound</c>,
+/// <c>Particle</c> and <c>Item</c>; the presentation makes an event of every kind it has an entry for, the remake's own
+/// rule), its <c>start</c> and <c>duration</c> on the clip's own time axis (seconds of the file, before
+/// <c>globalSpeed</c>), its <c>name</c>, the <c>slot</c> it is bound to and, for particles, an <c>offset</c>; every attribute
+/// as written (<see cref="Attributes"/>) for a kind that reads more.
 /// </summary>
-public sealed record AnimationEvent(string Kind, float Start, float Duration, string Name, string? Slot, float[]? Offset);
+[Sadk.Engine.ModApi(Since = "0.4")]
+public sealed record AnimationEvent(string Kind, float Start, float Duration, string Name, string? Slot, float[]? Offset)
+{
+    /// <summary>
+    /// The element's attributes by name, their values trimmed (empty when the event was made in code).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Attributes { get; init; } = NoAttributes;
+
+    static readonly IReadOnlyDictionary<string, string> NoAttributes = new Dictionary<string, string>(0);
+
+    /// <summary>
+    /// The attributes of an element as an event carries them (<see cref="Attributes"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> AttributesOf(XElement e)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var a in e.Attributes()) map[a.Name.LocalName] = a.Value.Trim();
+        return map;
+    }
+}
 
 /// <summary>
 /// One <c>&lt;Animation name filename [tribes]&gt;</c> of an animation set (<c>AnimationSet</c>, animation-models.md §2.13,
@@ -290,10 +311,11 @@ public sealed class CharacterSettings
                     .Select(x => (Attr(x, "src")!, Float(x, "probability") ?? 1f)).ToArray()));
     }
 
+    // every child is an event of its element's kind; which kinds make events is the presentation's (its clip event kinds)
     static AnimationEvent[] Events(XElement a) =>
-        a.Elements().Where(e => e.Name.LocalName is "Sound" or "Particle" or "Item")
+        a.Elements()
             .Select(e => new AnimationEvent(e.Name.LocalName, Float(e, "start") ?? 0, Float(e, "duration") ?? 0, Attr(e, "name") ?? "",
-                Attr(e, "slot"), Floats(e, "offset", 3)))
+                Attr(e, "slot"), Floats(e, "offset", 3)) { Attributes = AnimationEvent.AttributesOf(e) })
             .ToArray();
 
     static string? Attr(XElement e, string name)

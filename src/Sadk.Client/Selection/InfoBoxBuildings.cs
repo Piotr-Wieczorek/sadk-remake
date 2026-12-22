@@ -173,6 +173,11 @@ public sealed class ConstructionBoxPart : InfoBoxPart<ConstructionBoxContent>
         if (View?.Member("textProgress") is UiNode { Label: { } progressLabel }) progressLabel.Text = "";
     }
 
+    // the refresh writes the picture, the bar and its text only for a building with its progress
+    internal override bool ShowsAgain => Building is not null && Progress is not null;
+
+    internal override void Reopened() => pictured = null;
+
     // S 006397e0: the building's icon and tooltip, the bar and "%.0f%%", the material list, the builder
     public override void Refresh()
     {
@@ -383,6 +388,9 @@ public sealed class ProductionBoxPart : InfoBoxPart<ProductionBoxContent>
         if (NoEntry && view.Member("contEntry") is { } entry) entry.Visible = false;
         if (view.Member("percent") is UiNode { Label: { } label }) label.Text = "";
     }
+
+    // the refresh writes the percent and the bar only with a productivity, and product 0 only when there is one
+    internal override bool ShowsAgain => Productivity is not null && Product0 is not null;
 
     // S 00635c50: the percent text and bar, the inputs (the first stockLimit × inputs slots shown), the products, the worker
     public override void Refresh()

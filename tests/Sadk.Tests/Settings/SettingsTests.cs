@@ -10,7 +10,7 @@ namespace Sadk.Tests.Settings;
 /// The game folder's <c>settings.xml</c> with the sections the game binds (docs/remake/assets.md §3): defaults for what the
 /// file lacks, a round trip of every value, what the file has that this version does not know kept, wrong values
 /// reported and defaulted; every setting has its texts in the engine's tables; the mods' user settings change at run time
-/// and are kept in the profile.
+/// and are kept in the profile. What a save keeps of a section (the chosen settings alone): <see cref="SettingsChoiceTests"/>.
 /// </summary>
 public sealed class SettingsTests : IDisposable
 {
@@ -116,9 +116,9 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("bar", (string?)g.Element("Reflections")?.Attribute("foo"));
         Assert.Equal("Off", (string?)g.Element("Reflections")?.Attribute("mode"));
         Assert.Equal("false", (string?)g.Element("Shadows")?.Attribute("enabled"));
-        // every setting is written, so the file shows what can be set
-        foreach (var s in SettingsSchema.Of<RenderSettings>().Settings)
-            Assert.NotNull((s.Element.Length == 0 ? g : g.Element(s.Element))?.Attribute(s.Attribute));
+        // only the chosen settings are written (the file's and the changed one); an untouched one follows its default
+        foreach (var s in SettingsSchema.Of<RenderSettings>().Settings.Where(s => s.Name is not (nameof(RenderSettings.Reflections) or nameof(RenderSettings.Shadows))))
+            Assert.Null((s.Element.Length == 0 ? g : g.Element(s.Element))?.Attribute(s.Attribute));
     }
 
     [Fact]

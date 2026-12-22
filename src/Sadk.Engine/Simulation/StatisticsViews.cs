@@ -9,6 +9,7 @@ namespace Sadk.Engine.Simulation;
 /// productivity percent, 7 kills; a mod's series from 8 on), the cumulative history of each good and job of the tribe, and the counters; per building its productivity.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IStatisticsView
 {
     /// <summary>
@@ -20,6 +21,13 @@ public interface IStatisticsView
     /// A series' samples by the series' id, oldest first (one per 600 ticks, at most 960); empty for an id the match has not.
     /// </summary>
     IReadOnlyList<int> Series(int player, int series);
+
+    /// <summary>
+    /// The match's series beyond the original's eight (a mod's, registry <c>statistics.series</c>, ids from 8) in the order of
+    /// their ids, each with its name: what the statistics screen's filter lists after the eight. Empty without one.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    IReadOnlyList<StatisticSeriesInfo> ModSeries => Array.Empty<StatisticSeriesInfo>();
 
     /// <summary>
     /// <c>PlayerStatistics::GetLatestValue</c> S 0053ad50: the newest sample of a series, 0 while it is empty
@@ -54,6 +62,15 @@ public interface IStatisticsView
     /// </summary>
     bool TryGetProductivity(EntityId building, out float productivity);
 }
+
+/// <summary>
+/// A statistics series of the match as the interface lists it (<see cref="IStatisticsView.ModSeries"/>): its id and its name
+/// in the registry <c>statistics.series</c>.
+/// </summary>
+/// <param name="Id">the series' id (a mod's from 8)</param>
+/// <param name="Name">its name (<c>hill.held</c>)</param>
+[ModApi(Since = "0.4")]
+public readonly record struct StatisticSeriesInfo(int Id, string Name);
 
 /// <summary>
 /// One sample was appended to a player's series (<c>PlayerStatistics::AddSample</c> S 0053b2c0 and the kill sample of

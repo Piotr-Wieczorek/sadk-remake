@@ -15,7 +15,9 @@ trust in [mods.md](mods.md); map scripts in [lua.md](lua.md).
   `core.mainmenu` ([mods.md](mods.md) §11a): always loaded, built on `core.game`. It is also the game's map viewer (the
   maintainer, 2026-12-10): looking at a map and editing it are one screen, the map's data shown by the View menu's
   overlays (§3) [implemented].
-- The main menu opens it (`core.mainmenu`'s Extras panel, where the map viewer is today); "Exit editor" returns there.
+- The main menu opens it (`core.mainmenu`'s Extras panel, where the map viewer is today); "Exit editor" returns there. It opens on
+  the map opened last that is still there (File's first recent entry); without one on the first map package of the installation,
+  which is then not put into the recent list (the maintainer's tester, 2026-12-22) [implemented: `EditorView`].
 - It edits through the engine's and `core.game`'s systems, as the original's editor edits through `NLogic::Edit` with the
   logic tick stopped (batch editing, map-editor-devtools.md §3.2): placing a building, a tree or a resource uses the
   same placement and validity rules as the game (§3.10 there), so a map that the editor accepts is a map the game runs.
@@ -312,7 +314,7 @@ a dialog has the keyboard, unless one of its fields takes the key (a text field'
 | Logical grid | the grid of everything the cells carry: ground patterns (textures), resources, deposits, buildings, … |
 | Detailed grid | the grid of the heights and the doodads |
 | Deposits, Doodads, Blocking doodads, Caves, Animals | these objects on the map (to see the ground under them); doodads by whether they block, as the object list's sections |
-| Ghost object (add mode) | the object about to be placed, at the cursor |
+| Ghost object (add mode) | the object about to be placed, at the cursor, a little lighter (tinted light grey) [TODO: the switch is in the View menu, but Add draws no ghost yet] |
 | Fog | the map's fog (`world/environment.xml`) |
 
 Several overlays have an original counterpart in the original's editor overlay and info map (map-editor-devtools.md
@@ -421,9 +423,10 @@ buttons opens the list of what is bound.
 - **The pictures**: the handbook shows the editor in screenshots (the maintainer, 2026-12-10), taken unattended with the
   game's `--shot` by `tools/handbook-shots.sh`, one run per picture, in English and German
   (`pictures/<name>.jpg`, `pictures/de/<name>.jpg`), so they are taken again when the editor changes. They show the original
-  game's art, so they are never committed (the folder `assets/mapeditor/handbook/pictures/` is in `.gitignore`); a release
-  that ships them takes them from there. A picture that is not there shows its caption instead and the German page falls
-  back to the English picture. [implemented]
+  game's art, so they are never committed (the folder `assets/mapeditor/handbook/pictures/` is in `.gitignore`), and
+  no export has them (`tools/export-game.sh` takes only what git tracks): the released game's handbook shows each picture's
+  caption in a frame. They are there in a checkout in which the script ran, where the German page falls back to the English
+  picture. [implemented]
 
 ### 3.1 Render map
 
@@ -536,14 +539,14 @@ them (§6.1, SDK guide "Shaders for the world").
   or the sun dragged) stay one step. A map without a file of its own shows `local_enviroment.xml`'s default and gets its file with
   its first change; undoing that takes the file away again. Save and test play write it over the files carried over
   (`EditorSession.ReplacedFiles`). The map view follows every change at once (`EnvironmentView`: the shown map's environment
-  replaced, the environment layer told, `MapEnvironmentLayer.Refresh`).
+  replaced, the environment layer told, `IMapEnvironment.Refresh`).
 - **The dialog** (`EnvironmentDialog`, Edit, Environment and the sun's icon; no Apply, every change is made at once): the map and
   its zones as a list, Add zone (at the view's centre) and Remove zone; for the map the sky dome (`graphics.xml`'s), the light's
   heading and elevation, for a zone its centre (the original's world x, z: Godot's x, −z), inner and outer radius and blend; then
   the values (background and fog colour, ambient light, sunlight, shadow intensity, fog start and end), for a zone each with
   **sets** ticked when the zone names it (a value it does not name shows the map's). Take the game's default puts
   `local_enviroment.xml`'s values in place of the map's own (the zones stay). Presets of kind `environment` keep the map's own
-  values. The probe check box lights the view as at the cursor (`MapEnvironmentLayer.Probe`).
+  values. The probe check box lights the view as at the cursor (`IMapEnvironment.Probe`, on whatever serves the map's environment).
 - **On the map** (the mode `core.mapeditor.environment.zones`, which the dialog chooses while it is open, "Zones on the map"):
   each zone two circles (the chosen one yellow) and a cross at its centre, the sun's arrow on the ground at the view's centre
   pointing the way the light falls. Left click on a free place adds a zone (the map's values; the radii of the zone chosen last,
@@ -739,8 +742,12 @@ Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
 | Drawn cliffs | Copy's "Drawn cliffs" (§4.3, Cliff mode): a copy's part loses its own and gets the original part's at the mirrored edges [implemented: `MapCopy.CapturePairs` with the marks] |
 
 Models are never drawn mirrored (writing and light would be wrong): a harbour at a mirrored place is turned to face the mirrored
-way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. The others keep the turn
-the renderer draws for them.
+way, and an object with a direction of its own (§3.7, "Directions") is turned to the mirrored direction. An object of the source
+part without one (a tree, a stone, a fingerpost: the renderer turns it by a number drawn in the order of creation) is first given
+the direction it is drawn with, in the mirror's undo step, so its copies are mirrored from the way it stands and the part and its
+copies still match when the map is opened again (the maintainer's tester, 2026-12-22: copies turned at random, fingerposts not
+turned) [implemented: `MirrorApply.KeepStanding`]. In the Original format, which keeps no directions, the copies keep the turn
+the renderer draws for them. An animal stands at heading 0 until its first step and is not given one.
 
 **Players**: a table names, for every start position in the original part, the player who owns it and its copy in each copied
 part. It is filled in by the start positions' numbers (player 1's quarter gives players 2, 3 and 4 in the copies) and can be

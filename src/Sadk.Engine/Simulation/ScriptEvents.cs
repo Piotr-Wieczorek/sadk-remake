@@ -71,6 +71,7 @@ public sealed record ScriptReport(string Message) : SimEvent;
 /// the <c>sd_</c> store, the host's reports, the error count and the quest slots in use.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IMapScriptView
 {
     /// <summary>

@@ -72,7 +72,7 @@ public sealed partial class CurrentMatch
     /// while paused: under <see cref="SaveParams.Name"/> made safe
     /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260; the autosave's and the quick
     /// save's), or under the default name without one; with the local player's message list (<see cref="MessageArchive"/>, §7).
-    /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor(Sadk.Engine.Simulation.World)"/>);
+    /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="IMatchDriver.SaveExtension"/>);
     /// the name's file under the other extension is removed.
     /// <para>
     /// The busy cursor shows while the file is written (<see cref="Sadk.Presentation.Ui.UiCursors.BusyWhile"/>, S 005aa260).
@@ -104,7 +104,7 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// <see cref="SaveMatch"/>, asked for from the caller's frame: the name the save is written under, or null when none could be
     /// asked for. The simulation's thread captures the world between two ticks and a worker writes the file
-    /// (<see cref="SimHost.RequestSave"/>, docs/remake/sim-boundary.md §9), so neither the frame nor a tick waits for the disk;
+    /// (<see cref="IMatchDriver.Save"/>, docs/remake/sim-boundary.md §9), so neither the frame nor a tick waits for the disk;
     /// when the file stands, the name's file under the other extension goes, the save becomes the profile's last and
     /// <see cref="Saved"/> tells it. In a network match each player's game writes its own copy; the autosave every game takes
     /// after the same tick names that tick as <paramref name="gate"/>, and the ticks go on once the world is captured
@@ -112,15 +112,15 @@ public sealed partial class CurrentMatch
     /// </summary>
     public string? SaveNow(string? saveName, int? gate = null)
     {
-        if (Host is not SimHost host) return null;
+        if (Services.Target?.Get<IMatchDriver>() is not { } driver) return null;
         // the busy cursor until the file is written (GameFile_Save S 005aa260 selects 1, then 0)
         var busy = Sadk.Presentation.Ui.UiCursors.BusyWhile();
         var name = saveName is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(saveName);
         // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy, World.SimulationPatches), .aav
         // otherwise; the name's file under the other extension goes, so a name stands for one save
-        var extension = SaveGame.FileExtensionFor(host.World);
+        var extension = driver.SaveExtension;
         var path = Path.Combine(SaveFolder, name + extension);
-        host.RequestSave(path, MessageArchive.Target, ticket =>
+        driver.Save(path, MessageArchive.Target, ticket =>
         {
             using (busy) Written(ticket, name, extension);
         }, gate);

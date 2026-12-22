@@ -34,6 +34,30 @@ public sealed record SettingDescriptor(string Owner, string Name, SettingScope S
     public string TextKey { get; init; } = "";
 
     /// <summary>
+    /// A slot setting whose values are the keys of a registry kind's entries (<c>SlotSettingAttribute.Entries</c>): the kind;
+    /// the default stands for none of them. The registry checks such a value (<see cref="Sadk.Engine.Registry.SetupChoices.Accepts"/>), not
+    /// <see cref="Accepts"/>, which sees only its type. Null for any other setting.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? Entries { get; init; }
+
+    /// <summary>
+    /// A computer player's slot setting (<c>SlotSettingAttribute.ComputerOnly</c>): it applies to a computer's slot alone
+    /// (<see cref="AppliesTo"/>), the set-ups show it only in a computer's row.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool ComputerOnly { get; init; }
+
+    /// <summary>
+    /// Whether a slot of <paramref name="kind"/> can hold a value of this setting: any slot, a setting for computers only
+    /// (<see cref="ComputerOnly"/>) a computer's alone. A slot keeps only the values that apply to its kind
+    /// (<see cref="Sadk.Engine.Simulation.MatchSlot.Applicable"/>): the set-ups drop the others where a slot's kind changes, and a
+    /// world's set-up holds none (a stale one of an older room or save is left out, without a warning).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool AppliesTo(Sadk.Engine.Simulation.SlotKind kind) => !ComputerOnly || kind == Sadk.Engine.Simulation.SlotKind.Computer;
+
+    /// <summary>
     /// The setting's type: its default's (<c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>, <c>string</c> or an enum).
     /// </summary>
     public Type Type => Default.GetType();

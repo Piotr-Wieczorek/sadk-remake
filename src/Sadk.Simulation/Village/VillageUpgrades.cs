@@ -55,7 +55,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// </summary>
     RegistryEntry? TargetOf(Building b) => village.UpgradeTargetOf(b) is { } target
         ? target.Definition is BuildingDef ? target
-            : throw new InvalidOperationException($"village.upgradeTarget gave '{target.Key}' for a {b.Type.Key}: no building type")
+            : throw new InvalidOperationException($"village.upgradeTarget gave '{target.Key}' for a {b.Type?.Key}: no building type")
         : null;
 
     /// <inheritdoc/>

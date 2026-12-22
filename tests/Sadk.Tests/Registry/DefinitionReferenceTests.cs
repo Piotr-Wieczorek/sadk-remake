@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using Sadk.Engine.Content;
 using Sadk.Engine.Data;
@@ -15,7 +14,7 @@ using Registry = Sadk.Engine.Registry.Registry;
 /// </summary>
 public sealed class DefinitionReferenceTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     static Type? TypeOf(string name) =>
         new[] { typeof(BuildingDef).Assembly, typeof(Core.Game.Logic.GoodRulesDef).Assembly }.SelectMany(a => a.GetTypes()).FirstOrDefault(t => t.Name == name);

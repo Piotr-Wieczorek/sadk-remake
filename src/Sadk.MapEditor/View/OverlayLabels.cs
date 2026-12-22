@@ -77,8 +77,34 @@ public sealed partial class OverlayLabelLayout : Node
     Transform3D lastView;
     Vector2 lastSize;
     float lastFov;
-    int lastCount = -1;
-    ulong lastFirst;
+    static readonly StringName GroupName = OverlayLabels.Group;
+    readonly List<Label3D> labels = new();
+    readonly List<Label3D> visible = new();
+    bool treeChanged = true;
+
+    public override void _EnterTree()
+    {
+        treeChanged = true;
+        GetTree().TreeChanged += Invalidate;
+    }
+
+    public override void _ExitTree()
+    {
+        GetTree().TreeChanged -= Invalidate;
+        labels.Clear();
+        visible.Clear();
+    }
+
+    void Invalidate() => treeChanged = true;
+
+    // A mod can change group membership without changing the scene hierarchy.
+    bool MembershipChanged(SceneTree tree)
+    {
+        if (treeChanged || tree.GetNodeCountInGroup(GroupName) != labels.Count) return true;
+        foreach (var label in labels)
+            if (!IsInstanceValid(label) || !label.IsInGroup(GroupName)) return true;
+        return false;
+    }
 
     public OverlayLabelLayout(Func<Camera3D?> camera)
     {
@@ -92,17 +118,35 @@ public sealed partial class OverlayLabelLayout : Node
     public override void _Process(double delta)
     {
         if (camera() is not { } cam || !IsInstanceValid(cam)) return;
-        var nodes = GetTree().GetNodesInGroup(OverlayLabels.Group);
-        var labels = new List<Label3D>(nodes.Count);
-        // the labels of the overlays shown (one switched on or off changes the list, and so lays them out again)
-        foreach (var n in nodes)
-            if (n is Label3D l && l.IsInsideTree() && (l.GetParent() is not Node3D p || p.IsVisibleInTree())) labels.Add(l);
+        var tree = GetTree();
+        if (MembershipChanged(tree))
+        {
+            treeChanged = false;
+            labels.Clear();
+            var nodes = tree.GetNodesInGroup(GroupName);
+            foreach (var n in nodes)
+                if (n is Label3D label) labels.Add(label);
+        }
+
+        // A hidden parent can become visible without changing the tree.
+        int count = 0;
+        bool changed = false;
+        foreach (var label in labels)
+        {
+            if (!label.IsInsideTree() || label.GetParent() is Node3D p && !p.IsVisibleInTree()) continue;
+            if (count == visible.Count) { visible.Add(label); changed = true; }
+            else if (visible[count] != label) { visible[count] = label; changed = true; }
+            count++;
+        }
+        if (count < visible.Count)
+        {
+            visible.RemoveRange(count, visible.Count - count);
+            changed = true;
+        }
         var view = cam.GlobalTransform;
         var size = cam.GetViewport().GetVisibleRect().Size;
-        ulong first = labels.Count > 0 ? labels[0].GetInstanceId() ^ labels[^1].GetInstanceId() : 0;
-        if (view.IsEqualApprox(lastView) && size == lastSize && cam.Fov == lastFov && labels.Count == lastCount && first == lastFirst)
-            return;
-        (lastView, lastSize, lastFov, lastCount, lastFirst) = (view, size, cam.Fov, labels.Count, first);
-        OverlayLabels.Layout(cam, labels);
+        if (!changed && view.IsEqualApprox(lastView) && size == lastSize && cam.Fov == lastFov) return;
+        (lastView, lastSize, lastFov) = (view, size, cam.Fov);
+        if (visible.Count > 0) OverlayLabels.Layout(cam, visible);
     }
 }

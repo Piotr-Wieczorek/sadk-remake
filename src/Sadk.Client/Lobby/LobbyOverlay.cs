@@ -95,11 +95,13 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
             ctx.Settings,
             networkMatch,
             Intents,
-            bodySize);
+            bodySize,
+            rc.Registry);
 
         view.SetupDialog.Registry = rc.Registry;
         view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
         view.SetupDialog.Palette = PlayerPalette.Of(rc);
+        view.SetupDialog.Emblems = TeamEmblems.Of(rc);
         view.CloseRequested += Close;
         screen.View = view;
 
@@ -179,6 +181,8 @@ public sealed partial class LobbyOverlayView : Control
     readonly CommandRegistry commands = new();
     readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
+    // the set's registry: the slot column's choices of a registry kind's entries and the host's check of them
+    readonly Sadk.Engine.Registry.Registry? registry;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
     readonly TinCatLobbyClient lobby;
@@ -236,8 +240,10 @@ public sealed partial class LobbyOverlayView : Control
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
-        int? bodySize)
+        int? bodySize,
+        Sadk.Engine.Registry.Registry? registry = null)
     {
+        this.registry = registry;
         this.config = config;
         this.maps = maps;
         this.loadMap = loadMap;
@@ -258,7 +264,8 @@ public sealed partial class LobbyOverlayView : Control
 
         LoginDialog = new LobbyLoginDialog(ui, loginLayout, bodySize);
         BrowseDialog = new LobbyBrowseGameDialog(ui, browseLayout, passwordLayout, bodySize) { Visible = false };
-        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry) { Visible = false };
+        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry,
+            settings is not null ? FreeGameOverlay.SlotColumnOf(settings, registry) : null) { Visible = false };
         AddChild(LoginDialog);
         AddChild(BrowseDialog);
         AddChild(SetupDialog);
@@ -429,9 +436,22 @@ public sealed partial class LobbyOverlayView : Control
         catch (System.Net.Sockets.SocketException) { return null; }
     }
 
+    /// <summary>
+    /// The lobby's rooms run on the engine's UDP link and the lobby's connection ladder (docs/remake/multiplayer.md §2 "Links", §3):
+    /// the rendezvous, the hole punch and the relay speak from the UDP link's own socket, which no other link lends them. A mod's link in
+    /// place of <c>engine.udp</c> carries the LAN's rooms and headless runs; for a lobby room it is said in the log, not passed over.
+    /// </summary>
+    static void SayTheLobbyRunsOnUdp()
+    {
+        if (NetLinks.Registry.Current.Find(NetLinks.Udp) is { } entry)
+            GD.PushWarning($"core.game.lobby: the lobby's rooms run on the engine's UDP link and the lobby's connection ladder; the link " +
+                           $"{NetLinks.Udp} of the mod {entry.Owner} carries the LAN's rooms and headless runs, not a lobby room");
+    }
+
     // a lobby room's socket: the host port of the options (core.game.multiplayer.port), a free one when it is taken
     static UdpLink ListenOnHostPort()
     {
+        SayTheLobbyRunsOnUdp();
         int port = CoreGameSettings.Values.Get<int>(CoreGameSettings.HostPort) is var p and >= 1 and <= 65535 ? p : new NetworkIni().GamePort;
         try { return UdpLink.Listen(IPAddress.Any, port); }
         catch (System.Net.Sockets.SocketException e)
@@ -462,6 +482,7 @@ public sealed partial class LobbyOverlayView : Control
         }
         try
         {
+            SayTheLobbyRunsOnUdp();
             fetching = new RoomFetch(LadderLink.Connect(new IPEndPoint(NetAddress.Resolve(game.Ip), (int)game.Port), RendezvousServer(), (int)game.ServerId),
                 verdict.Wanted, RoomFetch.DefaultPartFolder);
         }
@@ -696,6 +717,7 @@ public sealed partial class LobbyOverlayView : Control
         {
             GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{entry.ContentHash:x8}");
             // the connection ladder (docs/remake/multiplayer.md §3): the listed address, then punched through the lobby's rendezvous, then its relay
+            SayTheLobbyRunsOnUdp();
             var link = LadderLink.Connect(new IPEndPoint(NetAddress.Resolve(game.Ip), (int)game.Port), RendezvousServer(), (int)game.ServerId);
             var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, (guid, hash) => findMap(guid.Value, hash)?.Name) with { Tribe = SetupDialog.DefaultNation };
             AttachSession(NetSession.Join(link, commands, opts));
@@ -722,9 +744,15 @@ public sealed partial class LobbyOverlayView : Control
         try
         {
             var link = ListenOnHostPort();
-            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password, Tribe = SetupDialog.DefaultNation };
+            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with
+            {
+                Password = kept?.Password, Tribe = SetupDialog.DefaultNation,
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings, registry) : null, SlotSetting = settings is not null ? settings.Find : null,
+                AcceptAiLevel = registry is not null ? AiDifficulties.LevelCheck(registry) : null,
+                AcceptComputerValue = registry is not null ? AiDifficulties.ProfileCheck(registry) : null,
+            };
             GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
-            int maxP = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
+            int maxP = RoomRows.Seats(map.Players);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxP,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,

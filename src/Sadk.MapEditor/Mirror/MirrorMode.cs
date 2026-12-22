@@ -1,6 +1,7 @@
 using System.Globalization;
 using Core.Game.Rendering;
 using Core.MapEditor.Dialogs;
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Godot;
 using Sadk.Engine.Simulation;
@@ -827,6 +828,8 @@ public sealed class MirrorMode : EditorMode
         MirrorReport result = new();
         if (!Stroke("!core.mapeditor.mode.mirror", () =>
         {
+            // the source part's objects keep the way they are drawn, so their copies are mirrored from it (map-editor.md §3.4)
+            MirrorApply.KeepStanding(edit, copies, id => ObjectTurner.Drawn(Context, id));
             result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows, Context.Cliffs);
             // the rows that are entries (the environment zones, a mod's) inside the edit, so their steps join it: one Undo
             var plan = turning ? null : Plan;

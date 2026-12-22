@@ -15,12 +15,13 @@ public enum CursorState
     Visible = 0,
 
     /// <summary>
-    /// Not drawn, but free to move (the match camera's look-around, the HUD hidden).
+    /// Not drawn, but free to move (the HUD hidden).
     /// </summary>
     Hidden = 1,
 
     /// <summary>
-    /// Not drawn and held in the window, every motion reported as relative (a first-person mouse look).
+    /// Not drawn and held in the window, every motion reported as relative (a first-person mouse look, the match camera's drag and
+    /// look-around).
     /// </summary>
     Captured = 2,
 }

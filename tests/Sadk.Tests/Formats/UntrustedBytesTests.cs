@@ -130,7 +130,10 @@ public sealed class UntrustedBytesTests
             }
             Assert.Equal(asset, Assert.Single(fetcher.Results).Bytes);
 
-            // the player's side: each answer damaged, alone and in a transfer, never throws out of the pump
+            // the player's side: each answer damaged, alone and in a transfer, never throws out of the pump; a transfer a dropped
+            // message left under way keeps its part file open until its owner gives it up (RoomAssets: the room's end, the
+            // connection's), and then nothing holds the file: an exclusive open succeeds (a handle left open fails it on Linux
+            // as on Windows, where it also kept the folder from being deleted)
             var failures = new List<string>();
             int n = 0;
             foreach (var answer in answers)
@@ -138,11 +141,15 @@ public sealed class UntrustedBytesTests
                 {
                     var side = new Endpoint();
                     var f = new AssetFetcher(side);
-                    f.Fetch(request, Path.Combine(parts, $"damaged-{n++}.part"));
+                    var part = Path.Combine(parts, $"damaged-{n++}.part");
+                    f.Fetch(request, part);
                     f.Pump();
                     side.Inbox.Enqueue((NetIds.Host, answers[0]));
                     side.Inbox.Enqueue((NetIds.Host, b));
                     f.Pump();
+                    f.Fail("given up");
+                    if (File.Exists(part))
+                        using (new FileStream(part, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                 }));
             // the host's side: a damaged request never throws out of the server
             failures.AddRange(ReadAll(asked!, 200, 30, b => new AssetServer(new Endpoint(), _ => new AssetReply(asset, "valley")).Handle(2, b)));

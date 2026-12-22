@@ -224,7 +224,7 @@ public sealed partial class FirstPersonView : Node
             if (c.World.Map is { } map)
                 for (int y = cell.Y - 3; y <= cell.Y + 3; y++)
                     for (int x = cell.X - 3; x <= cell.X + 3; x++)
-                        if (new MapPos(x, y) is var at && map.InMap(at) && map.ObjectAt(at, CellLayer.Building) is { IsValid: true } id) near.Add(id);
+                        if (new MapPos(x, y) is var at && map.InMap(at) && map.ObjectAt(at, EntityKind.Building) is { IsValid: true } id) near.Add(id);
             foreach (var id in near)
             {
                 if (places.TurnedBounds(id.Value) is not var (world, box)) continue;
@@ -282,8 +282,8 @@ public sealed partial class FirstPersonView : Node
         }
         if (!Inside) return;
         // the pause key stays the game's
-        if (e.IsAction(CurrentMatch.PauseAction)) return;
-        if (e.IsActionPressed("ui_cancel"))
+        if (e.IsAction(InputActions.Name(CurrentMatch.PauseAction))) return;
+        if (e.IsActionPressed(InputActions.Name("ui_cancel")))
         {
             GetViewport().SetInputAsHandled();
             Leave();

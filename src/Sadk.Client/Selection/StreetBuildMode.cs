@@ -61,7 +61,7 @@ public sealed class StreetBuildMode
     readonly IWorldView world;
     // the planning run at once over street queries given (the tests), or null: the host's thread answers
     readonly Func<StreetPlan, StreetPlanAnswer>? planAtOnce;
-    readonly ISimHost? host;
+    readonly IMatchHost? host;
     readonly AskedAnswer<StreetPlan, StreetPlanAnswer> clickPlan = new(), hoverPlan = new(), rebuildPlan = new();
     bool planCanComplete, rebuildPending;
     readonly List<MapPos> waypoints = new();
@@ -71,9 +71,11 @@ public sealed class StreetBuildMode
     // the world's street kinds, read once: whether a planned type lies on water (the cursor's kind, the preview's buoys)
     readonly Core.Game.Net.StreetKindSet kinds;
 
-    // the kinds of the host's mod set (without a host, a test's planning: the base game's)
-    static Core.Game.Net.StreetKindSet KindsOf(ISimHost? host) =>
-        host is SimHost { Named: var named } && named.Registry(Core.Game.Net.StreetKindNames.Registry) is not null
+    /// <summary>
+    /// The street kinds of the host's mod set (without a host, a test's planning: the base game's).
+    /// </summary>
+    internal static Core.Game.Net.StreetKindSet KindsOf(IMatchHost? host) =>
+        host?.Named is { } named && named.Registry(Core.Game.Net.StreetKindNames.Registry) is not null
             ? Core.Game.Net.StreetKindSet.Resolve(named) : Core.Game.Net.StreetKindSet.Base;
 
     // whether a street type's kind lies on water (StreetKind.OnWater); a type no kind has is a land street's
@@ -101,7 +103,7 @@ public sealed class StreetBuildMode
     /// hovered cell's preview stands until the new one is answered, a re-plan after a street command follows a frame later
     /// (<see cref="TakeAnswers"/>). Without a host every step is answered at once from <paramref name="world"/>.
     /// </summary>
-    public StreetBuildMode(IWorldView world, ISimHost? host, int player, MapPos start)
+    public StreetBuildMode(IWorldView world, IMatchHost? host, int player, MapPos start)
     {
         this.world = world;
         this.host = host;

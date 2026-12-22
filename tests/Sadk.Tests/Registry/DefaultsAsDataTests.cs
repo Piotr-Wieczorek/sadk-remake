@@ -53,6 +53,7 @@ namespace Sadk.Tests.Registry
             Assert.Equal(20, g.DepletedRemovalTicks);
             Assert.Equal((100, 10, 30), (game.Buildings.WorkerTickerPeriod, game.Buildings.SpawnCooldown, game.Buildings.StockKeepingPeriod));
             Assert.Equal((2, 19, 4), (game.Animals.RoamSearchesPerTick, game.Animals.BreedingBlockLimit, game.Animals.SpawnBlockLimit));
+            Assert.Equal(5, game.Animals.BreedingFallbackLimit);
             var a = new AnimalDef().Limits;
             Assert.Equal((4, 2, 2, 2, 4, 10, 1, 2, 100), (a.MiningStepCost, a.StreetStepCost, a.OccupiedStepCost, a.FlagStepCost,
                 a.BareStreetStepCost, a.BuildingStepCost, a.BuildingStepRadius, a.RoamBuildingRadius, a.RoamRetryTicks));

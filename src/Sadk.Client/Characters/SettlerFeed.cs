@@ -55,7 +55,7 @@ namespace Core.Game.Rendering.Characters;
 /// <c>Repository/ClientBoundaryTests</c> keeps the drawing off the world).
 /// </para>
 /// </summary>
-public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
+public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry) : ISettlerInputs
 {
     sealed class Figure
     {
@@ -105,6 +105,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public CharacterRecord? Record;
         public MotionSample Now;
         public long NowSerial;
+        // the frame's last record that chose its type after its sample (AnimatedSerial: of that record)
+        public long AnimatedSerial;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -167,6 +169,32 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public int Count => figures.Count;
 
     /// <summary>
+    /// A known settler's render inputs as the records last said them (<see cref="SettlerRenderInputs.None"/> before its first
+    /// change; the match's <see cref="ISettlerInputs"/>); false for a settler the feed does not draw.
+    /// </summary>
+    public bool TryGet(EntityId entity, out SettlerRenderInputs values)
+    {
+        if (figures.TryGetValue(entity.Value, out var f))
+        {
+            values = f.Inputs;
+            return true;
+        }
+        values = SettlerRenderInputs.None;
+        return false;
+    }
+
+    /// <summary>
+    /// The plain path: every figure, every character record and the tick's length looked up where they are used, the frame's
+    /// last record's samples by settler in a table. The record consumers' equivalence test drives a feed on it beside one on
+    /// the kept figures, records and tick length (<c>Renderer/ConsumerEquivalenceTests</c>): the two make the same calls in
+    /// the same order. Off in the game.
+    /// </summary>
+    public bool Plain { get; init; }
+
+    // the plain path's samples of the frame's last record by settler (Plain)
+    readonly Dictionary<long, MotionSample> samplesNow = new();
+
+    /// <summary>
     /// One published record. A record that more records of the frame follow (<see cref="TickRecord.MoreFollow"/>) hands over
     /// its events and keeps its motion samples (<see cref="Between"/>). The frame's last record: the movement caught up on the
     /// frame's earlier ticks (<see cref="CharacterEvasion.CatchUp"/>), every figure's render logic
@@ -176,6 +204,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public void Apply(TickRecord record)
     {
         intervalRead = false;
+        Boats?.NewRecord();
         if (record.MoreFollow)
         {
             Between(record);
@@ -190,18 +219,26 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // the record's samples to their figures (the render logic reads the logic movement after the tick), each figure looked
         // up once
         var samples = record.Motion.Span;
-        if (sampled.Length < samples.Length) sampled = new Figure?[Math.Max(samples.Length, sampled.Length * 2)];
         long serial = ++lastSerial;
-        for (int i = 0; i < samples.Length; i++)
+        if (Plain)
         {
-            ref readonly var sample = ref samples[i];
-            if (figures.TryGetValue(sample.Id.Value, out var sampledFigure))
+            samplesNow.Clear();
+            foreach (var m in samples) samplesNow[m.Id.Value] = m;
+        }
+        else
+        {
+            if (sampled.Length < samples.Length) sampled = new Figure?[Math.Max(samples.Length, sampled.Length * 2)];
+            for (int i = 0; i < samples.Length; i++)
             {
-                sampledFigure.Now = sample;
-                sampledFigure.NowSerial = serial;
-                sampled[i] = sampledFigure;
+                ref readonly var sample = ref samples[i];
+                if (figures.TryGetValue(sample.Id.Value, out var sampledFigure))
+                {
+                    sampledFigure.Now = sample;
+                    sampledFigure.NowSerial = serial;
+                    sampled[i] = sampledFigure;
+                }
+                else sampled[i] = null;
             }
-            else sampled[i] = null;
         }
         long known = figureChanges;
         // the logic state and the render inputs the render logic reads are those after the tick (Settler +0x54)
@@ -217,14 +254,20 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         for (int i = 0; i < samples.Length; i++)
         {
             ref readonly var m = ref samples[i];
-            var f = same ? sampled[i] : figures.GetValueOrDefault(m.Id.Value);
-            sampled[i] = null;
+            Figure? f;
+            if (Plain) f = figures.GetValueOrDefault(m.Id.Value);
+            else
+            {
+                f = same ? sampled[i] : figures.GetValueOrDefault(m.Id.Value);
+                sampled[i] = null;
+            }
             if (f is null) continue;
             Take(m.Id.Value, f, in m);
             // CharacterMovement::UpdateLogic S 006c4f40: while the step runs on an explored cell, the speed effect flag
-            if (m.Moving && RecordOf(m.Id.Value, f) is { Explored: true } speedy) layer.SetSpeedEffect(speedy, f.Inputs.SpeedRaised);
+            if (m.Moving) SpeedEffect(m.Id.Value, f);
             Evasion.MotionAndSample(m.Id.Value, in m, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
+            f.AnimatedSerial = serial;
         }
         foreach (var (id, f) in figures)
             if (f.ActionKind != 0 && tick >= f.ActionEnd)
@@ -233,9 +276,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 Animate(id, f, tick);
             }
         // CCharacter::UpdateLogic S 006909f0 chooses every figure's type every tick: the boat's request and the swim test
-        // change it without an event
+        // change it without an event. A figure that chose it after its sample above chooses the same again (nothing it reads
+        // changed since: its boat request and action kind, its workplace, its walking, its record's pose, its key A), so it is
+        // passed over; the plain path chooses again
         using (FrameProfile.Time("settlers.animate"))
-            foreach (var (id, f) in figures) Animate(id, f, tick);
+            foreach (var (id, f) in figures)
+                if (Plain || f.AnimatedSerial != serial) Animate(id, f, tick);
         using (FrameProfile.Time("settlers.evasion")) Evasion.Tick(tick);
         // the frames' visibility test reads the tick's logic state (IsInFrustum S 00690f80): the logic cell, the inside flag
         // (UpdateAttachedItem from CCharacter::Update S 00690bd0, with the type the figure plays) and the aboard copy
@@ -243,18 +289,31 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             foreach (var (id, f) in figures)
             {
                 bool inside = Doors?.UpdateInside(id, f.Type, f.Inputs.PresentInBuilding) ?? false;
-                if (RecordOf(id, f) is { } r) layer.SetLogicState(r, f.Last.Cell, inside, f.Aboard);
+                if (Plain) layer.SetLogicState(id, f.Last.Cell, inside, f.Aboard);
+                else if (RecordOf(id, f) is { } r) layer.SetLogicState(r, f.Last.Cell, inside, f.Aboard);
             }
     }
 
     // a figure's record in the character layer: the one kept while the layer holds it, else asked for again (a figure's record
     // is its own while the feed adds, removes and relooks it; the layer may forget it on its own when the map goes)
-    CharacterRecord? RecordOf(long id, Figure f) => f.Record is { Live: true } r ? r : f.Record = layer.Get(id);
+    CharacterRecord? RecordOf(long id, Figure f) =>
+        Plain ? layer.Get(id) : f.Record is { Live: true } r ? r : f.Record = layer.Get(id);
+
+    // the speed effect flag of a figure whose step runs, on an explored cell (CharacterMovement::UpdateLogic S 006c4f40)
+    void SpeedEffect(long id, Figure f)
+    {
+        if (Plain)
+        {
+            if (layer.IsExplored(id)) layer.SetSpeedEffect(id, f.Inputs.SpeedRaised);
+        }
+        else if (RecordOf(id, f) is { Explored: true } r) layer.SetSpeedEffect(r, f.Inputs.SpeedRaised);
+    }
 
     // the tick's length (CharacterLayer.Clock's TickInterval: the registry's GameConfig, one value for a match), null without
-    // a clock; asked once per record
+    // a clock; asked once per record (the plain path asks every time)
     double? TickInterval()
     {
+        if (Plain) return layer.Clock?.Invoke().TickInterval;
         if (intervalRead) return tickInterval;
         intervalRead = true;
         return tickInterval = layer.Clock?.Invoke().TickInterval;
@@ -452,7 +511,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// render logic); every other settler is the settler definition named <c>&lt;tribe name&gt;_&lt;good name&gt;</c>
     /// (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's <c>gp_setName</c>). With a <paramref name="look"/>
     /// (<c>Settler.Look</c>, a remake addition) the model is the look's and the profession the animation tables are keyed by
-    /// stays the settler's own (<see cref="CharacterSpec.Profession"/>).
+    /// stays the settler's own (<see cref="CharacterSpec.Profession"/>, set when the look differs).
     /// </summary>
     public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour, GoodDef? look = null)
     {
@@ -519,7 +578,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // bp_setCatapult): the work types 4..6 are not shown
         if (!boat && type is >= 4 and <= 6 && workplace?.Def is { Military.Catapult: true }) type = -1;
         // below the water level (CharacterMovement::IsBelowWaterLevel S 006c4820) the types are 2 and 3 (SwimIdle, SwimFwd)
-        if (type < 0) type = AnimationChoice.MovementType(f.Moving, RecordOf(id, f) is { } r && layer.BelowWaterLevel(r));
+        if (type < 0)
+            type = AnimationChoice.MovementType(f.Moving,
+                Plain ? layer.BelowWaterLevel(id) : RecordOf(id, f) is { } r && layer.BelowWaterLevel(r));
         string? item = f.KeyAOf, building = workplace?.Def?.Name;
         if (type == f.Type && item == f.KeyA && building == f.KeyC) return;
         f.Type = type;
@@ -613,7 +674,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             }
             // HasSlotOverrideForCurrent S 006c61a0: the requested type with the keys B and C the clip was chosen with
             if (layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
-                && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, f.KeyC, r.Spec.Profession, r.Spec.TribeId))
+                && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, f.KeyC, r.Profession, r.Spec.TribeId))
                 anims.Door(building);
         }
         FaceTowards(id, f.Inputs.Work);
@@ -687,7 +748,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     {
         if (f.State == SettlerStates.Dead) return;
         // the logic movement after the tick: this record's sample, else the last one
-        var m = f.NowSerial == serial ? f.Now : f.Last;
+        var m = Plain ? samplesNow.TryGetValue(id, out var now) ? now : f.Last : f.NowSerial == serial ? f.Now : f.Last;
         // CharacterMovement::IsMoving S 006c4770: progress >= 0
         bool aboard = false;
         if (!m.Moving)

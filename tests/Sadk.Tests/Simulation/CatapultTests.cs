@@ -81,7 +81,6 @@ public sealed class CatapultTests(ITestOutputHelper output)
     /// state 0x1e; every hit 10 hit points; the last one removes the house as destroyed. Player 1's catapult, switched off once it
     /// has its worker and stones, never fires; its candidate list holds player 0's catapult twice.
     /// </summary>
-    [Heavy]
     [Fact]
     public void ACatapultNearTheBorderAttacksTheEnemysBuildings()
     {
@@ -215,7 +214,6 @@ public sealed class CatapultTests(ITestOutputHelper output)
     /// base game's candidates (S 00567be0) ask the top; once it accepts them the catapult fires, and a hit the layer takes over
     /// (S 0055e080) leaves the building whole and emits no <see cref="BuildingHit"/>; the base hit takes 10 hit points.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AModsCatapultDecidesTheTargetsAndTheHit()
     {

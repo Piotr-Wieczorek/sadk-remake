@@ -134,7 +134,7 @@ public static class Replay
             inputs = inputs with { MatchSettings = log.Identity.MatchSettings ?? Array.Empty<(string, string)>() };
         var world = new World(catalog, log.Setup, inputs);
         var transport = new ReplayTransport(log) { Parts = world.CheckParts };
-        var host = new SimHost(world, transport, options);
+        using var host = new SimHost(world, transport, options);
         int n = ticks ?? log.EndTick - world.Tick;
         host.Step(n);
         host.Flush();

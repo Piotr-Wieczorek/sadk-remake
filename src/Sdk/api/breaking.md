@@ -9,6 +9,256 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+What a mod written for 0.3 changes, ordered by what the author sees (the game refuses the mod, the build warns, the
+build fails, it behaves differently): [migrating-0.4.md](migrating-0.4.md). Every break of 0.4.0 in full:
+
+**The match identity records the slots beyond the base game** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md U4 and
+decision 12; no line of `modapi.txt` leaves it, the marked members keep their signatures and say less).
+
+- `RuleSet.Record` and `NamedImplementations.Record` list a rule or a named piece only while a layer of an owner beyond the
+  engine and the built-in mods, or a layer a match setting decides, is in its chain; `MatchIdentity.Rules` and `.Named` are
+  those records, `MatchIdentity.Rules` empty (not null) for the base game alone. `RuleSet.Resolve` and
+  `NamedImplementations.Resolve` gain overloads with the base game's owners (`SimulationCatalog.BaseOwners`); the overloads
+  without them record every slot. `RuleSet.Fingerprint`, `NamedImplementations.Fingerprint` and the checksum are unchanged.
+
+Release note: saves and replays of 0.3 and of earlier 0.4 builds load as before, with the warnings they had; saved again,
+they no longer list the base game's rules and pieces, and a base game's save is about 3.5 KB smaller.
+
+**Settings: the chosen ones stored, a mod's own sections** (`Sadk.Engine.Settings`, `Sadk.Engine`, `Sadk.Presentation.Settings`,
+docs/remake/mods.md §6.2 "What is stored", mod-api.md M10; the maintainer's decision of 2026-12-21).
+
+- `settings.xml` keeps the settings the player chose and no untouched one: `SettingsSchema.Write` writes the attribute of each
+  chosen setting and takes the others' out (it wrote every setting). Added: `SettingsSection.IsChosen`, `SettingsSection.Choose`,
+  `SettingInfo.Reset`; `SettingInfo.Set` marks the setting chosen, `SettingsSchema.Read` marks every valid value the file has
+  (a file of before holds every value: all kept), `SettingsSchema.Reset` makes every setting untouched. A wrong value of the file
+  runs at its default and leaves the file at the next save (it was written back as the default).
+- The key bindings likewise: `InputSettings` keeps the actions the player bound (`IsBound`; `Set` is the player's binding,
+  `SetDefault` an action's declared defaults, which `InputActions.Declare` and `InputActions.ResetToDefault` use); the file no
+  longer lists every declared action.
+- A mod's own settings section: `ModContext.AddSettingsSection(section, controlPrefix?)` (marked) registers it for the mod and
+  takes it away when the mod unloads; `ModHost.SettingsSections` is where (the game's `EngineOptions.Sections`);
+  `SettingsSectionAttribute.Tab` (marked) places it, `OptionsRegistry.AddSections` adds it to the options,
+  `GameFolderSettings.Follow`, `.Bind(section, owner)` and `.Unbind` keep it under `<Mod id>`.
+- `SettingsSectionEntry.Key` (marked): an engine section's type name as before, another owner's `<owner>/<element>`; its items
+  are `entry.Item(property)`, its descriptors `entry.Descriptor(setting)` (owned by the owner). `SettingsSections.Register`
+  refuses a second section of one key (it refused one of one type name), `Named` takes a key, `SettingOf` reads the key before
+  the last dot; `Remove`, `Registered`, `Removed` added. The default control prefix of a mod's section is
+  `sec<owner>_<element>_`.
+
+Release note: the settings file now keeps only what you chose in the options; a setting you never changed follows the
+game's default, also when a later version changes it. Your settings file of before keeps every value it has.
+
+**The match's host a part sees, the match's driver service** (`Sadk.Session`, `Core.Game.Rendering`, docs/remake/mod-api.md
+§5.2, api-20; the maintainer's decision of 2026-12-21 on §5.8 q1; source compatible: a caller that passes the host keeps
+compiling, an `ISimHost` converts to the new type).
+
+- A match part sees the tick driver as `IMatchHost` (marked): `Clock`, `World` (the shown world), `Local`, `Net`, `Commands`,
+  `Named`, `Threaded`, `Submit(command)`, `Watch`, `TryAnswer`, `Ask`. `ISimHost` (off the marked surface) is the driver's: it
+  adds `Advance`, `SetPaused`, `SetHeld`, the forced `Submit(command, force)` and the driver's timings, and only the driver's
+  code holds it (the match's view and session, `SimDriver`). `MatchContext.Host` is an `IMatchHost` (it was the concrete
+  `SimHost`, unmarked), and the context has `Submit`, `Watch` and `Clock` beside `Ask`, so a part needs no host of its own.
+  `SimClock`, `HangState`, `HangReason`, `CommandRegistry`, `SaveTicket`, `HostRequest` and `FrameTicks` (what a frame
+  consumer of `MatchEvents.OnFrame` gets) are marked.
+- What a part needs beyond it is the match's service `IMatchDriver` (`c.Services.Get<IMatchDriver>()`, offered by the session
+  part): `Save` (now or with a network autosave's gate), `SaveDue`, `SaveExtension`, `WriteLog`, the local time scale
+  (`SetLocalTimeScale`, `ClearLocalTimeScale`, `LocalTimeScale`), `Owed`, `TickTotalMs`. core.game's save handler, autosave,
+  quick save, cinematic and performance rows use it.
+- The marked members that named `ISimHost` take an `IMatchHost`:
+  - `System.Void Core.Game.Rendering.PlayerRoster.Take(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world)`
+  - `Sadk.Presentation.Audio.MatchAudio.ctor(Sadk.Presentation.Audio.AudioService? audio, Sadk.Session.ISimHost host, Godot.Camera3D camera, System.Func<System.Single, System.Single, System.Single> ground, System.Int32 local)`
+  - `System.Boolean Sadk.Session.AskedAnswer<TQuery, TResult>.Ask(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world, TQuery question)`
+  - `Sadk.Session.Questions.ctor(System.Func<Sadk.Session.ISimHost?> host, System.Func<Sadk.Engine.Simulation.IWorldView> world)`
+  - `Sadk.Session.ISimHost? Sadk.Session.StandingAnswers.Host { get; }`
+  - `Sadk.Session.StandingAnswers.ctor(System.Func<Sadk.Session.ISimHost?> host, System.Func<Sadk.Engine.Simulation.IWorldView> world)`
+  - `System.Boolean Sadk.Session.WatchedAnswer<TQuery, TResult>.TryAnswer(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world, TQuery question, out TResult? answer)`
+  - `TResult? Sadk.Session.WatchedAnswer<TQuery, TResult>.Answer(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world, TQuery question)`
+
+Release note: a mod's match part reads the clock, sends commands and watches questions through its context
+(`c.Clock`, `c.Submit`, `c.Watch`) and saves or sets the local time scale through `c.Services.Get<IMatchDriver>()`; finding
+the driver's node and its host (`SimDriver.Host`) is the driver's code alone.
+
+**The read model's wiring leaves the marked surface** (`Sadk.Engine.Simulation.ReadModel`, docs/remake/mod-api.md §5.2, api-20;
+the maintainer's decision of 2026-12-21 on §5.8 q2: removed outright, without a deprecation; a mod reads the shown world and
+the grid mirror as before).
+
+- `ShownWorld`'s wiring is the tick driver's alone, through the `ShownWorldControl` made with the facade (unmarked; the
+  driver's `SimHost.ShownControl`): a reader given the facade cannot unseal it or change what it shows. Its readable members
+  (`Sealed`, `Frame`, `Grids`, `Map`, `Tick`, `Session`, the fixed values, `TryAnswer`, `Answer`, `View`, `TryGet`, `Query`)
+  are unchanged.
+  - `Sadk.Engine.Simulation.ReadModel.ShownWorld.ctor(Sadk.Engine.Simulation.IWorldView live)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.Seal(System.Boolean closed, System.Int32 tick, Sadk.Engine.Simulation.ISessionView session)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.Show(Sadk.Engine.Simulation.ReadModel.WorldFrame? shown)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.ShowGrids(Sadk.Engine.Simulation.ReadModel.GridMirror? mirror)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.ShowTick(System.Int32 tick, Sadk.Engine.Simulation.ISessionView values)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.ShowTick(System.Int32 tick, System.Int32 gameSpeed, System.Int32 netTickLength)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.SwitchBack(System.Type view)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.SwitchOver(Sadk.Engine.Simulation.EntityKind kind)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.ShownWorld.SwitchOver(System.Type view)`
+- `FramePublication`, `PublisherSet` and `GridPatcher` are the driver's wiring: no longer marked (`FramePublication` and
+  `GridPatcher` public and reachable; `PublisherSet` removed with the view publication, below). A part asks questions through
+  its context (`MatchContext.Ask`, `MatchContext.Watch`) and reads the grids from the mirror
+  (`MatchContext.Grids`, `ShownWorld.Map`).
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.FramePublication`
+  - `Sadk.Engine.Simulation.ReadModel.FramePublication.ctor(Sadk.Engine.Simulation.World world, Sadk.Engine.Simulation.ReadModel.PublisherSet publishers, System.Boolean fenced)`
+  - `Sadk.Engine.Simulation.ReadModel.PublisherSet Sadk.Engine.Simulation.ReadModel.FramePublication.Publishers { get; }`
+  - `Sadk.Engine.Simulation.ReadModel.QueryTicket<TResult?> Sadk.Engine.Simulation.ReadModel.FramePublication.Ask<TResult>(Sadk.Engine.Simulation.ReadModel.IWorldQuery<TResult?> query, System.Boolean now)`
+  - `Sadk.Engine.Simulation.ReadModel.StandingQuery<TResult?> Sadk.Engine.Simulation.ReadModel.FramePublication.Watch<TResult>(Sadk.Engine.Simulation.ReadModel.IWorldQuery<TResult?> query)`
+  - `Sadk.Engine.Simulation.ReadModel.WorldFrame? Sadk.Engine.Simulation.ReadModel.FramePublication.Front { get; }`
+  - `Sadk.Engine.Simulation.ReadModel.WorldFrame? Sadk.Engine.Simulation.ReadModel.FramePublication.TakeFrame()`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.FramePublication.AskedWaiting { get; }`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.FramePublication.Wanted { get; }`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.FramePublication.Watched { get; }`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.FramePublication.WatchedChanged { get; }`
+  - `System.Double Sadk.Engine.Simulation.ReadModel.FramePublication.PublishTotalMs { get; }`
+  - `System.Int64 Sadk.Engine.Simulation.ReadModel.FramePublication.Count { get; }`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.FramePublication.DropFront()`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.FramePublication.Publish()`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.FramePublication.Publish(Sadk.Engine.Simulation.ReadModel.ShownWorld? readers)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.FramePublication.ServeAsked()`
+  - `const System.Int32 Sadk.Engine.Simulation.ReadModel.FramePublication.FrameCount = 3`
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.GridPatcher`
+  - `Sadk.Engine.Simulation.ReadModel.GridPatcher.ctor(System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.ReadModel.PublishedGrid> grids)`
+  - `System.Byte[][] Sadk.Engine.Simulation.ReadModel.GridPatcher.TakeRented()`
+  - `System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Simulation.MapLayer, Sadk.Engine.Simulation.ReadModel.PublishedGrid> Sadk.Engine.Simulation.ReadModel.GridPatcher.Grids { get; }`
+  - `System.ReadOnlyMemory<Sadk.Engine.Simulation.ReadModel.GridPatch> Sadk.Engine.Simulation.ReadModel.GridPatcher.Collect(Sadk.Engine.Simulation.IWorldView live, System.ReadOnlySpan<Sadk.Engine.Simulation.SimEvent> events)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.GridPatcher.Drain(Sadk.Engine.Simulation.IWorldView live)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.GridPatcher.Recycle()`
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.PublisherSet`
+  - `Sadk.Engine.Simulation.ReadModel.PublisherSet.ctor(System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.ReadModel.ViewPublisher> publishers)`
+  - `System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityKind> Sadk.Engine.Simulation.ReadModel.PublisherSet.Kinds { get; }`
+  - `System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ReadModel.ViewPublisher> Sadk.Engine.Simulation.ReadModel.PublisherSet.Entities { get; }`
+  - `System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ReadModel.ViewPublisher> Sadk.Engine.Simulation.ReadModel.PublisherSet.Systems { get; }`
+  - `static Sadk.Engine.Simulation.ReadModel.PublisherSet Sadk.Engine.Simulation.ReadModel.PublisherSet.Of(Sadk.Engine.Simulation.SimulationCatalog catalog)`
+- `GridMirror`'s writing side is the driver's too: its constructor and `Apply` are internal, reached through the
+  `GridMirrorControl` made with the copy (unmarked; the driver's `SimHost.MirrorGrids`). The type and its reading members
+  (`Layer<T>`, `Values<T>`, `Mirrors`, `SizeOf`, the `IMapView` members, `Applied`, `PlaneBytes`) stay marked, and
+  `MatchContext.Grids` stays an `IMapView`.
+  - `Sadk.Engine.Simulation.ReadModel.GridMirror.ctor(Sadk.Engine.Simulation.IWorldView live, System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.ReadModel.PublishedGrid> grids)`
+  - `System.Void Sadk.Engine.Simulation.ReadModel.GridMirror.Apply(System.ReadOnlySpan<Sadk.Engine.Simulation.ReadModel.GridPatch> patches)`
+
+Release note: the read model's frames, publishers and grid patches and the grid mirror's writing are the tick driver's; a mod
+that switched a view over, published a frame or patched the mirror by hand asks a question instead.
+
+**Every marked view names its route** (`[Streamed]`, `[Asked]`, `[SimulationOnly]` in `Sadk.Engine.Simulation.ReadModel`;
+docs/remake/mod-api.md §5.3, api-21; additions: no line removed, the view types' lines gained their route).
+
+- Each marked view and query interface of the simulation says how the main thread reads it: streamed (its values come with
+  the tick records: the events, motion samples or grid patches it names), asked (a question reads it on the simulation's
+  thread) or simulation-only. `Repository/ViewRouteTests` fails on a marked view without a route.
+- `modapi.txt` writes an attribute's type and array arguments as `typeof(…)` and a bracketed list (they read as the name of a
+  collection type before). Three lines changed by that alone:
+  - `type sealed class Core.MapEditor.EditorSettings [UserSetting("core.mapeditor.deposits.anyland", Default = true, Description = "Trees and stones on any land", Order = 7, Unlisted = true), UserSetting("core.mapeditor.leftpanel.width", Default = 0, Description = "The object list's width", Order = 9, Unlisted = true), UserSetting("core.mapeditor.look", Default = "game", Choices = System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument], Description = "The editor's look", Order = 8, Unlisted = true), UserSetting("core.mapeditor.recent", Default = "", Description = "The maps opened last", Order = 1, Unlisted = true), UserSetting("core.mapeditor.render.file", Default = "", Description = "Render map: the picture's file", Order = 3, Unlisted = true), UserSetting("core.mapeditor.render.height", Default = 2048, Description = "Render map: height", Order = 5, Unlisted = true), UserSetting("core.mapeditor.render.width", Default = 2048, Description = "Render map: width", Order = 4, Unlisted = true), UserSetting("core.mapeditor.statusfields", Default = "", Description = "The status bar's fields", Order = 2, Unlisted = true), UserSetting("core.mapeditor.toolbar", Default = "horizontal", Description = "Where the icon bar stands", Order = 6, Unlisted = true), UserSetting("core.mapeditor.tools", Default = "", Description = "The editor's view and tool choices", Order = 10, Unlisted = true)]`
+  - `type interface Sadk.Engine.Simulation.IPlayerContactsView [Published(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])]`
+  - `type interface Sadk.Engine.Simulation.ISessionView [Published(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument], Publisher = false)]`
+
+Release note: none for a mod; a mod's view of its own may carry a route, the rule covers the game's views.
+
+**Change streams from the read model's generator** (`[Stream]`, `IStreamValues<T>`, `IStreamSource<T>`, `StreamAnnouncer<T>`,
+`StreamSlot<T>`, `StreamStore<T>`, `StreamDifferential`, `World.Streams`, `World.Stream<T>()`; docs/remake/mod-api.md §5.3,
+api-21; additions, no line removed or changed).
+
+- A `readonly partial record struct` marked `[Stream("name", Kind = …)]` gets its stream members and its change event from
+  the generator; the system that implements `IStreamSource<T>` is its source, which the world binds when it is built and
+  drives after every tick, at the end of its build and after a gap's commands. `StreamStore<T>` keeps the values by id on
+  the main thread from the tick records.
+
+Release note: a mod streams what its interface shows of an entity every frame instead of emitting and mirroring its own
+events by hand (the SDK guide, "Streaming your values").
+
+**core.game's render inputs are change streams** (`SettlerRenderInputs`, `BuildingRenderInputs`, `ShipRenderInputs`,
+docs/remake/mod-api.md §5.3, api-21; source compatible: the events keep their names, parameters and marks).
+
+- The three values are `[Stream]` structs (`settler.renderInputs`, `building.renderInputs`, `ship.renderInputs`) and implement
+  `IStreamValues<T>`; their events `SettlerRenderInputsChanged`, `BuildingRenderInputsChanged` and `ShipRenderInputsChanged`
+  are the generated ones, line for line as before. The settler, village and navy systems are their sources
+  (`IStreamSource<T>`). Six type lines changed by the added interfaces alone:
+  - `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Editing.IEditorSetUp, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
+  - `type sealed class Core.Game.Settlers.SettlerSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.ISettlerWorkView [SaveSection(0, After = "core.game.village"), SimSystem("core.game.settlers", After = "core.game.mapbatch.end")]`
+  - `type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Editing.IEditorSetUp, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]`
+  - `type record struct Sadk.Engine.Simulation.BuildingRenderInputs : System.IEquatable<Sadk.Engine.Simulation.BuildingRenderInputs>`
+  - `type record struct Sadk.Engine.Simulation.SettlerRenderInputs : System.IEquatable<Sadk.Engine.Simulation.SettlerRenderInputs>`
+  - `type record struct Sadk.Engine.Simulation.ShipRenderInputs : System.IEquatable<Sadk.Engine.Simulation.ShipRenderInputs>`
+
+Release note: none for a mod that reads the events; a mod keeps the values by id with a `StreamStore<T>` instead of its own
+copy.
+
+**The builder's finish is a piece; the attack query by id and view; the work views as members** (`Core.Game.Settlers`,
+`Core.Game.AI.Military`, docs/remake/mod-api.md §5.3, §5.8 q5, api-21; source compatible but for `with { Target = … }` on an
+attack query; the old shapes deprecated).
+
+- What becomes of a finished builder is the piece `construction.builder` (`IConstructionBuilder`, `ConstructionBuilderContext`,
+  `CoreGameConstructionBuilder`, `ConstructionNames`). The rule `construction.builderFinished` is deprecated (SADK0006,
+  `BuilderFinishedDeprecation`); a mod's layer of it is asked at the bottom of the piece's stack in its place. Three lines
+  changed by the deprecation alone:
+  - `type abstract class Core.Game.Settlers.BuilderFinishedLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Settlers.IBuilderFinishedRule>, Core.Game.Settlers.IBuilderFinishedRule`
+  - `type record struct Core.Game.Settlers.BuilderFinishedQuery : System.IEquatable<Core.Game.Settlers.BuilderFinishedQuery>`
+  - `type interface Core.Game.Settlers.IBuilderFinishedRule [Slot("construction.builderFinished")]`
+- `AiAttackQuery` is `(Player, TargetId, TargetView, Profile, Ratio)`: the enemy building by its id and `IBuildingView`. The
+  0.3 constructor, `Target` (get-only now) and the four-part deconstruction are deprecated (SADK0007, `AiAttackDeprecation`):
+  - `Core.Game.AI.Military.AiAttackQuery.ctor(System.Int32 Player, Core.Game.Village.Building Target, Sadk.Engine.Content.AiProfileDef Profile, System.Single Ratio)`
+  - `Core.Game.Village.Building Core.Game.AI.Military.AiAttackQuery.Target { get; init; }`
+- `Settler.WorkTarget`, `WorkDeposit`, `WorksAtDeposit`, `WorkAnimSpeed`, `SiteTarget`, `CarrierStreet`, `OpponentPosition`,
+  `PresentInBuilding`, `RenderInputsFollowMovement` and `MarkRenderInputs()` are added: every settler class answers the work
+  views, a mod's `NamedSettler` too (additions).
+
+Release note: a mod derives from `CoreGameConstructionBuilder` for the builder's end, reads `TargetId` and `TargetView` of an
+attack query, and overrides a settler's work views in its own class (migrating-0.4.md, the SADK0006 and SADK0007 warnings).
+
+**The view publication is retired** (`Sadk.Engine.Simulation.ReadModel`, docs/remake/mod-api.md §5.3, §5.8 q4, api-21; the
+maintainer's decision of 2026-12-21; source compatible: what is left of it is deprecated and does nothing).
+
+- A frame carries the standing questions' answers and the session values of its tick, and no view: the snapshots, their
+  publishers and the facade's routes are gone. `[Published]` and `[PublishedOver]` stay for this version without effect
+  (SADK0008, `PublicationDeprecation`); the generator writes nothing for them. Two lines changed by the attribute leaving the
+  engine's two published views:
+  - `type interface Sadk.Engine.Simulation.IPlayerContactsView [Asked(), Published([])]`
+  - `type interface Sadk.Engine.Simulation.ISessionView [Published([], Publisher = false), Streamed([typeof(Sadk.Engine.Simulation.SpeedChanged), typeof(Sadk.Engine.Simulation.NetTickLengthChanged)])]`
+- The generated snapshot and publisher of `IPlayerContactsView` are removed (the classes themselves were never marked; ask
+  the view in a question, as the match's music does):
+  - `override System.Void Sadk.Engine.Simulation.PlayerContactsViewPublisher.Copy(Sadk.Engine.Simulation.IPlayerContactsView live, Sadk.Engine.Simulation.PlayerContactsViewSnapshot into)`
+  - `Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.PlayerContactsViewSnapshot.TribeOf(System.Int32 slot)`
+  - `System.Boolean Sadk.Engine.Simulation.PlayerContactsViewSnapshot.HasSpotted(System.Int32 slot, System.Int32 other)`
+  - `System.Boolean Sadk.Engine.Simulation.PlayerContactsViewSnapshot.IsActive(System.Int32 slot)`
+- Deprecated without effect (SADK0008): `FrameSnapshot` (`CheckFrame` does nothing), `ViewPublisher`,
+  `ViewPublisher<TView, TSnapshot>` and `[ViewPublisher]` (the catalog no longer collects publishers),
+  `IWorldFrame.Publishes` (a default member now) and `WorldFrame.Publishes`, `PublishesKind` (false), `ShownWorld.Routes`,
+  `RoutesAny` (false), `RoutedViews`, `RoutedKinds` (empty). Lines changed by the deprecation alone:
+  - `type abstract class Sadk.Engine.Simulation.ReadModel.FrameSnapshot`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.IWorldFrame.Publishes(System.Type view)`
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.PublishedAttribute : System.Attribute`
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.PublishedOverAttribute : System.Attribute`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.ShownWorld.Routes(System.Type view)`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.ShownWorld.RoutesAny { get; }`
+  - `System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityKind> Sadk.Engine.Simulation.ReadModel.ShownWorld.RoutedKinds { get; }`
+  - `System.Collections.Generic.IReadOnlyList<System.Type> Sadk.Engine.Simulation.ReadModel.ShownWorld.RoutedViews { get; }`
+  - `type abstract class Sadk.Engine.Simulation.ReadModel.ViewPublisher`
+  - `type sealed class Sadk.Engine.Simulation.ReadModel.ViewPublisherAttribute : System.Attribute`
+  - `type abstract class Sadk.Engine.Simulation.ReadModel.ViewPublisher<TView, TSnapshot> : Sadk.Engine.Simulation.ReadModel.ViewPublisher`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.WorldFrame.Publishes(System.Type view)`
+  - `System.Boolean Sadk.Engine.Simulation.ReadModel.WorldFrame.PublishesKind(Sadk.Engine.Simulation.EntityKind kind)`
+
+Release note: views are no longer published to the main thread's frames. What a mod draws of its state comes with the
+records (its events, a change stream, `[Stream]`), what its interface reads is asked (`IWorldQuery<T>`); take `[Published]`
+and `[PublishedOver]` off its view interfaces (migrating-0.4.md, the SADK0008 warning).
+
+**A system is told when its world is dropped** (`SimSystem.OnWorldDropped`, `World.Drop`, `World.Dropped`; docs/remake/mod-api.md
+M4, api-8; additions, no line removed or changed).
+
+- The owner of a world lets it go once: the tick driver when it is disposed (the match's close, a world replaced by a resync
+  or a load, the debug world, replays and the headless commands), after its simulation thread stopped; a world whose build
+  fails drops the systems it made. Each system's `OnWorldDropped` runs once per world, on the thread that drops it, in the
+  reverse of the tick order; a world that is kept is never told. No tick runs on a dropped world.
+- The map editor drops its worlds too (`Core.MapEditor.EditorWorldDrops`, `Core.MapEditor.IHoldsWorlds`, new): a world is
+  kept while an open view's session, the session put aside for the next view or a step of their history holds it, and dropped
+  when none does; Collect's copy is dropped when an edit overtakes it and when the editor closes.
+- Changed, no break: `type sealed class Core.MapEditor.Resize.ResizeStep : Core.MapEditor.IHistoryStep` implements
+  `Core.MapEditor.IHoldsWorlds` (its worlds before and after the resize).
+
+Release note: a mod's system that holds something outside the world (a native buffer, a subscription to something that
+outlives the match) lets go of it in `OnWorldDropped`, in a match and in the map editor alike. A mod's own history step
+that keeps a session of its own (as a resize does) names its worlds through `IHoldsWorlds`, so the editor keeps them while
+the step can be undone or redone.
+
 **The computer player's profile by the rule `ai.profile`** (`Core.Game`, `Core.Game.AI`, docs/remake/mod-api.md api-32; source
 compatible but for a named argument).
 
@@ -33,16 +283,21 @@ compatible).
 
 Release note: a mod's building that is the computer players' mine is built as a mine for its goods, not as a normal producer.
 
-**A fall credited once** (`Sadk.Engine.Simulation`, `Core.Game.Military`, docs/known-bugs.md "Bugs of the original that core.game
-fixes"; the event was added within 0.4.0).
+**Services between systems by name** (`Sadk.Engine.Simulation`, `Core.Game.Settlers`, `Core.Game.Village`, `Core.Game.Military`,
+`Core.Game.Navy`, `Core.Game.Sacrifices`, `Core.Game.Transport`; docs/remake/mod-api.md M2; source compatible, a change of
+which system serves a side).
 
-- Removed: `SoldierKilled.Overkill`, so the record's constructor changed:
-  `Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer, System.Boolean Overkill)`
-  and `System.Boolean Sadk.Engine.Simulation.SoldierKilled.Overkill { get; init; }`. Instead: the constructor without it.
-  `StrikeRules.TakeDamage` credits a kill and announces `SoldierKilled` only for the hit that takes a soldier's last life point;
-  a hit on a soldier down already shows only as its `SoldierLifeChanged`.
+- The sides one system offers the others carry `[Service("area.side")]`, and every system asks `World.Service<T>()` once at
+  its start. A side was the first system in tick order that implemented it; it is now the implementer of the mod loaded
+  last, core.game's first. A mod's system that implements a side therefore serves it wherever it stands in the tick (before:
+  only one ordered before core.game's), and reaches core.game's with `World.ServiceBelow<T>(this)`. The two marked lines that
+  gained the attribute: `type interface Core.Game.Military.IMilitarySacrifices` and
+  `type interface Core.Game.Settlers.ISettlerHomes`; the other service interfaces are marked from 0.4 (added).
+- `PlaceBuilding` asks the one service `village.animalRemover` per footprint cell instead of every system that implements
+  `IAnimalRemover`.
 
-Release note: a soldier felled by one arrow is no longer counted as killed again by a second arrow of the same moment.
+Release note: a mod's system that implements one of the base game's service interfaces now takes that service over, and can
+pass on to the base game's.
 
 **A mod's grid layers in the map file** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md api-15; no line removed or changed).
 
@@ -118,17 +373,6 @@ brings or replaces a cheat and shows its own section's objects in the map editor
 
 Release note: a mod keeps per-cell state of the map in a grid layer it declares by name; the game saves it, keeps it in
 lockstep, sends its changes to the interface and lets the interface read it by name, as the map's own grids.
-
-**A waiting order announced once per spell** (`Core.Game.Village`, docs/remake/mod-api.md M5, api-27; `OrderUnserved` is new in
-0.4.0, so no released mod used the removed lines).
-
-- `Core.Game.Village.OrderUnserved.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, System.Int32 Orders)`
-  becomes `OrderUnserved(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node)`: one event per order,
-  once when it begins to wait without a supplier, instead of one per node at every visit.
-- `System.Int32 Core.Game.Village.OrderUnserved.Orders { get; init; }`: gone; the waiting orders are
-  `VillageSystem.UnservedOrders`, and `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) ends a spell.
-
-Release note: a mod hears when a settler order starts and stops waiting for a supplier, once each.
 
 **The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
 that declares its panels in `intents.xml`, which all of the shipped mods do).
@@ -208,6 +452,11 @@ M2, api-37; the audio was not marked before 0.4.0, so a mod built against 0.3 th
 - Changed within 0.4.0 (the line was never released): `Sadk.Presentation.Audio.AudioRules.ctor(Sadk.Presentation.Audio.IAudibleRule audible)`
   takes all five rules, `AudioRules(IAudibleRule, IEmitterTargetRule, IDuckingRule, ITrackPickRule, IBattleMusicRule)`; a mod
   does not build one, it asks `SoundSystem.Rules` or `AudioRules.From`.
+- Changed within 0.4.0 (the line was never released):
+  `static System.Collections.Generic.Dictionary<Sadk.Engine.Content.SoundType, System.String> Sadk.Presentation.Audio.AudioBuses.ByType { get; }`
+  is the registry `AudioBuses.Routes` (an entry by the type's name, the bus's name its value, gone with its registration)
+  over the original's table `AudioBuses.Base`; a mod of 0.3 that wrote into `ByType` registers its route instead
+  (`ctx.Register(AudioBuses.Routes, nameof(SoundType.Gui), "MyMod.Interface")`).
 - Unmarked, changed: `SoundSystem(SoundLibrary, ISoundOutput, Random?)` takes the set's rules,
   `SoundSystem(SoundLibrary, ISoundOutput, AudioRules, Random?)` (`AudioRules.None` without a set); the event
   `SoundSystem.Started` (`player, id, entry` as strings and ids) is `SoundSystem.OnStarted(Action<SoundStarted>)`, and a mod
@@ -243,6 +492,53 @@ the marked surface removed, a mod built against 0.3 compiles unchanged).
 
 Release note: a setting may have a value per player slot (`[SlotSetting]`): its values are the match set-up's, a property
 takes them as an `IReadOnlyList<T>` by slot, and a set-up without them keeps its bytes.
+
+**A catalog's own settings, a slot setting of a registry kind's entries, core.game's AI profile per slot, the slot column's
+opener** (`SimulationCatalog.Build`, `SlotSettingAttribute.Entries`, `.ComputerOnly`, `ISetupChoice`, `SetupChoices`,
+`core.game.aiProfile`, docs/remake/mods.md §6.2; a match at the defaults keeps its identity, set-up bytes and checksum).
+
+- Changed within 0.4.0 (the line was never released):
+  `Core.Game.Rendering.FreeGame.SlotColumn.ctor(Sadk.Engine.Mods.ModSettings settings, System.Func<System.String, System.Boolean> hasText)`,
+  `static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.FreeGame.SlotColumn.ItemOf(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText)`
+  and `static System.Func<System.String, System.String, System.Boolean> Core.Game.Rendering.FreeGame.SlotColumn.Accepts(Sadk.Engine.Mods.ModSettings settings)`
+  take an optional `Sadk.Engine.Registry.Registry? registry = null` last (a setting of a registry kind's entries lists them
+  and is checked against them);
+  `System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Show(System.Boolean visible, System.Boolean editable)` takes
+  `System.Boolean computer = false` last (a setting for computers only stands in a computer's row alone).
+- Changed, no break: `type class Sadk.Engine.Content.AiProfileDef : Sadk.Engine.Registry.Def` implements
+  `Sadk.Engine.Registry.ISetupChoice` (new in 0.4.0) and has `Title` and `Offered` (new, presentation fields).
+- Added: `SlotSettingAttribute.Entries`, `.ComputerOnly`, `SettingDescriptor.Entries`, `.ComputerOnly`, `ISetupChoice`,
+  `SetupChoices`, `AiProfileQuery.Chosen`, `ComputerPlayerSystem.ChosenProfiles`, `SlotColumn.Places`, `.Shows`,
+  `.InColumn`, `.MoreName`, `.PanelName`, `.MoreText`, `SlotColumnPlace.MoreTemplate`, `.PanelTemplate`,
+  `SlotColumnRow.Items`, `.Places`, `.Spacing`, `.PopupLayer`, `.Rest`, `.Open`, `.ToggleRest`, `SettingDescriptor.AppliesTo`,
+  `MatchSlot.Applicable`, `MatchSettings.SlotDeclaration`; unmarked: `NetSessionOptions.SlotSetting`, `FreeGameSetup.SlotSetting`.
+- Behaviour, no line changed: a slot holds only the values whose setting applies to its kind (`SettingDescriptor.AppliesTo`:
+  a setting for computers only a computer's slot alone). The free game drops the others where a row's kind changes, a room's
+  host before its description goes out, a room's set-up and a world's set-up hold none; a world leaves a stale one of an
+  older room or save out without a warning, so its set-up, its saves and its identity are the plain set-up's.
+- Behaviour, no line changed: `SimulationCatalog.Build` declares the attribute settings of its sources into the settings it
+  is given, or into new ones (`ModSettings.DeclareMod`, each class once per mod): a catalog built without a mod set's
+  settings takes them at their defaults where it refused a setting property before, and a setting a source declares twice is
+  its error. `ModSettings.DeclareMod` over classes passes over a class it declared for the mod before.
+- Behaviour, no line changed: `CoreGameAiProfile` plays the set-up's choice for the slot (`AiProfileQuery.Chosen`), else the
+  level's profile as before.
+- Changed within 0.4.0 (the line was never released):
+  `System.Collections.Generic.IReadOnlyList<System.String> Core.Game.AI.ComputerPlayerSystem.ChosenProfiles { get; set; } [SlotSetting("aiProfile", Entries = "aiProfile", ComputerOnly = true, Default = "", Description = "AI profile")]`
+  is `Unlisted = true`: the setting stands in no slot column; the set-ups' difficulty list sets it (the levels, then every
+  offered AI profile that is no level, `AiProfileDef.Offered`; the campaign's three are not offered, core.game's
+  `defs/ai-levels.xml`). The world plays a stored value as before, a map script any profile.
+- Behaviour, no line changed: the rows' type combo chooses who sits there (`FreeGameSetup.AiEntry`, `!core.game.ai`) and a
+  computer's row its difficulty in a list of its own (`PlayerDifficulty`, core.game's `patches/ai-difficulty.xml`; unmarked:
+  `AiDifficulties`, `FreeGameSetup.Difficulties`, `.SetDifficulty`, `.DifficultyEntry`, `.ShowsDifficulty`); the slot column
+  stands below it with two places (`patches/slot-settings.xml`). The free game's team button reaches a team per row that
+  plays, as a room's does, and a team without an emblem shows its number in both set-ups (unmarked: `TeamEmblems`, core.game's
+  `visuals/team-emblems.xml`; `FreeGameSetup.MaxTeam` and `RoomRows.TeamIcons`, `.TeamLook` removed). A room's host refuses a
+  computer's level or AI profile the set-ups do not offer (unmarked: `NetSessionOptions.AcceptAiLevel`,
+  `.AcceptComputerValue`).
+
+Release note: a computer seat's difficulty is chosen in the free game's and a room's rows, one list of the levels and every AI
+profile a mod adds (a mod withdraws its own with `Offered="false"`); a slot setting may offer a registry kind's entries and be
+for computers only; the free game's teams reach a team per player.
 
 **The game's analyzers in the SDK** (`sdk/analyzers/Sadk.Analyzers.dll`, docs/remake/mods.md §6.2; no line of the marked
 surface changed).
@@ -320,6 +616,166 @@ docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built a
 Release note: the match's base parts and the consumers of its tick records are named, ordered registry entries; a mod
 replaces one, leaves it out or puts its own between two (`BaseMatchParts`, `BaseRecordConsumers`).
 
+**The renderer's feeds as record consumers of their own, what they keep as services** (`BaseFeeds`, `WorldFeeds`,
+docs/remake/mod-api.md §5.5, api-23; a mod built against 0.3 compiles unchanged unless it set a layer's `Source`).
+
+- Changed within 0.4.0 (the line was never released): `const System.String Core.Game.Rendering.BaseRecordConsumers.Feeds = "core.game.feeds"`
+  and `const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Feeds = 600`: the one consumer of the feeds is one
+  per feed (`BaseFeeds`, `core.game.feeds.objects` 600 to `core.game.feeds.buoyFires` 665); name the feed to go before or
+  after (`after: BaseFeeds.Buildings`).
+- Unmarked, changed: `BuildingLayer.Source` and `StreetLayer.Source` are `AddSource(source)`, a list of sources each
+  disposed to take it away; `WorldFeeds.InstallEffects` returns the effects' consumer (`FeedEntry`) for the part to register,
+  `WorldFeeds.Apply` runs the feeds in their order outside a match, `WorldFeeds.Offer` registers them in a match.
+- Marked from 0.4.0 on: the layers' sources (`IBuildingSource`, `IBuildingSink`, `BuildingSpawn`, `RemainsSpawn`,
+  `BuildingState`, `BuildingUpgrade`, `BuildingExit`, `IStreetSource`, `IStreetSink`, `StreetSpawn`, `DoorPathSpawn`),
+  `BuildingLayer.AddSource`, `StreetLayer.AddSource`.
+- Added: `BaseFeeds`, `IBuildingInputs`, `ISettlerInputs`, `IShipInputs` (the match's services), `MatchStreams`, the engine's
+  `IStreamStore<T>`.
+- Changed, no break: `type sealed class Sadk.Engine.Simulation.ReadModel.StreamStore<T>` implements
+  `Sadk.Engine.Simulation.ReadModel.IStreamStore<T>` (new in 0.4.0, the line was never released).
+- Behaviour, no line changed: a record's events reach the feeds feed by feed where one consumer handed each event to every
+  feed in turn (each layer's calls keep their order); the frame profile names the feeds `core.game.feeds.<name>` (they were
+  `feeds.<name>` inside `core.game.feeds`); the building and street layers take their sources once the mods' match services
+  are put over the match's, so a service over `IBuildingSource` is what they draw from.
+
+Release note: each of the renderer's feeds is a named record consumer a mod goes between, wraps or replaces; what they keep
+of the records (a building's, settler's or ship's render inputs) is the match's service, and the building and street layers
+draw from sources a mod adds or wraps.
+
+**Looks as documents keyed by kind** (docs/remake/mod-api.md api-35, M12; a mod that names no class below builds
+unchanged).
+
+- Added: `StreetLook`, `StreetLooks` (`visuals/streets.xml`: a street kind's look by its name, `<Default>`; the original's
+  four as `StreetLooks.Original`), `StreetLookTable` (a street number's look through the match's kinds);
+  `BorderPostLook`, `BorderLooks` (`visuals/borders.xml`: the land and water posts' model, shader and height).
+- Unmarked, changed: `MapObjectVisuals.BorderLand` and `.BorderWater` are gone with `<Border land water>` of
+  `visuals/map-objects.xml` (the posts' models are `<Post kind model>` in `visuals/borders.xml`), and the constants
+  `BorderLayer.OriginalLand`, `.OriginalWater`, `.LandShader`, `.WaterShader` with them (`BorderLooks.Original`);
+  `FlagNodes.Add` takes whether the street is paved instead of its number; `TerrainTypes.Get` gives the default type for a
+  number the table lacks (`Has` tells an entry of its own); `MapData.StreetKinds`, `SimulationStreets.Kinds`,
+  `CharacterEvasion.StreetLooks` and `CarrierBoats.StreetLooks` added.
+- Behaviour: a building or remains type without a descriptor is drawn with the same tribe's descriptor of
+  `visuals/buildings.xml <Default building ruin>` (the depot, the small ruin) and reported, where it was left out; a
+  ground pattern whose type the table lacks is drawn with `shaders/terrain/types.xml <Default type>` (plain), where it
+  was left out; a street of a mod's kind draws by its look (a land street without one, as before).
+
+Release note: how a street kind and a border post look is a presentation document a mod patches; a building, a street or
+a texture whose look is missing is drawn with a default look and named in the report instead of left out.
+
+**The minimap's parts, the exploration source and the flag by soldier kind** (docs/remake/mod-api.md api-35, M12; a mod
+that makes no military flag state builds unchanged).
+
+- `Core.Game.Rendering.Buildings.MilitaryFlagState.ctor(System.Boolean Active, System.Int32 Soldiers, System.Boolean Bow, System.Boolean Military, System.Int32 Zone)`
+  Now `MilitaryFlagState(bool Active, int Soldiers, int SoldierKind, bool Military, int Zone)`: the flag names the soldier
+  kind (0 sword, 1 bow, a mod's further kinds) instead of whether it is not the sword.
+- `System.Boolean Core.Game.Rendering.Buildings.MilitaryFlagState.Bow { get; init; }`
+  Now `SoldierKind { get; init; }`: `Bow: true` is `SoldierKind: 1`.
+- Added: `MinimapContributors` (the registry `core.game.minimapContributors` of the minimap's parts by name and order, the
+  base game's seven), `IMinimapContributor`, `MinimapContext`; `MinimapSource` marked; `MinimapSymbols.TypeOf`, `Add` and
+  `Remove` by name; `IExplorationSource` (the map's exploration source, a service of the map) with the base game's
+  `ViewerExploration`; `IFogOfWar.Suspend` (a default that does nothing; `FogOfWarLayer` implements it).
+- Unmarked, changed: `BuildingRules.FlagMesh` takes the building looks (`visuals/buildings.xml`, whose
+  `<MilitaryFlags>` gives each soldier kind its meshes, `<Kind number>` a further one's, `<Default kind>` the flag of a kind
+  without meshes: `BuildingLooks.FlagKinds`, `.DefaultFlagKind`, `.FlagKind`); `MinimapPixels.PaintTerritory` takes the
+  exploration as a function; `MinimapView` builds its pictures and symbols from the registry (`Parts`, `Context`; its
+  `Overview` is the picture part's, `MinimapPicture.Overview`); `MapChangeRelay.Copies`.
+- Behaviour: a soldier kind past the base game's two shows the default kind's flag (the swords') instead of the bowmen's; a
+  mod's `<symbol>` in `mapSymbols.xml` without a `type` is numbered after the document's largest; what the fog, the
+  minimap, the hover tip and the harbour's effect show explored is the map's exploration source, which a mod wraps.
+
+Release note: the minimap's pictures and symbols are parts a mod adds to, replaces or wraps by name; what the local player
+is shown explored is one source the fog, the minimap and the hover tip read, which a mod wraps; a soldier kind's flag comes
+from the building looks.
+
+**Shader globals, the map layers' order and the map's environment through the registries** (docs/remake/mod-api.md
+api-35, M11, M12; a mod that declared no shader global and implements no `IMapEnvironment` builds unchanged).
+
+- `static System.IDisposable Sadk.Presentation.Rendering.RenderGlobals.Declare(System.String name, Godot.RenderingServer+GlobalShaderParameterType type, Godot.Variant value)`
+  Removed (decision 6 of 0.4.0: a static registration breaks without a shim): a global is an entry of
+  `RenderGlobals.Registry` (`engine.shaderGlobals`: a `ShaderGlobal(type, default)` by name) that goes with its owner.
+  Instead of `ctx.Own(RenderGlobals.Declare(name, type, value))` write
+  `ctx.Register(RenderGlobals.Registry, name, new ShaderGlobal(type, value))`, or `RenderGlobals.Register(ctx.Registrar,
+  globals)` for a list of `RenderGlobals.Global`; `RenderGlobals.Set` is unchanged.
+- `System.Boolean Core.Game.Rendering.IMapEnvironment.ShowAll { get; }`
+  Now `{ get; set; }`: the map editor sets it on the map's environment, whoever serves it. A class implementing
+  `IMapEnvironment` adds the setter.
+- `Core.Game.Rendering.MapEnvironmentLayer? Core.MapEditor.EnvironmentView.EnvironmentLayer { get; }`
+  Now `IMapEnvironment? Environment { get; }`: the map view's environment service (core.game's layer, a mod's, or a wrap
+  of either), not core.game's class.
+- Added: `RenderGlobals.Registry`, `ShaderGlobal`, `RenderGlobals.Global`, `RenderGlobals.Register`,
+  `OriginalLobbyMaterials.Globals` (the lobby village's), `RenderGlobals.Set` marked (unmarked: `ShaderGlobalServer`, what
+  keeps Godot's rendering server to the declarations of the scopes the game hands it, the process's and the mod set's);
+  `RegistryKey.Conflict` (a registration the key refuses beside the one below, left out and reported with both
+  owners: a second declaration of a global with another type), `Registry.Problems`, `RegistrySet.Problems()`;
+  `RegistryAnchors` and `RegistryKey.Anchors` (`Constraints`: an entry's `after:` and `before:` are constraints of the
+  order, the world layers' registries use them); `WorldLayerAttribute.After` and `.Before`, an optional
+  `RegistryEntryAttribute.Order` (`GivenOrder`); `MapLayers.Fog` … `MapLayers.BuildOverlay` (the names of core.game's
+  fifteen layers), `RendererMod.RegisterGlobals`, `RendererMod.RegisterLayers`; `IMapEnvironment.Current`, `.Hour`, `.Probe`,
+  `.NoFog`, `.Preview`, `.HourShown` and `.Refresh()` (defaults that read nothing and ignore what is set), `EnvValues` marked.
+- Behaviour: a world layer's `after:` or `before:` is a constraint of the order. A layer without an order of its own stands
+  right beside the layer it names, as before; one with an order stays at it when that keeps the constraint (it was moved
+  beside the named layer whatever its order) and else moves just past the named layer. A constraint naming a layer nobody
+  registers, and the constraints of a cycle, are left out and reported with the owners (the renderer's report, the game's
+  log `mods: registry …`); the layer stands at its order. The base game's order is unchanged. In every registry an anchor
+  nobody registers is reported the same way.
+
+Release note: a mod's shader globals are registrations that go with it, and two mods that declare a global with different
+types are both named; a mod's map layer is placed after or before a named layer instead of by a guessed number; the map
+editor's environment controls steer whatever serves the map's environment, a mod's too.
+
+**Render classes and clip event kinds by registration** (docs/remake/mod-api.md api-35; a mod that registered a character
+family resolver builds again with a class).
+
+- `static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?>> Core.Game.Rendering.Characters.CharacterFamilies.Registry`
+  Now `RegistryKey<CharacterClass>`: a family's entry is its render class, which resolves a type's visual (`Resolve`) and
+  gives the flags the renderer and the interface read instead of the family's name (`FollowsGround`, `ProfessionOf`,
+  `Pick`, `RadiusShare`, `Prepared`). The base game's four are `CoreGameSettlerClass`, `CoreGameOxClass`,
+  `CoreGameAnimalClass` and `CoreGameShipClass`; derive from one to change a flag. `CharacterFamilies.ClassOf(family)`
+  reads the class in the current scope.
+- Added: `ClipEventKinds` (the registry `core.game.clipEventKinds` of the clip event kinds by element name, the base game's
+  `Sound` and `Particle`), `ClipEventKind`, `ClipEventContext`, `CoreGameSoundEvent`, `CoreGameParticleEvent`; `ClipEvent`,
+  `ClipEventRunner`, `ClipPlace`, `IClipPlaces`, `ClipParticleEvent`, `ClipSoundEvent`, `WorldSounds` marked; `AnimationEvent` marked with
+  `Attributes` (every attribute of the event's element); `BuildingClip` marked, with its `Name` and `Door`, and
+  `IBuildingPlaces.PlayClip` (a type's clip by its name); `CharacterClass`, `CharacterPick`, `CharacterFamily`,
+  `CharacterSpec`, `CharacterPose`, `CharacterRecord.Class`, `.Profession`, `.FollowsGround`; `MapRenderer` and the effect
+  and model classes (`PfxFile`, `PfxJson`, `PfxCurve`, `PfxRenderer`, `SadkModel` and its parts, `ModelAsset`,
+  `ModelLoader`).
+- Changed within 0.4.0 (the lines were never released): an event's place is an `IClipPlaces` with the model's `owner` and
+  `slot` key in place of a function (`Make(context, e, places, owner, slot)`; `places.PlaceOf(owner, slot)` is its place now),
+  and `ClipEventRunner.Of` always takes a `ClipEventContext`:
+  `Core.Game.Rendering.Audio.ClipSoundEvent.ctor(Core.Game.Rendering.Audio.WorldSounds sounds, System.Single start, System.Single duration, System.Int32 sound, System.Func<Godot.Vector3?> where)`,
+  `Core.Game.Rendering.Clips.ClipParticleEvent.ctor(Core.Game.Rendering.Particles.IParticles particles, Sadk.Formats.Settings.AnimationEvent e, System.Func<Core.Game.Rendering.Clips.ClipPlace?> place)`,
+  `abstract Core.Game.Rendering.Clips.ClipEvent? Core.Game.Rendering.Clips.ClipEventKind.Make(Core.Game.Rendering.Clips.ClipEventContext context, Sadk.Formats.Settings.AnimationEvent e, System.Func<Core.Game.Rendering.Clips.ClipPlace?> place)`,
+  `override Core.Game.Rendering.Clips.ClipEvent? Core.Game.Rendering.Clips.CoreGameParticleEvent.Make(Core.Game.Rendering.Clips.ClipEventContext context, Sadk.Formats.Settings.AnimationEvent e, System.Func<Core.Game.Rendering.Clips.ClipPlace?> place)`,
+  `override Core.Game.Rendering.Clips.ClipEvent? Core.Game.Rendering.Clips.CoreGameSoundEvent.Make(Core.Game.Rendering.Clips.ClipEventContext context, Sadk.Formats.Settings.AnimationEvent e, System.Func<Core.Game.Rendering.Clips.ClipPlace?> place)`,
+  `static Core.Game.Rendering.Clips.ClipEventRunner? Core.Game.Rendering.Clips.ClipEventRunner.Of(System.Collections.Generic.IEnumerable<Sadk.Formats.Settings.AnimationEvent> list, Core.Game.Rendering.Audio.WorldSounds? sounds, Core.Game.Rendering.Particles.IParticles? particles, System.Func<System.String?, System.Func<Core.Game.Rendering.Clips.ClipPlace?>> placeOf)`
+- Unmarked, changed: `CharacterSpec.Profession` and `.FollowGround` are null unless set (the family's class gives them;
+  `CharacterRecord` holds the ones in use); `ClipEventRunner.Of` takes a `ClipEventContext`; `BuildingDescriptor` holds its
+  clips by name (`Clips`, `Clip(name)`; `DoorOpen`, `DoorClose` and `Working` read from it).
+
+Release note: a mod adds a kind of clip event (an element of a clip in `buildings.xml` or an animation list, made into an
+event by its kind), a character family with its own render class, and clips of a building type by any name, which it plays
+through `IBuildingPlaces.PlayClip`; the base game's entries are replaced or wrapped by their names.
+
+**Components on screen: a component's command names its holder** (`ComponentAction` version 2, the row kinds, the player's
+and the world's panels, docs/remake/mod-api.md §5.6; a mod built against 0.3 compiles and runs unchanged).
+
+- `type sealed record Core.Game.Village.ComponentAction : Sadk.Engine.Simulation.IGameCommand, System.IEquatable<Core.Game.Village.ComponentAction> [GameCommand("core.game.componentaction")]`
+  Now `[GameCommand("core.game.componentaction", Version = 2)]` with a fourth field `Kind` (the holder's kind, `""` for
+  an entity whose kind the world knows). The three-field constructor stays and means what it meant (an entity's
+  component); `ComponentAction.Of(holder, component, action)` names a player's or the world's holder, `Holder` reads it
+  back. A command log or replay of version 1 reads as before (its commands with `Kind` `""`).
+- Added: `ComponentRows` (the registry `core.game.componentRows` of the row kinds by record type), `ComponentRowKind`,
+  `ComponentRowPlace`; `ComponentPanelModel`, `ComponentSectionsQuery`, `ComponentPresenceQuery`; the HUD's
+  `IComponentPanelHud` and `ComponentPanelBody`; `InfoBoxPart.Holder` (the info box's sections are any selected
+  entity's, not only a building's).
+- Unmarked, changed: `ComponentSectionsView.Build` takes the holder and a good's picture instead of the info box view;
+  `Refresh` takes the sections alone.
+
+Release note: a component's section shows wherever its holder is shown: an entity's in its info box (a building's, a
+ship's, a flag's, a street's), a player's in the panel of the top bar's new button, the world's beside the quest log; its
+buttons send the component's command for that holder, and a mod draws rows of its own kinds.
+
 **One event dispatcher, delivery to base types** (`EventDispatcher`, design-principles §4.5; source compatible unless a
 handler of a base event relied on not seeing the derived ones; a mod built against 0.3 is built again).
 
@@ -358,19 +814,19 @@ on building types and reads them with `building.Component<T>(name)` compiles unc
   building types); `ComponentAction` reaches the component of any entity; a saved building component whose name the
   building's type does not list is kept as attached by an operation when its type is registered (before: skipped with a
   warning).
-- The shipped mods' saves: their per-entity and per-player tables are components now, so a save of 0.3 made with one of
-  them loads with a warning and without that state: Archery's wounds (the system `archery.wounds` is gone), Guild's planks
-  per sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent
-  ships, defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only
-  views now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`); a builder promised by
-  BuilderProfession before the save walks home as a plain builder (his promise was his look). The base game's saves are
-  unchanged.
+- The shipped mods' saves: their per-entity and per-player tables are components now. A save of 0.3 is read into them
+  (`ISaveUpgrade`, a class of each mod's): Archery's wounds (the system `archery.wounds` is gone), Guild's planks per
+  sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent ships,
+  defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only views
+  now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`). Only a builder promised by
+  BuilderProfession before the save walks home as a plain builder: his promise was his look, which a save does not hold.
+  The base game's saves are unchanged. Your own mod's section of a system you removed or turned into components is
+  dropped, and the player told of it, unless an `ISaveUpgrade` of yours reads it.
 - The shipped mods' behaviour: Archery's wounds stay with a settler through a change of profession (before: a settler's
   type change healed them). The others behave as before.
 
-Release note: mods keep state on any entity, a player or the match as components (`World.Components`); a save made with
-Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession or Hill under 0.3 loads without those mods' per-entity and
-per-player state.
+Release note: mods keep state on any entity, a player or the match as components (`World.Components`); what the shipped
+mods kept in a save made under 0.3 is read into them.
 
 **Mod states by name** (`ModState`, `ModStates`; mods.md §14.2): a state of a mod's own in a base game's state machine is
 declared by name and numbered by it, the same in every load order; the numbered constants go (a clean break).
@@ -386,12 +842,12 @@ declared by name and numbered by it, the same in every load order; the numbered 
   `when` (a `ModState` is no constant). `ModStates.First` (0x100) is the lowest number of a mod state,
   `ModStates.IsModState(state)` tells one. The load refuses one state name in two mods.
 - The shipped mods' saves: a save of 0.3 with a ship or settler in a mod's state (Fleet's docked ship, NavalCombatFix's
-  pickup and invasion, a herald walking or calling) holds the old number, which no handler knows in 0.4: that ship or
-  settler stands in an unknown state. The base game's saves are unchanged.
+  pickup and invasion, a herald walking or calling) holds the old number (0x100 and up), which an `ISaveUpgrade` of the
+  mod turns into the named state. A mod of yours with numbered states does the same, or its ships and settlers stand in
+  a state nothing drives. The base game's saves are unchanged.
 
-Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; a save made under
-0.3 with a ship docked by Fleet, a NavalCombatFix pickup or invasion under way, or a herald loads with those in a state
-nothing drives.
+Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; ships and settlers
+in a shipped mod's state in a save made under 0.3 go on in it.
 
 The breaks below are in the game since the release 0.3.3, which came out ahead of 0.4.0 (the maintainer's decision: 0.4.0
 is the reworked mod API) and named them in its notes. A mod that asks for `^0.3` loads in 0.3.3 and is changed where it
@@ -639,8 +1095,8 @@ questions; the game switched the view over to no frame, so its copy had no reade
 - `override System.Void Sadk.Engine.Simulation.BuildingViewPublisher.Copy(Sadk.Engine.Simulation.IBuildingView live, Sadk.Engine.Simulation.BuildingViewSnapshot into)`
   Removed with the generated `BuildingViewPublisher` and `BuildingViewSnapshot`; a frame holds no building.
 
-Release note: a frame of the read model no longer holds the buildings; `ShownWorld.SwitchOver(typeof(IBuildingView))` finds
-no publisher. A mod reads them through a question or keeps them from the tick records.
+Release note: a frame of the read model no longer holds the buildings; switching `IBuildingView` over finds no publisher. A
+mod reads them through a question or keeps them from the tick records.
 
 **The military flag from the tick records** (pattern 3, docs/remake/sim-boundary.md §4.4: the buildings are drawn from what
 each tick sends, so a flag provider is asked when a building's render inputs change, not per frame with the live world).
@@ -662,14 +1118,13 @@ reads" and "The facade"; a change of behaviour, no signature changed).
 - `Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.MatchContext.World { get; init; }`
   While the match's simulation thread runs, the world a part is given answers the match's fixed values (`Setup`, `Rules`,
   `MatchSettings`, `Registry`, `Config<T>`), the grid mirror (`Map`), the shown tick and session values. `View<T>()`,
-  `TryGet<T>` and `Query` for anything that is not published throw an `InvalidOperationException` naming the replacement;
+  `TryGet<T>` and `Query` throw an `InvalidOperationException` naming the replacement;
   at the handoff of 0.3 they read the live world. Use `MatchContext.Players` (the roster), `MatchContext.MapInfo`,
   `MatchContext.Events`, or ask: `MatchContext.Ask(world => …, answer => …)`, `MatchContext.Ask(query, answer => …)`,
-  `MenuSelection.Ask` in a selection action, a standing `ISimHost.Watch` / `WatchedAnswer<TQuery, TResult>`. Without a
+  `MenuSelection.Ask` in a selection action, a standing `MatchContext.Watch` / `WatchedAnswer<TQuery, TResult>`. Without a
   simulation thread (`thread=false`, the map editor, a test's host) the reads are live as before and a question is
   answered at once.
-  `ISimHost.World` (off the marked surface; a mod reaches it through `SimDriver.Host`) is the same facade, with the same
-  rule.
+  `IMatchHost.World` (the context's `Host`) is the same facade, with the same rule.
 
 Release note: a match part, a HUD widget or a tool of a mod that read the world's views on the main thread asks a question
 instead (the SDK guide, "What a part reads of the world"); a read that is left throws and names what to use. Code of a mod
@@ -683,10 +1138,10 @@ line of the marked surface changed).
   Unchanged in form. The hold is a request to the simulation thread now: the ticks stop at that thread's next service
   point, so a tick that runs when the hold is set still ends, and one that became due meanwhile may run.
 
-A command submitted from the main thread (`ISimHost.Submit`, off the marked surface) no longer runs inside the call while
+A command submitted from the main thread (`MatchContext.Submit`, `IMatchHost.Submit`) no longer runs inside the call while
 the simulation thread runs: it is posted and runs between two ticks; its result comes as `CommandResolved` with a later
 frame, or from `SimHost.Post`'s ticket. `ISimHost.BeginDraw` and `EndDraw` (off the marked surface) are gone, with the
-handoff they marked; `ISimHost.SetPaused` and `SetHeld` are the pause and the hold.
+handoff they marked; `ISimHost.SetPaused` and `SetHeld` (the driver's) are the pause and the hold.
 
 Release note: a mod's command does not take effect inside `Submit` any more; a part that read the result right after
 submitting waits for the command's `CommandResolved` event instead.
@@ -1464,3 +1919,33 @@ and shoots with it from a building at a cell (`ProjectileList.ShootAt(source, ce
 
 Release note: a mod adds what a chest gives (`IChestContent`, `ChestContentKind`, an id of 2 or more) and places a chest with
 it (`ChestSystem.AddChest(name, cell)`).
+
+**The shipped mod sadk-mcp is retired** (the maintainer's decision of 2026-12-21; no line of the marked surface removed or
+changed).
+
+- The MCP server for AI players (`sadk-mcp`, `src/Mods/SadkMcp`) no longer ships with the game, and an update removes it from
+  the game folder's `mods/` (`GameInstall.RetiredMods`). An unattended run of the game goes through a `--script` flow
+  (`docs/development.md` "Game"); a tool that holds the match between its steps sets the driver node's `Hold`
+  (`SimDriver.Hold`, marked as before).
+
+Release note: the mod sadk-mcp is gone; unattended runs use the game's `--script` flows.
+
+**What the shipped mods use is marked** (docs/remake/mod-api.md M14; additions to the marked surface, source compatible: no
+marked line removed or changed).
+
+- Marked whole: `GoodLists`, `GoodOrder`, `FlagLink<TFlag, TStreet>`, `AssetKinds`, `VfsEntry`, `MapPackage`, `LuaSource`,
+  `TextTableAsset` and `AssetLoadException`.
+- Added and marked: `IPresentationClock`, what a part reads of a presentation clock (`Game`, `GameDelta`, `Real`,
+  `RealDelta`, `Paused`), the type of `WorldRenderer.Clock`; the class `PresentationClock`, which the driver advances and
+  whose `SetGameSpeed` sets the game speed, stays unmarked.
+- Marked members: `SettlerMovement.IsBusy`, `MilitarySettings.IgnoresDistanceTo`, `Stock.HasAll`, `Stock.AddList`,
+  `Stock.RemoveList`, `FlagStacks.IsFullForGood`, `RemovalSpill.Spill`, `AiNeed.Id`, `AiNeed.GoodId`,
+  `InfoBoxShips.StateKey`, `MenuSelection.SceneTarget`, `MatchContext.Render`, `RenderContext.Document`,
+  `WorldRenderer.Clock`, `PresentationDocuments.Get`, the lookups of `Locale` (`Language`, `Fetch`, `Format`, `FetchMap`,
+  `Localize`), the reading members of `VirtualFileSystem` (`Find`, `Resolve`, `Enumerate`, `EnumerateFiles`,
+  `ReadAllBytes`, `Open`) and of `AssetCache` (`Vfs`, `Loaders`, `Load`, `TryGet`).
+- Added: `StreetSearch.FindPath(from, to, path)`, the street search with the parameters set (`SetFrom`) over a search of
+  its own, without a random draw; navalcombatfix's harbour takeover finds its street with it.
+
+Release note: a mod reads a street route, a stock's good lists, a flag's room for a good, a map package and the file system,
+the text lookups and the presentation's clocks through marked members.

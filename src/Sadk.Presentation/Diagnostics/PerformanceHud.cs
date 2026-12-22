@@ -186,6 +186,11 @@ public sealed partial class PerformanceHud : Control
         AddChild(probe);
         lastProbe = new LastProbe();
         AddChild(lastProbe);
+        // Godot processes a node whose script has _Process from its ready on: off until the display shows (Measure), which
+        // starts as not measuring (the allocation bench found the hidden display reading its rows every frame)
+        SetProcess(false);
+        probe.SetProcess(false);
+        lastProbe.SetProcess(false);
         InterfaceSettings.Current.Changed += Apply;
         Apply();
     }
@@ -203,7 +208,7 @@ public sealed partial class PerformanceHud : Control
     /// </summary>
     public override void _Input(InputEvent @event)
     {
-        if (!@event.IsActionPressed(Action) || @event.IsEcho()) return;
+        if (!@event.IsActionPressed(InputActions.Name(Action)) || @event.IsEcho()) return;
         InterfaceSettings.Current.Performance = !InterfaceSettings.Current.Performance;
         InterfaceSettings.Current.NotifyChanged();
         GetViewport().SetInputAsHandled();

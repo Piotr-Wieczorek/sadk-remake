@@ -45,10 +45,13 @@ public sealed class OptionsKindsTests
         var entry = sections.Register(section, "testmod", "tst");
         Assert.Equal("testmod", entry.Owner);
         Assert.Same(section, sections.Of(typeof(TestSection))!.Section);
-        var (found, setting) = sections.SettingOf(SettingsSections.Item(typeof(TestSection), nameof(TestSection.Level)))!.Value;
+        // a mod's section is named by its owner's key, not by its type's name
+        Assert.Equal($"testmod/{entry.Schema.Element}", entry.Key);
+        var (found, setting) = sections.SettingOf(entry.Item(nameof(TestSection.Level)))!.Value;
         Assert.Same(entry, found);
         Assert.Equal(3, setting.Get(section));
-        Assert.Null(sections.SettingOf("TestSection.Missing"));
+        Assert.Null(sections.SettingOf(SettingsSections.Item(typeof(TestSection), nameof(TestSection.Level))));
+        Assert.Null(sections.SettingOf(entry.Item("Missing")));
         Assert.Throws<InvalidOperationException>(() => sections.Register(new TestSection()));
     }
 

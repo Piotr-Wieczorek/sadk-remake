@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Net.Kernels;
@@ -161,20 +163,41 @@ public sealed class StreetTraffic
     public StreetOrder Update(int length, IStreetUpgradeRule rule, StreetUpgradeQuery query, out bool upgraded)
     {
         upgraded = false;
-        TickCounter++;
-        if (TickCounter > MeasuringLimit)
+        if (PeriodEnded(length) && query.Kind?.UpgradesTo is { } target && rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
         {
-            int n = TrafficCount;
-            TickCounter = 0;
-            TrafficCount = 0;
-            AvgTraffic = (AvgTraffic + (float)(length * n)) * AverageWeight;
-            if (query.Kind?.UpgradesTo is { } target && rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
-            {
-                Type = target.Type;
-                query = query with { Kind = target };
-                upgraded = true;
-            }
+            Type = target.Type;
+            query = query with { Kind = target };
+            upgraded = true;
         }
         return rule.Order(query with { Type = Type, AverageTraffic = AvgTraffic });
+    }
+
+    // Update with core.game's rule as the match's alone (CoreGameStreetUpgrade's answers over the parts of the query they
+    // read, without the query): the street's kind, the tribe's second carrier, the slots and the open order
+    internal StreetOrder UpdateAlone(int length, StreetKind kind, RegistryEntry? secondCarrier, bool firstCarrierValid, bool secondCarrierValid,
+        bool hasOpenOrders, out bool upgraded)
+    {
+        upgraded = false;
+        if (PeriodEnded(length) && kind.UpgradesTo is { } target && CoreGameStreetUpgrade.UpgradesAlone(secondCarrier, kind, AvgTraffic))
+        {
+            Type = target.Type;
+            kind = target;
+            upgraded = true;
+        }
+        return CoreGameStreetUpgrade.OrderAlone(hasOpenOrders, kind, firstCarrierValid, secondCarrierValid);
+    }
+
+    // the measuring period of Update: one more update counted; at its end (true) the counters restart and the average is
+    // recomputed
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool PeriodEnded(int length)
+    {
+        TickCounter++;
+        if (TickCounter <= MeasuringLimit) return false;
+        int n = TrafficCount;
+        TickCounter = 0;
+        TrafficCount = 0;
+        AvgTraffic = (AvgTraffic + (float)(length * n)) * AverageWeight;
+        return true;
     }
 }

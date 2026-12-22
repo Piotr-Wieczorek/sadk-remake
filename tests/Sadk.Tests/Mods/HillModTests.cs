@@ -24,7 +24,6 @@ namespace Sadk.Tests.Mods;
 /// table, and a computer player that builds the mod's banner weaver because the mod wants and weighs its banners. Only
 /// <c>[ModApi]</c> members, no Harmony. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class HillModTests : IDisposable
 {
     const string Map = "MP_2P_ladybird_isle", HillCondition = "hill.hold";

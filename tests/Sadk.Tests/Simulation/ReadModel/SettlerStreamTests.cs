@@ -9,6 +9,7 @@ using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Session;
 using Xunit.Abstractions;
 
@@ -100,7 +101,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
                          + $"{collectUs:F1} µs per collection, of it the render inputs {inputsUs:F1} µs");
         Assert.True(settlers > 100);
         Assert.Equal(0, events);
-        Assert.True(bytes < 1024, $"{bytes} bytes per collection of {settlers} settlers");
+        Check.True(bytes < 1024, $"{bytes} bytes per collection of {settlers} settlers");
     }
 
     [Heavy]
@@ -116,9 +117,9 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
         var run = LongMatch(map, maxTicks, output, done: map == "MP_6P_ship_ahoi" ? r => r.Coverage.Complete && r.Coverage.Resent > 0 && r.World.Tick >= 5000 : null);
         run.Report(map);
         var c = run.Coverage;
-        Assert.True(c.Work > 0 && c.Carried > 0 && c.Routes > 0 && c.FreeRoutes > 0, $"{map}: {c}");
-        Assert.True(c.Fights > 0 && c.Strikes > 0 && c.Deaths > 0, $"{map}: {c}");
-        if (map == "MP_6P_ship_ahoi") Assert.True(c.Resent > 0, $"{map}: no path change sent again: {c}");
+        Check.True(c.Work > 0 && c.Carried > 0 && c.Routes > 0 && c.FreeRoutes > 0, $"{map}: {c}");
+        Check.True(c.Fights > 0 && c.Strikes > 0 && c.Deaths > 0, $"{map}: {c}");
+        if (map == "MP_6P_ship_ahoi") Check.True(c.Resent > 0, $"{map}: no path change sent again: {c}");
     }
 
     /// <summary>
@@ -296,38 +297,44 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
             ids.Clear();
             world.Query(EntityKind.Settler, new GridRect(-16, -16, map.Width + 16, map.Height + 16), ids);
             var where = $"after tick {world.Tick}";
-            Assert.True(ids.Count == Mirror.Count, $"{where}: {ids.Count} settlers live, {Mirror.Count} from the records");
+            Check.True(ids.Count == Mirror.Count, $"{where}: {ids.Count} settlers live, {Mirror.Count} from the records");
+            // the stream's store (StreamStore, as a mod keeps one): what the events said, settler by settler (a settler at the
+            // start's values, None, it answers as the start), and the settlers' values
+            Check.True(Mirror.Stream.Count <= Mirror.Count, $"{where}: {Mirror.Stream.Count} settlers in the stream's store, {Mirror.Count} from the records");
+            var differences = StreamDifferential.Differences(Mirror.Stream, World.System<SettlerSystem>());
+            Check.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             var work = world.View<ISettlerWorkView>()!;
             var traits = world.View<IWorkBehaviourView>();
             foreach (var id in ids)
             {
-                Assert.True(Mirror.TryGet(id.Value, out var f), $"{where}: settler {id} is not in the records");
+                Check.True(Mirror.TryGet(id.Value, out var f), $"{where}: settler {id} is not in the records");
                 Assert.True(world.TryGet<ISettlerView>(id, out var v));
                 string who = $"{where}: settler {id} ({v.SettlerType} {v.Profession?.Key})";
-                Assert.True(ReferenceEquals(v.Profession, f.Profession), $"{who}: profession {f.Profession?.Key} from the records");
-                Assert.True(v.Owner == f.Owner, $"{who}: owner {v.Owner}, {f.Owner} from the records");
-                Assert.True(v.State == f.State, $"{who}: state {v.State}, {f.State} from the records");
-                Assert.True(ReferenceEquals(v.CarriedGood, f.Carried), $"{who}: carries {v.CarriedGood?.Key}, {f.Carried?.Key} from the records");
+                Check.True(ReferenceEquals(v.Profession, f.Profession), $"{who}: profession {f.Profession?.Key} from the records");
+                Check.True(v.Owner == f.Owner, $"{who}: owner {v.Owner}, {f.Owner} from the records");
+                Check.True(v.State == f.State, $"{who}: state {v.State}, {f.State} from the records");
+                Check.True(ReferenceEquals(v.CarriedGood, f.Carried), $"{who}: carries {v.CarriedGood?.Key}, {f.Carried?.Key} from the records");
                 if (v.SettlerType == SettlerType.Worker)
-                    Assert.True(v.Workplace == f.Workplace, $"{who}: workplace {v.Workplace}, {f.Workplace} from the records");
+                    Check.True(v.Workplace == f.Workplace, $"{who}: workplace {v.Workplace}, {f.Workplace} from the records");
                 var motion = v.Motion;
-                Assert.True(motion == f.Last, $"{who}: motion {motion}\n  from the records {f.Last}");
+                Check.True(motion == f.Last, $"{who}: motion {motion}\n  from the records {f.Last}");
                 if (motion.Moving)
                 {
                     var route = work.RouteOf(id)!.Value;
-                    Assert.True(route.Cells.Count == motion.PathCount && route.Index == motion.PathIndex
+                    Check.True(route.Cells.Count == motion.PathCount && route.Index == motion.PathIndex
                         && (route.Cells.Count == 0 || route.Cells[^1] == motion.PathStart && route.Cells[0] == motion.PathTarget),
                         $"{who}: route of {route.Cells.Count} at {route.Index}, sample {motion.PathCount} at {motion.PathIndex}");
                     // a walk along no street whose path changed in this tick: its cells came with the change
                     if (f.PathChangedAt == record.Tick && (motion.Flags & MotionFlags.FineMode) == 0 && !motion.Street.IsValid)
                     {
-                        Assert.True(f.RouteCells is { } cells && cells.SequenceEqual(route.Cells),
+                        Check.True(f.RouteCells is { } cells && cells.SequenceEqual(route.Cells),
                             $"{who}: route [{string.Join(" ", route.Cells)}], from the records [{string.Join(" ", f.RouteCells ?? Array.Empty<MapPos>())}]");
                         Coverage.FreeRoutes++;
                     }
                 }
                 var live = LiveInputs(world, work, traits, id, v);
-                Assert.True(live == f.Inputs, $"{who}: render inputs\n  live    {live}\n  records {f.Inputs}");
+                Check.True(live == f.Inputs, $"{who}: render inputs\n  live    {live}\n  records {f.Inputs}");
+                Check.True(Mirror.Stream.Get(id) == f.Inputs, $"{who}: render inputs\n  stream  {Mirror.Stream.Get(id)}\n  records {f.Inputs}");
                 Coverage.Note(f.Inputs);
                 compared++;
             }
@@ -405,12 +412,18 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
 
         readonly Dictionary<long, Figure> figures = new();
 
+        /// <summary>
+        /// The render-input stream's store (docs/remake/mod-api.md §5.3), fed from the same records.
+        /// </summary>
+        public StreamStore<SettlerRenderInputs> Stream { get; } = new();
+
         public int Count => figures.Count;
 
         public bool TryGet(long id, out Figure f) => figures.TryGetValue(id, out f!);
 
         public void Apply(TickRecord record, Coverage coverage)
         {
+            Stream.Apply(record.Events.Span);
             foreach (var e in record.Events.Span)
                 switch (e)
                 {

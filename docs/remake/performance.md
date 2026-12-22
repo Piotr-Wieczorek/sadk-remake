@@ -208,8 +208,16 @@ and the earlier records keep only what that run needs (`SettlerFeed.Between`, `C
 | a search of a list for an item it may already hold (a path change per figure, `List.Contains`) | a flag on the item |
 | the same value made twice in a row (a moving figure's box of its previous pose, which its sample before made as its current one) | the last result kept with the inputs it was made for, compared bit for bit (`CharacterLayer.BoxAt`) |
 | a lookup by id of an object the consumer made itself (the settler feed's figures' layer records, three to five times a frame each) | the reference kept, with the owner's mark that it still holds it (`SettlerFeed.RecordOf`, `CharacterRecord.Live`) |
-| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, per carrier) | read once per record (`SettlerFeed.TickInterval`) |
-| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`CharacterBoxes.Transformed`) |
+| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, the grid mirror through a closure and the match context, per carrier) | read once per record (`SettlerFeed.TickInterval`, `CarrierBoats.Grids`) |
+| work over a whole row or the whole map for a change of a rectangle (the water's shore overlay over whole rows, the mirror request's boxes from all 65,536 blocks) | only the texels and blocks the rectangle can reach, the rest kept: every changed value lies in a change's rectangle (`WaterMesher.OverlayColumns`, `MirrorBoxesChanged`) |
+| the same choice made twice in one record (a figure's type after its sample and again at the record's end) | passed over when nothing it reads changed in between (`SettlerFeed`: `AnimatedSerial`) |
+| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`WorldBoxes.Transformed`: the characters', the buildings', the objects' and the items' world boxes) |
+
+A kept lookup or a skipped update keeps its plain path (`Plain` on `SettlerFeed`, `CarrierBoats`): the
+record consumers' equivalence test (`Renderer/ConsumerEquivalenceTests`) drives a feed on each path over a match's records,
+grouped into frames, with figures and buildings added and removed inside a record's events, and compares every call the
+character layer and the feed's interfaces get, in order, every float by its bits, and the state after every frame. A change
+of such a shortcut comes with a mutation that the test must fail.
 
 ### 3.6 Pieces and rules on the simulation's hot paths
 
@@ -223,7 +231,25 @@ assignment), the base game alone does not pay for it:
   virtual handlers run at the bottom of the stack (shared static steps), so the results are the same by construction; a
   mod's piece is asked through the contract and gets every call. A test layers a piece that counts its calls and compares
   its ticks with the direct path's (`AnimalBehaviourTests`). In the base game: `military.fight` (`FightAssigner.Assign`),
-  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`).
+  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`),
+  `military.regeneration` (`SoldierJobs.UpdateRegeneration`), `transport.goodsOrders` (the need dispatcher's
+  `goodsOrdersAlone`: `GoodsOrderService`'s static steps), `net.streetUpgrade` (`StreetTraffic.UpdateAlone`: the rule's
+  answers over the parts of `StreetUpgradeQuery` they read, so the query is not built), `ai.task` (`AiPlayer.RunBaseAlone`:
+  while every task and step of a computer player is the base game's class and its profile adds none, decided once per
+  schedule, their static steps in the schedule's order; `AiTaskTests` layers a counting step and compares every part of the
+  state hash).
+- **A search's predicate called per cell is a value type.** The flood fill (`FloodFill.Run<TPredicate>`) is compiled for a
+  predicate struct, so the computer players' flag search (`AiFlagSearch.Direct` over the sealed class) calls its tests
+  directly; a predicate of any other class goes through the interface as before (`FloodFill.Run(GridCell,
+  IFloodFillPredicate)`).
+- **A system or a configuration asked every tick is held.** `World.System<T>()` checks the thread and looks the type up
+  in a dictionary on every call: a step run for every street, builder or need holds what it asks (the player table, the
+  placement classes), as the systems hold their configuration; the village holds the street net for the order system's
+  target flags, its entrance flags and its path costs (`VillageSystem.StreetNet`), asked per order and per supplier
+  candidate every tick.
+- **A definition read per entity tests its exact class.** An `as` or `is` to a class that is not sealed calls the
+  runtime's cast helper; a read asked for every animal of every tick (`ResourceSystem.DefOf`) tests the definition's exact
+  class first and keeps the cast for any other.
 - **A hot method stays inlinable.** The JIT does not inline a method with a `stackalloc` (`TaggedWriter.Section`, called
   per element by the checksum's writers, keeps its untagged test and leaves the tag to `WriteTag`), a `try`, or a
   lambda's closure, and it stops at its size budget: a lazily resolved field keeps its first resolve out of line
@@ -244,6 +270,57 @@ loop's user instructions, median of three:
 | the refactor (b88baaed; the benchmark's series of the same day) | 104.1 G | +9.0 % (cycles +4.5 %) |
 | with `Section` inlined again (6a1ba4de; measured on 9c9b6539) | 97.8 G | +2.2 % |
 | with the wild animal's direct path | 94.9 G | −0.7 % |
+| with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0; a series of its own against the before's 95.3 G) | 94.0 G | −1.4 % |
+
+core.game's render inputs on the generated change streams (mod-api.md §5.3, the direct path) against the build before them
+(900c3d5d), alternating, median of three, `--stream --events --gc`, [measured] 2026-12-21: the megagrid 92.92 G to 92.98 G
+(+0.06 %, cycles 57.6 G to 57.4 G), the same events (130,773), 3.6 KB allocated a tick and a mean tick of 0.97 ms in both.
+On `MP_6P_ship_ahoi` the run took 0.95 % more user instructions, all of it in the JIT's compiling (`libclrjit` 42.0 % to 42.4 %
+of the samples; the game's managed code took 2 % fewer); the same events (303,849), 3.0 KB a tick and a mean tick of
+0.36 ms in both.
+
+On `MP_6P_ship_ahoi` (the same set-up) the simulation thread's instructions by method, `perf record -e instructions:u -c
+500009`, the samples of the game's managed code (the headless runner's report left out; the JIT's and the runtime's native
+code is not counted, it is mostly the start-up's compiling), median of three runs per build, the builds of a round run side
+by side, [measured] 2026-12-20:
+
+| Build | Game code | Cast helpers | Dispatch stubs |
+|---|---|---|---|
+| before the refactor (1d3667f9) | 35,705 | 656 | 1,751 |
+| with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0) | 35,082 (−1.7 %) | 632 | 1,895 |
+| the base of the computer players' direct path (2aff358e; a series of its own) | 35,701 | 597 | 1,849 |
+| with the computer players' direct path and the flag search's value-type predicate | 34,287 | 611 | 1,673 |
+| the base of the village's held street net (e9500f70; a series of its own) | 34,047 | 569 | 1,581 |
+| with the street net held for the order system's target and entrance flags and path costs | 33,479 | 633 | 1,645 |
+
+The held street net moves the order system's own lookups: `VillageSystem.EntranceFlagOf` 322 to 47 samples,
+`TargetFlag` 239 to 109, the soldier supplier search (`FindSoldierSupplier`, one path cost and one entrance flag per
+barracks) 1,209 to 663 (medians of three); `UpdateOrders` and `Nodes`, which gained the unserved marks in 0.4.0, stay at
+about 220 each (a byte test per order; the marks are the moments' state, not a dispatch).
+
+Single runs of one build vary by about 1,000 samples of game code and by 100 to 250 of the cast helpers (most of them
+reference stores into the settlers' lists).
+
+A per-method comparison has to add up what moved: the JIT inlines by profile, so a method's samples move into its caller
+in one build and out of it in the other (the settlers' update sat inside `World.UpdateSystems` in the before's runs), and a
+first call compiles under whichever caller runs it.
+
+### 3.7 Reusing buffers and keeping snapshots
+
+- The statistics panel fills one point buffer for both graphs. Each curve compares the active slice with its own points
+  before copying, smoothing and rebuilding. Smoothing needs only the previous point from the start of each pass. The graph
+  keeps the mesh arrays and draw colours while the vertex count stays the same. Axis text follows changes of minute, range or maximum.
+  The player list is a snapshot published when the selection changes. Inventory histories are checked in place.
+- Audio walks emitters and channels by sorted index. Fades take ordered snapshots into lists kept by their players because
+  stopping a channel removes it. The mixer collects ended handles before callbacks run. The minimap keeps its four
+  corners. The editor checks the overlay group again on tree or membership changes and checks parent visibility each frame.
+- Temporary doodads are visited in id order from a reusable snapshot. Nested removals get a separate list. Garrison
+  queries walk slots in order and skip missing soldiers.
+- A net session encodes outgoing events into a reusable writer and reads a package through a window bounded by its
+  written length. Public byte snapshots remain independent. A frame receiving one handover uses its record array directly.
+  Published records and event arrays can outlive the frame. A settler can reuse its immutable path notice without cells
+  because it carries only its id. Each emission still occupies its own position in the record. The headless event census
+  counts occurrences, including repeated references. Use the tick thread's allocation counter for bytes allocated.
 
 ## 4. Decisions taken on 2026-10-15 [draft]
 

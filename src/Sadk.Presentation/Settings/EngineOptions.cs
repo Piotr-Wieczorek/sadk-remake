@@ -73,10 +73,11 @@ public static class EngineOptions
     public static string Item<T>(string property) where T : SettingsSection => $"{typeof(T).Name}.{property}";
 
     /// <summary>
-    /// The settings sections the options find an item's setting in (<c>&lt;section type&gt;.&lt;property&gt;</c>): the engine's
-    /// own, each registered by its owner with the prefix of its controls' names, as a mod's settings are declared by their mod
-    /// (the run's objects, which the game keeps in <c>settings.xml</c>). The options builder, both options screens and core.game's
-    /// options panel go through it, not through a list of section types.
+    /// The settings sections the options find an item's setting in (<c>&lt;key&gt;.&lt;property&gt;</c>,
+    /// <see cref="SettingsSectionEntry.Key"/>): the engine's own, each registered by its owner with the prefix of its controls'
+    /// names, and those the loaded mods register (<see cref="ModContext.AddSettingsSection"/>, the host hands this registry to
+    /// the mod set), which go with their mod (the run's objects, which the game keeps in <c>settings.xml</c>). The options
+    /// builder, both options screens and core.game's options panel go through it, not through a list of section types.
     /// </summary>
     [ModApi(Since = "0.4")]
     public static SettingsSections Sections { get; } = EngineSections();
@@ -158,7 +159,8 @@ public static class EngineOptions
         };
 
     /// <summary>
-    /// The options' tabs and sections: the engine's, then the mods' places, then the key bindings (after the mods' sections on
+    /// The options' tabs and sections: the engine's, then the mods' places, then the sections the mods registered (each where
+    /// its declaration names, <see cref="OptionsRegistry.AddSections"/>), then the key bindings (after the mods' sections on
     /// the keys tab, so that the camera and mouse settings stand above the long lists of keys).
     /// </summary>
     /// <param name="mods">the loaded mods' settings (null: none)</param>
@@ -198,6 +200,8 @@ public static class EngineOptions
         // a release's updates (UpdateSettings.Skipped is the dialog's, not an option)
         r.AddSection(GameTab, "updates", "!engine.options.group.updates", new[] { Item<UpdateSettings>(nameof(UpdateSettings.Mode)) });
         if (mods is not null) r.AddMods(mods);
+        // the sections a mod registered (ModContext.AddSettingsSection), where each declares itself
+        r.AddSections(Sections.Entries, mods is null ? null : mods.TitleOf);
         foreach (var (id, owner, title, list) in KeyGroups(mods, actions))
         {
             // a mod's section may have taken the id first

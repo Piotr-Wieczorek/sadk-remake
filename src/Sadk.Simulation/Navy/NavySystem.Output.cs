@@ -1,5 +1,6 @@
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Navy;
 
@@ -13,8 +14,36 @@ namespace Core.Game.Navy;
 /// many routes as the harbours allow, not as the match grows.
 /// </para>
 /// </remarks>
-public sealed partial class NavySystem : IRenderInputSource
+public sealed partial class NavySystem : IRenderInputSource, IStreamSource<ShipRenderInputs>
 {
+    StreamAnnouncer<ShipRenderInputs>? inputsStream;
+
+    // the ships' render-input stream (docs/remake/mod-api.md §5.3): announced by the navy's own walk, the direct path
+    StreamAnnouncer<ShipRenderInputs> InputsStream => inputsStream ??= World.Stream<ShipRenderInputs>();
+
+    /// <inheritdoc/>
+    public bool TryValuesOf(EntityId ship, out ShipRenderInputs values)
+    {
+        if (shipById.TryGetValue(ship, out var s))
+        {
+            values = RenderInputsOf(s);
+            return true;
+        }
+        values = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public void ListStreamed(List<EntityId> into)
+    {
+        for (int i = 0; i < ships.Count; i++) into.Add(ships[i].Id);
+    }
+
+    /// <summary>
+    /// The navy announces its ships' render inputs itself, from its marks (<see cref="AnnounceMarkedRenderInputs"/>).
+    /// </summary>
+    public bool AnnouncesItself => true;
+
     // the ships marked since the last announcement, in the order they were marked: the presentation's bookkeeping, neither saved
     // nor hashed
     readonly List<Ship> marked = new();
@@ -51,8 +80,8 @@ public sealed partial class NavySystem : IRenderInputSource
     /// <summary>
     /// <see cref="ShipRenderInputsChanged"/> for every ship, in the ships' order, whose inputs differ from those it announced
     /// last, then <see cref="ShipRouteServedChanged"/> for every route, in the routes' order, whose being served changed
-    /// (<see cref="Ship.AnnouncedInputs"/>, <see cref="ShipRoute.AnnouncedServed"/>, the presentation's bookkeeping: neither
-    /// saved nor hashed). Only reads the world.
+    /// (<see cref="Ship.InputsSlot"/>, <see cref="ShipRoute.AnnouncedServed"/>, the presentation's bookkeeping: neither saved
+    /// nor hashed). Only reads the world.
     /// </summary>
     public void AnnounceRenderInputs()
     {
@@ -81,18 +110,12 @@ public sealed partial class NavySystem : IRenderInputSource
         for (int i = 0; i < ships.Count; i++)
         {
             var s = ships[i];
-            if (s.AnnouncedInputs != RenderInputsOf(s))
-                throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {RenderInputsOf(s)}, announced {s.AnnouncedInputs}, unmarked");
+            if (!s.InputsSlot.Holds(RenderInputsOf(s)))
+                throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {RenderInputsOf(s)}, announced {s.InputsSlot.Last}, unmarked");
         }
     }
 
-    void Announce(Ship s)
-    {
-        var inputs = RenderInputsOf(s);
-        if (s.AnnouncedInputs == inputs) return;
-        s.AnnouncedInputs = inputs;
-        World.Emit(new ShipRenderInputsChanged(s.Id, inputs));
-    }
+    void Announce(Ship s) => InputsStream.Announce(s.Id, ref s.InputsSlot, RenderInputsOf(s));
 
     void AnnounceRoutes()
     {

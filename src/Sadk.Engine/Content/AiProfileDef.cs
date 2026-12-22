@@ -14,7 +14,7 @@ public sealed record FavoriteSacrifice(Ref<SacrificeDef> Sacrifice, int Weight);
 /// read the fields are in ai-player.md.
 /// </summary>
 [ModApi]
-public class AiProfileDef : Def
+public class AiProfileDef : Def, ISetupChoice
 {
     string name = "unknown";
     AiMilitaryMode militaryMode = AiMilitaryMode.Normal;
@@ -145,6 +145,12 @@ public class AiProfileDef : Def
     /// slot stores (<c>MatchSlot.AiLevel</c>, a map's computer level per slot) and the menus' order (<see cref="AiLevels"/>).
     /// core.game's data gives the original's three their levels 0..2 (<c>defs/ai-levels.xml</c>); a mod's profile takes the
     /// next free one (<c>&lt;AiProfile key="master.master" parent="ai_strong" Level="3" LevelText="!CPU Master"/&gt;</c>).
+    /// <para>
+    /// A profile that is no level (no <see cref="LevelText"/>) and that a set-up's difficulty list offers (<see cref="Offered"/>)
+    /// gives a seat that chooses it this level where the set-ups offer it (its computer player's name and avatar, and the
+    /// level's profile should the profile be missing later; 0, the default, the lowest of core.game's); a level they do not
+    /// offer leaves the seat the level it had.
+    /// </para>
     /// A remake addition: the original chooses the profile by a fixed rule (<c>Game_CreatePlayersFromDescriptor</c>
     /// S 005abb60).
     /// </summary>
@@ -153,12 +159,43 @@ public class AiProfileDef : Def
     public int Level { get => level; set => Set(ref level, value); }
 
     /// <summary>
-    /// The text key (or text) the setup screens show for <see cref="Level"/> (<c>!CPU Hard</c>); empty, the default: the
+    /// The text key (or text) the setup screens show for <see cref="Level"/> (core.game's <c>!core.game.ai.hard</c>); empty, the default: the
     /// profile is no level, a map script's or a mod's code alone starts it. A remake addition.
     /// </summary>
     [ModApi(Since = "0.3")]
     [OmitWhenEmpty]
     public string LevelText { get => levelText; set => Set(ref levelText, value); }
+
+    string title = "";
+    bool offered = true;
+
+    /// <summary>
+    /// The text key (or text) the set-ups show for the profile where a computer seat's difficulty is chosen (the levels, then
+    /// every other offered profile: core.game's slot setting <c>core.game.aiProfile</c>, <see cref="ISetupChoice"/>); empty, the
+    /// default: its <see cref="LevelText"/> where it is a level, else its <see cref="Name"/> (<c>ai_setName</c>). A remake
+    /// addition: the original offers no such choice.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [Presentation]
+    public string Title { get => title; set => Set(ref title, value); }
+
+    /// <summary>
+    /// Whether the set-ups offer the profile as a computer seat's choice (<see cref="ISetupChoice.Offered"/>): its difficulty list
+    /// and the host's check of a room's seat; true, the default: every profile the data defines. core.game withdraws the
+    /// campaign's three, each started by one campaign map's script (<c>defs/ai-levels.xml</c>); a mod withdraws a helper profile
+    /// its map scripts start (<c>&lt;Update kind="aiProfile" key="mymod.scripted" Offered="false"/&gt;</c>). A profile not offered
+    /// is still a value a map script (<c>logic.ai_enable</c>) or a mod's code names, and a world plays it where a set-up holds
+    /// it. A remake addition.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [Presentation]
+    public bool Offered { get => offered; set => Set(ref offered, value); }
+
+    /// <summary>
+    /// <see cref="Title"/>, else <see cref="LevelText"/>, else <see cref="Name"/>.
+    /// </summary>
+    [RegistryIgnore]
+    string ISetupChoice.ChoiceTitle => title.Length > 0 ? title : levelText.Length > 0 ? levelText : name;
 
     /// <summary>
     /// A period is 0 or more (0: the work never runs); the build-order stages' times are numbers.

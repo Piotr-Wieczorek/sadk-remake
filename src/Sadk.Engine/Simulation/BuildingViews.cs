@@ -11,6 +11,8 @@ namespace Sadk.Engine.Simulation;
 /// a copy.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(BuildingAdded), typeof(BuildingRemoved), typeof(BuildingRenderInputsChanged), typeof(SiteStockChanged), typeof(ConstructionChanged), typeof(UpgradeChanged), typeof(HitpointsChanged))]
+[ReadModel.Asked]
 public interface IBuildingView : IEntityView
 {
     /// <summary>
@@ -166,6 +168,8 @@ public readonly record struct BuildingRequest(RegistryEntry Good, EntityId Packa
 /// (<see cref="IEntityView"/>) and the building whose entrance flag it is.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(EntityAdded), typeof(EntityRemoved), typeof(HarbourLinked))]
+[ReadModel.Asked]
 public interface IFlagView : IEntityView
 {
     /// <summary>

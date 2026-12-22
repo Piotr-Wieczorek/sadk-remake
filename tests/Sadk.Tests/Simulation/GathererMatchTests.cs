@@ -25,6 +25,12 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
 {
     sealed record Session(World World, Building Site, RegistryEntry Type, List<SimEvent> Events, List<int> Ticks, List<uint> Checksums)
     {
+        /// <summary>
+        /// Whether every tick's state hash is kept in <see cref="Checksums"/>: only for a test that compares them. The hash of
+        /// the whole world costs several times the tick it follows.
+        /// </summary>
+        public bool HashTicks { get; set; }
+
         public EntityId Worker { get; set; } = EntityId.None;
 
         public string MapName { get; init; } = "";
@@ -93,7 +99,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
             s.World.BeginTick();
             s.World.UpdateSystems();
             Take(s);
-            s.Checksums.Add(s.World.ComputeStateHash());
+            if (s.HashTicks) s.Checksums.Add(s.World.ComputeStateHash());
             if (done(s)) break;
         }
     }
@@ -183,15 +189,12 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         output.WriteLine($"flag {flag.Cell}; first product in the hands at {s.TickOf(e => e is CarriedPackageChanged c && c.Settler == s.Worker && c.Good is not null)}");
     }
 
-    [Heavy]
     [Fact]
     public void AWoodcutterFellsATreeAndPutsTheWoodOnItsFlag() => OneHarvest(BuildingWorkingMode.Mining, "woodCutter", "woodcutter");
 
-    [Heavy]
     [Fact]
     public void AStonePitCutsAStonePileAndPutsTheStoneOnItsFlag() => OneHarvest(BuildingWorkingMode.Mining, "stonePit", "stone pit");
 
-    [Heavy]
     [Fact]
     public void AForesterPlantsASaplingThatGrows()
     {
@@ -216,7 +219,6 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     /// On lava ground a forester plants the meadow's trees (core.game's <c>defs/lava-ground-trees.xml</c>; in the original's
     /// data no tree has the lava textures' tree type, [original-bug] S 005477e0), never the dead lava trees.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AForesterPlantsLivingTreesOnLavaGround()
     {
@@ -318,7 +320,6 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     /// <c>LookForAnimal::Start</c> S 00778e40 fails and the worker rests the type's whole <c>restTime</c> (1500 ticks, S 0077b6d0)
     /// before he looks again. The original's rule, measured.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AGodsHunterRestsHisRestTimeBeforeTheFirstHunt()
     {
@@ -346,7 +347,6 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.Equal(placed + 1 + rest, hunt);              // restTime ticks of rest, then the retry finds the animal
     }
 
-    [Heavy]
     [Fact]
     public void AFisherCatchesAFish()
     {
@@ -446,6 +446,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     {
         if (Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } a || Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } b)
             return;
+        a.HashTicks = b.HashTicks = true;
         Run(a, 1600, _ => false);
         Run(b, 1600, _ => false);
         Assert.True(Produced(a));

@@ -7,6 +7,7 @@ namespace Sadk.Engine.Simulation;
 /// asked kind, or a settler with nothing to face, answers none.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(SettlerRenderInputsChanged), typeof(SettlerPathChanged))]
 public interface ISettlerWorkView
 {
     /// <summary>
@@ -87,6 +88,8 @@ public readonly record struct SettlerRoute(IReadOnlyList<MapPos> Cells, int Inde
 /// the type runs in the match's mod set.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(SettlerRenderInputsChanged))]
+[ReadModel.Asked]
 public interface IWorkBehaviourView
 {
     /// <summary>

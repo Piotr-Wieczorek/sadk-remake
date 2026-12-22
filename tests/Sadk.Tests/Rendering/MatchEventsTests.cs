@@ -37,7 +37,7 @@ public sealed class MatchEventsTests
         var events = new MatchEvents(scope);
         var seen = new List<string>();
         // registered as the base game's parts register them: not in their order
-        events.OnRecord(BaseRecordConsumers.Feeds, _ => seen.Add("feeds"), "core.game", BaseRecordConsumers.Order.Feeds);
+        events.OnRecord(BaseFeeds.Settlers, _ => seen.Add("feeds"), "core.game", BaseFeeds.Order.Settlers);
         events.OnRecord(BaseRecordConsumers.Messages, _ => seen.Add("messages"), "core.game", BaseRecordConsumers.Order.Messages);
         events.OnRecord(BaseRecordConsumers.Build, _ => seen.Add("build"), "core.game", BaseRecordConsumers.Order.Build);
         events.OnRecord(BaseRecordConsumers.Quests, _ => seen.Add("quests"), "core.game", BaseRecordConsumers.Order.Quests);
@@ -48,7 +48,7 @@ public sealed class MatchEventsTests
         Assert.Equal(new[] { "messages", "between", "quests", "feeds", "build", "mod", "typed" }, seen);
 
         seen.Clear();
-        var wrap = scope.Wrap(MatchEvents.Records, BaseRecordConsumers.Feeds, below => r => { seen.Add("wrapped"); below(r); }, "mymod");
+        var wrap = scope.Wrap(MatchEvents.Records, BaseFeeds.Settlers, below => r => { seen.Add("wrapped"); below(r); }, "mymod");
         var replaced = scope.Register(MatchEvents.Records, BaseRecordConsumers.Quests, _ => seen.Add("my quests"), "mymod", BaseRecordConsumers.Order.Quests);
         var dropped = scope.Register(MatchEvents.Records, BaseRecordConsumers.Build, _ => { }, "mymod", BaseRecordConsumers.Order.Build);
         events.Publish(Record(2, new MessagePosted(0, "b", 4, MapPos.None)));

@@ -2,6 +2,7 @@ using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Settlers;
 
@@ -14,8 +15,40 @@ namespace Core.Game.Settlers;
 /// changed path), CarriedPackageChanged when the hands change.
 /// </para>
 /// </remarks>
-public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
+public sealed partial class SettlerSystem : IEntityProvider, IMotionSource, IStreamSource<SettlerRenderInputs>
 {
+    StreamAnnouncer<SettlerRenderInputs>? inputsStream;
+
+    // the settlers' render-input stream (docs/remake/mod-api.md §5.3): announced by the collection's own walk, the direct path
+    StreamAnnouncer<SettlerRenderInputs> InputsStream => inputsStream ??= World.Stream<SettlerRenderInputs>();
+
+    /// <inheritdoc/>
+    public bool TryValuesOf(EntityId settler, out SettlerRenderInputs values)
+    {
+        if (ById(settler) is { } s)
+        {
+            values = RenderInputsOf(s);
+            return true;
+        }
+        values = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public void ListStreamed(List<EntityId> into)
+    {
+        for (int t = 0; t < SettlerTypes.Count; t++)
+        {
+            var list = lists[t];
+            for (int i = 0; i < list.Count; i++) into.Add(list[i].Id);
+        }
+    }
+
+    /// <summary>
+    /// The settlers announce their render inputs themselves, from their marks and the watched list (<see cref="CollectMotion"/>).
+    /// </summary>
+    public bool AnnouncesItself => true;
+
     public bool TryGetEntity(EntityId id, out object entity)
     {
         var s = ById(id);
@@ -133,10 +166,10 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
     /// fine position, fine mode, the path) and of those that move, every tick; the inputs of those marked where a source of
     /// their inputs was written (<see cref="MarkRenderInputs"/>: the state, the look-at cell, the cell, the start and end of a
     /// walk, the flag queue and the ship, the references their class holds, the sacrifice tables, their workplace's links), and
-    /// every tick of those whose inputs follow something that moves on its own (<see cref="FollowsMovingInputs"/>). A compared
+    /// every tick of those whose inputs follow something that moves on its own (<see cref="Settler.RenderInputsFollowMovement"/>). A compared
     /// settler hands out its sample when it moves or the sample changed, and announces its inputs when they changed. Both only
     /// read the world; what they remember is the presentation's (<see cref="Settler.LastSample"/>,
-    /// <see cref="Settler.LastInputs"/>: neither saved nor hashed). With <see cref="World.CheckRenderInputMarks"/> every other
+    /// <see cref="Settler.InputsSlot"/>: neither saved nor hashed). With <see cref="World.CheckRenderInputMarks"/> every other
     /// sample and every other settler's inputs are compared too, and one that changed throws.
     /// </summary>
     public void CollectMotion(List<MotionSample> into)
@@ -199,7 +232,7 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         {
             s.InputsCollectedIn = n;
             AnnounceRenderInputs(s);
-            s.InputsWatched = FollowsMovingInputs(s);
+            s.InputsWatched = s.RenderInputsFollowMovement;
         }
         bool watch = s.RenderWatched || s.InputsWatched;
         // the watched list holds a settler once: it is added when it starts being watched and dropped when it stops
@@ -212,30 +245,6 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         if (!watch) s.WatchListed = false;
     }
 
-    /// <summary>
-    /// Whether one of the settler's render inputs follows something no write to the settler announces, so they are compared
-    /// after every tick: the ship it waits for or builds (the ship sails), a soldier's opponent (it walks), a worker's work target
-    /// when its workplace's behaviour says it moves (<see cref="Work.IWorkBehaviour.WorkTargetMoves"/>: a hunted animal), and a
-    /// worker's animation speed while it works at its workplace (the production cycle's duration, which a mod's cycle may compute
-    /// from anything).
-    /// </summary>
-    bool FollowsMovingInputs(Settler s)
-    {
-        if (s.Movement.Ship >= 0) return true;
-        switch (s)
-        {
-            case Worker w:
-                if (w.IsInWorkCycle && !w.IsAwayFromWorkplace) return true;
-                FindWorkSystems();
-                return workVillage?.ById(w.WorkplaceBuilding) is { } b && workVillage.WorkOf(b).WorkTargetMoves(new Work.WorkContext(workVillage, w, b));
-            case Constructor c:
-                return c.ConstructionShip.IsValid;
-            case ISoldierView soldier:
-                return soldier.Opponent.IsValid;
-            default:
-                return false;
-        }
-    }
 
     // CheckRenderInputMarks: the settlers this collection did not compare have the sample they handed out last, and those whose
     // inputs it did not compare the inputs they announced last
@@ -257,8 +266,8 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
                 }
                 if (s.InputsCollectedIn == n) continue;
                 var inputs = RenderInputsOf(s);
-                if (inputs != s.LastInputs)
-                    throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {inputs}, announced {s.LastInputs}, unmarked");
+                if (!s.InputsSlot.Holds(inputs))
+                    throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {inputs}, announced {s.InputsSlot.Last}, unmarked");
             }
         }
     }
@@ -266,13 +275,7 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
     /// <summary>
     /// <see cref="SettlerRenderInputsChanged"/> when the settler's render inputs differ from those it announced last.
     /// </summary>
-    internal void AnnounceRenderInputs(Settler s)
-    {
-        var inputs = RenderInputsOf(s);
-        if (inputs == s.LastInputs) return;
-        s.LastInputs = inputs;
-        Emit(new SettlerRenderInputsChanged(s.Id, inputs));
-    }
+    internal void AnnounceRenderInputs(Settler s) => InputsStream.Announce(s.Id, ref s.InputsSlot, RenderInputsOf(s));
 
     /// <summary>
     /// The path change of a settler as the presentation receives it (<see cref="SettlerPathChanged"/>): with the rough path's
@@ -292,7 +295,10 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         s.PathCells = copy;
         s.PathChangedSinceCollect = true;
         s.System.MarkMotion(s);
-        return new SettlerPathChanged(s.Id) { Cells = copy };
+        if (copy is not null) return new SettlerPathChanged(s.Id) { Cells = copy };
+        if (s.PathWithoutCells is not { } notice || notice.Id != s.Id)
+            s.PathWithoutCells = notice = new SettlerPathChanged(s.Id);
+        return notice;
     }
 
     // the rough path's cells of a walk along no street (a free walk, or a street path whose street is not valid) without a fine

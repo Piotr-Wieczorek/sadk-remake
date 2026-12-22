@@ -142,7 +142,6 @@ public sealed class NavyTests(ITestOutputHelper output)
         Assert.Contains(navy.Harbours.SelectMany(h => h.Exits).SelectMany(e => e.Docks), d => d.Ship == ship.Id && d.Cell == ship.Cell);
     }
 
-    [Heavy]
     [Fact]
     public void ShipsSailOneCellPerSpeedFraction()
     {

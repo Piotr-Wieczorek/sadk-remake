@@ -10,7 +10,6 @@ namespace Sadk.Tests.Mods;
 /// mod written the original's way as a later mod's <c>data-updates.lua</c> (lua.md §3.3); and core.game as the game loads it,
 /// a compiled mod in a collectible context, unloaded again. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class CoreGameDataStageEndToEndTests : IDisposable
 {
     readonly ModTestKit kit = new();

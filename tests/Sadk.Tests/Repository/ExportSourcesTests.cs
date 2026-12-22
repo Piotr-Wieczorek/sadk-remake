@@ -19,17 +19,13 @@ public sealed class ExportSourcesTests
     }
 
     /// <summary>
-    /// The folders the script copies: the path arguments of its <c>tar -c</c> (everything under <c>src/</c> and
-    /// <c>tests/</c> that is not an <c>--exclude</c>).
+    /// The folders the script copies: its list <c>sources</c>, of which it takes the files git tracks.
     /// </summary>
     static List<string> CopiedFolders(string script)
     {
-        var text = File.ReadAllText(script).Replace("\\\n", " ");
-        var tar = Regex.Match(text, @"tar -c (?<args>[^|)]*)");
-        Assert.True(tar.Success, "the script's tar -c of the sources");
-        return tar.Groups["args"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(a => a.StartsWith("src/", StringComparison.Ordinal) || a.StartsWith("tests/", StringComparison.Ordinal))
-            .ToList();
+        var sources = Regex.Match(File.ReadAllText(script), @"^sources=\((?<folders>[^)]*)\)", RegexOptions.Multiline);
+        Assert.True(sources.Success, "the script's list of the sources");
+        return sources.Groups["folders"].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
     }
 
     [Fact]

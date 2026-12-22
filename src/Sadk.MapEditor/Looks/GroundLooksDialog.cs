@@ -157,7 +157,7 @@ public sealed class GroundLooksDialog : EditDialog
     /// </summary>
     public bool StartFrom(int type)
     {
-        if (types.Get(type) is not { } t) return false;
+        if (!types.Has(type) || types.Get(type) is not { } t) return false;
         var look = GroundLooks.From(t, Read, out var problem);
         if (look is null)
         {

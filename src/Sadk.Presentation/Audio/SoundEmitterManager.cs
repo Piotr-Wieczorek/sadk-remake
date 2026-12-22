@@ -25,8 +25,10 @@ public sealed class SoundEmitterManager
     readonly SoundSystem owner;
     readonly ISoundOutput output;
     // +0x04: emitterKey → emitter (std::map, key order); +0x10: channel → channel record; +0x1c: sound id → channel
-    readonly SortedDictionary<int, Emitter> emitters = new();
-    readonly SortedDictionary<int, ChannelRecord> channels = new();
+    readonly SortedList<int, Emitter> emitters = new();
+    readonly SortedList<int, ChannelRecord> channels = new();
+    readonly List<ChannelRecord> fading = new();
+    readonly List<(int EmitterKey, float DistSq, int SoundId)> nearest = new(Nearest + 1);
     readonly SortedDictionary<int, int> soundToChannel = new();
     // g_SoundEmitterNextKey: process-wide in the original
     static int nextKey;
@@ -40,6 +42,8 @@ public sealed class SoundEmitterManager
     {
         this.owner = owner;
         this.output = output;
+        Channels = channels.Values.AsReadOnly();
+        Emitters = emitters.Values.AsReadOnly();
     }
 
     /// <summary>
@@ -69,12 +73,12 @@ public sealed class SoundEmitterManager
     /// <summary>
     /// The emitters by key.
     /// </summary>
-    public IReadOnlyCollection<Emitter> Emitters => emitters.Values;
+    public IReadOnlyCollection<Emitter> Emitters { get; }
 
     /// <summary>
     /// The channels playing, by channel.
     /// </summary>
-    public IReadOnlyCollection<ChannelRecord> Channels => channels.Values;
+    public IReadOnlyCollection<ChannelRecord> Channels { get; }
 
     /// <summary>
     /// <c>SoundEmitterManager::AddEmitter</c> S 0056d0e0: an emitter of a record at a place, with a random variant and no
@@ -123,10 +127,20 @@ public sealed class SoundEmitterManager
     {
         var listener = output.ListenerPosition;
         // 1. the nearest four distinct sound ids
-        var nearest = new List<(int EmitterKey, float DistSq, int SoundId)>(Nearest + 1);
-        foreach (var e in emitters.Values) Offer(nearest, e.Key, e.SoundId, e.Position, listener);
-        // 2. no channel is kept yet
-        foreach (var c in channels.Values) c.Keep = false;
+        nearest.Clear();
+        for (int i = 0; i < emitters.Count; i++)
+        {
+            var e = emitters.GetValueAtIndex(i);
+            Offer(nearest, e.Key, e.SoundId, e.Position, listener);
+        }
+        // 2. no channel is kept yet. Snapshot in channel order before the fade can remove entries.
+        fading.Clear();
+        for (int i = 0; i < channels.Count; i++)
+        {
+            var c = channels.GetValueAtIndex(i);
+            c.Keep = false;
+            fading.Add(c);
+        }
         // 3. a nearest emitter claims the channel of its sound
         foreach (var n in nearest)
         {
@@ -148,7 +162,7 @@ public sealed class SoundEmitterManager
         }
         // 4. the unclaimed channels fade (the listener far away) and stop when silent
         var far = new Vector3(-float.MaxValue, -float.MaxValue, -float.MaxValue);
-        foreach (var record in channels.Values.ToList())
+        foreach (var record in fading)
         {
             if (record.Keep) continue;
             UpdateChannelVolume(record, far, dt);

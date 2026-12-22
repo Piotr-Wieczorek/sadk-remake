@@ -20,6 +20,29 @@ public enum RegistryTie
 }
 
 /// <summary>
+/// How a registry places an entry that names another (<see cref="RegistryEntry{T}.After"/>, <see cref="RegistryEntry{T}.Before"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public enum RegistryAnchors
+{
+    /// <summary>
+    /// Right after or right before the entry it names, whatever its order (the HUD's buttons beside their frame). An entry that
+    /// names both is placed by the one it is after.
+    /// </summary>
+    Beside,
+
+    /// <summary>
+    /// As constraints of the order (the map's layers): an entry stands at its order unless that puts it before the entry it is
+    /// after or after the one it is before; then it moves just past that entry and no further, the entry it names staying where
+    /// it is. An entry that names one and gives no order of its own takes the order of the one it names (that of the one it is
+    /// after, when it names both), so it stands right beside it. A constraint on a name nobody registers, and every constraint
+    /// of a cycle, is left out and reported (<see cref="Registry{T}.Problems"/>, with the owners); the entries stand at their
+    /// orders.
+    /// </summary>
+    Constraints,
+}
+
+/// <summary>
 /// The name and entry type of a registry (docs/remake/mods.md §14.5): what a registration names to say where it goes, and
 /// what a reader asks a scope for (<see cref="RegistrySet.Get{T}"/>). The owner of a vocabulary declares one key per registry
 /// as a static field (<c>HudWidgets.Registry</c>); a mod declares its own under its id. Two keys of the same name are the
@@ -53,6 +76,20 @@ public sealed class RegistryKey<T>
     /// </summary>
     public int DefaultOrder { get; init; }
 
+    /// <summary>
+    /// How an entry that names another is placed: right beside it (<see cref="RegistryAnchors.Beside"/>, the default) or by
+    /// constraints of the order (<see cref="RegistryAnchors.Constraints"/>).
+    /// </summary>
+    public RegistryAnchors Anchors { get; init; }
+
+    /// <summary>
+    /// Why a registration may not stand over the entry of its name below it, or null when it may: the function gets the value
+    /// below and the registration's, and returns the reason (<c>a Float, not a Bool</c>). A registration it refuses is left out
+    /// and reported (<see cref="Registry{T}.Problems"/>, naming both owners); the entry below stays in effect. Null (the
+    /// default): every registration covers the one below.
+    /// </summary>
+    public Func<T, T, string?>? Conflict { get; init; }
+
     public RegistryKey(string name, RegistryTie tie = RegistryTie.Name, StringComparer? comparer = null)
     {
         Name = name;
@@ -76,14 +113,19 @@ public sealed class RegistryKey<T>
 public sealed record RegistryEntry<T>(string Name, T Value, string Owner, int Order, long Sequence)
 {
     /// <summary>
-    /// The name of the entry this one is listed right after, whatever its order; null for none.
+    /// The name of the entry this one is listed after (right after it, whatever its order, or as a constraint of the order:
+    /// <see cref="RegistryKey{T}.Anchors"/>); null for none.
     /// </summary>
     public string? After { get; init; }
 
     /// <summary>
-    /// The name of the entry this one is listed right before, whatever its order; null for none.
+    /// The name of the entry this one is listed before (right before it, or as a constraint: <see cref="RegistryKey{T}.Anchors"/>);
+    /// null for none.
     /// </summary>
     public string? Before { get; init; }
+
+    // registered without an order of its own: a registry placing by constraints gives it the order of the entry it names
+    internal bool OrderOfAnchor { get; init; }
 }
 
 /// <summary>
@@ -117,6 +159,7 @@ public sealed class Registry<T>
         public required string Name;
         public required string Owner;
         public int Order;
+        public bool OrderGiven;
         public string? After, Before;
         public long Sequence;
         public T Value = default!;
@@ -125,11 +168,15 @@ public sealed class Registry<T>
         public void Dispose() => registry.Remove(this);
     }
 
-    sealed class Snapshot(Snapshot? below, RegistryEntry<T>[] entries, Dictionary<string, RegistryEntry<T>> byName)
+    sealed class Snapshot(Snapshot? below, RegistryEntry<T>[] entries, Dictionary<string, RegistryEntry<T>> byName,
+                          string[] refused, string[] problems)
     {
         public readonly Snapshot? Below = below;
         public readonly RegistryEntry<T>[] Entries = entries;
         public readonly Dictionary<string, RegistryEntry<T>> ByName = byName;
+        // the registrations the key's conflict left out, here and in the scopes around; then the order's problems as well
+        public readonly string[] Refused = refused;
+        public readonly string[] Problems = problems;
     }
 
     /// <summary>
@@ -163,14 +210,18 @@ public sealed class Registry<T>
     /// <param name="value">the entry</param>
     /// <param name="owner">the id of the mod that registers</param>
     /// <param name="order">the entry's order in <see cref="Entries"/> (lower first); null: the key's
-    /// <see cref="RegistryKey{T}.DefaultOrder"/></param>
-    /// <param name="after">the name of an entry to be listed right after, or null</param>
-    /// <param name="before">the name of an entry to be listed right before, or null</param>
+    /// <see cref="RegistryKey{T}.DefaultOrder"/>, or in a registry placing by constraints with <paramref name="after"/> or
+    /// <paramref name="before"/> the order of the entry named</param>
+    /// <param name="after">the name of an entry to be listed after (<see cref="RegistryKey{T}.Anchors"/>), or null</param>
+    /// <param name="before">the name of an entry to be listed before, or null</param>
     public IDisposable Register(string name, T value, string owner, int? order = null, string? after = null, string? before = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(owner);
-        return Add(new Registration(this) { Name = name, Owner = owner, Order = order ?? Key.DefaultOrder, After = after, Before = before, Value = value });
+        return Add(new Registration(this)
+        {
+            Name = name, Owner = owner, Order = order ?? Key.DefaultOrder, OrderGiven = order is not null, After = after, Before = before, Value = value,
+        });
     }
 
     /// <summary>
@@ -252,41 +303,203 @@ public sealed class Registry<T>
     }
 
     // the entries in effect: the scope around's, then per name the latest value registered here (else the one from around)
-    // with the wrappers registered here over it, in registration order
+    // with the wrappers registered here over it, in registration order; a registration the key's conflict refuses is left out
     Snapshot Build(Snapshot? below)
     {
         var byName = new Dictionary<string, RegistryEntry<T>>(Key.Comparer);
         if (below is not null)
             foreach (var e in below.Entries) byName[e.Name] = e;
+        var refused = new List<string>(below?.Refused ?? []);
         var first = new Dictionary<string, long>(Key.Comparer);
         foreach (var r in registrations)
         {
             if (r.Wrapper is not null) continue;
+            if (Key.Conflict is { } conflict && byName.TryGetValue(r.Name, out var under) && conflict(under.Value, r.Value) is { } why)
+            {
+                refused.Add($"{r.Name}: {r.Owner}'s registration is left out, {under.Owner}'s stands ({why})");
+                continue;
+            }
             if (!first.TryGetValue(r.Name, out long at))
                 first[r.Name] = at = below is not null && below.ByName.TryGetValue(r.Name, out var covered) ? covered.Sequence : r.Sequence;
-            byName[r.Name] = new RegistryEntry<T>(r.Name, r.Value, r.Owner, r.Order, at) { After = r.After, Before = r.Before };
+            byName[r.Name] = new RegistryEntry<T>(r.Name, r.Value, r.Owner, r.Order, at)
+            {
+                After = r.After, Before = r.Before, OrderOfAnchor = !r.OrderGiven && (r.After ?? r.Before) is not null,
+            };
         }
         // a wrapper applies to the value standing when it was registered or later: a value registered after it is wrapped too
         foreach (var r in registrations)
             if (r.Wrapper is not null && byName.TryGetValue(r.Name, out var e))
                 byName[r.Name] = e with { Value = r.Wrapper(e.Value) };
+        bool constraints = Key.Anchors == RegistryAnchors.Constraints;
+        if (constraints) OrdersOfAnchors(byName);
         var entries = byName.Values.ToList();
         entries.Sort(Key.Tie == RegistryTie.Name
             ? (a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : Key.Comparer.Compare(a.Name, b.Name)
             : (a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Sequence.CompareTo(b.Sequence));
-        Anchor(entries);
-        return new Snapshot(below, entries.ToArray(), byName);
+        var problems = new List<string>(refused);
+        if (constraints) Constrain(entries, problems);
+        else Anchor(entries, problems);
+        return new Snapshot(below, entries.ToArray(), byName, refused.ToArray(), problems.ToArray());
+    }
+
+    // an entry placed by a name alone takes the order of the entry it names (of the one it is after, when it names both), that
+    // entry's own order found first; a name nobody registers, or a chain that comes back to the entry, gives the key's default
+    void OrdersOfAnchors(Dictionary<string, RegistryEntry<T>> byName)
+    {
+        var placed = byName.Values.Where(e => e.OrderOfAnchor).ToList();
+        if (placed.Count == 0) return;
+        var found = new Dictionary<string, int>(Key.Comparer);
+        int OrderOf(RegistryEntry<T> e, int depth)
+        {
+            if (!e.OrderOfAnchor) return e.Order;
+            if (found.TryGetValue(e.Name, out int known)) return known;
+            int order = Key.DefaultOrder;
+            if (depth < byName.Count && byName.TryGetValue((e.After ?? e.Before)!, out var anchor) && !Key.Comparer.Equals(anchor.Name, e.Name))
+                order = OrderOf(anchor, depth + 1);
+            return found[e.Name] = order;
+        }
+        foreach (var e in placed) byName[e.Name] = e with { Order = OrderOf(e, 0) };
+    }
+
+    // the order's constraints (RegistryAnchors.Constraints) on the sorted entries: an edge from the entry named after to the
+    // entry, one from the entry to the entry named before; a name nobody registers and the edges of a cycle are left out and
+    // reported. Then the entries are taken in their sorted order but where an edge says otherwise: of the entries whose
+    // predecessors are placed, the one that comes first goes next, where an entry that must stand before another counts as
+    // early as that one. So an entry after another waits for it and an entry before another moves up to it, and the entry
+    // named stays where it is.
+    void Constrain(List<RegistryEntry<T>> entries, List<string> problems)
+    {
+        int n = entries.Count;
+        var index = new Dictionary<string, int>(n, Key.Comparer);
+        for (int i = 0; i < n; i++) index[entries[i].Name] = i;
+        var edges = new List<(int From, int To, bool Before)>();
+        for (int i = 0; i < n; i++)
+        {
+            var e = entries[i];
+            if (e.After is { } a) Edge(i, a, before: false);
+            if (e.Before is { } b) Edge(i, b, before: true);
+        }
+        if (edges.Count == 0) return;
+        var component = Components(n, edges.Select(x => (x.From, x.To)).ToList());
+        var cycles = edges.Where(x => component[x.From] == component[x.To]).Select(x => component[x.From]).Distinct().ToList();
+        foreach (int c in cycles)
+        {
+            var members = Enumerable.Range(0, n).Where(i => component[i] == c).ToList();
+            var said = members.SelectMany(i => Constraints(entries[i]).Where(x => index.TryGetValue(x.Name, out int j) && component[j] == c)
+                .Select(x => $"{entries[i].Name} ({entries[i].Owner}) {x.How} {x.Name}"));
+            problems.Add($"a cycle of constraints: {string.Join(", ", said)}: they stand at their orders "
+                         + string.Join(", ", members.Select(i => entries[i].Order)));
+        }
+        var next = new List<int>[n];
+        var ahead = new List<int>[n];
+        var waits = new int[n];
+        foreach (var (from, to, before) in edges)
+        {
+            if (component[from] == component[to]) continue;
+            (next[from] ??= new List<int>()).Add(to);
+            waits[to]++;
+            if (before) (ahead[from] ??= new List<int>()).Add(to);
+        }
+        // how early each entry counts: its place, or the earliest of the entries it must stand before (the edges left are acyclic)
+        var early = new int[n];
+        Array.Fill(early, -1);
+        int Early(int i)
+        {
+            if (early[i] >= 0) return early[i];
+            int e = i;
+            if (ahead[i] is { } before)
+                foreach (int j in before) e = Math.Min(e, Early(j));
+            return early[i] = e;
+        }
+        var ready = new SortedSet<(int Early, int Place)>();
+        for (int i = 0; i < n; i++)
+            if (waits[i] == 0) ready.Add((Early(i), i));
+        var order = new List<RegistryEntry<T>>(n);
+        while (ready.Count > 0)
+        {
+            var first = ready.Min;
+            ready.Remove(first);
+            order.Add(entries[first.Place]);
+            if (next[first.Place] is { } after)
+                foreach (int j in after)
+                    if (--waits[j] == 0) ready.Add((Early(j), j));
+        }
+        entries.Clear();
+        entries.AddRange(order);
+
+        void Edge(int i, string name, bool before)
+        {
+            if (!index.TryGetValue(name, out int j)) problems.Add(Missing(entries[i], before ? "before" : "after", name));
+            else if (j != i) edges.Add(before ? (i, j, true) : (j, i, false));
+        }
+    }
+
+    static IEnumerable<(string How, string Name)> Constraints(RegistryEntry<T> e)
+    {
+        if (e.After is { } a) yield return ("after", a);
+        if (e.Before is { } b) yield return ("before", b);
+    }
+
+    static string Missing(RegistryEntry<T> e, string how, string name) =>
+        $"{e.Name} ({e.Owner}): {how} {name}, which nobody registers: it stands at its order {e.Order}";
+
+    // the strongly connected components of a graph of n nodes (Tarjan's walk): the component of each node
+    static int[] Components(int n, List<(int From, int To)> edges)
+    {
+        var next = new List<int>[n];
+        foreach (var (from, to) in edges) (next[from] ??= new List<int>()).Add(to);
+        var component = new int[n];
+        var number = new int[n];
+        var low = new int[n];
+        var onStack = new bool[n];
+        var stack = new Stack<int>();
+        Array.Fill(number, -1);
+        int counter = 0, components = 0;
+        void Walk(int v)
+        {
+            number[v] = low[v] = counter++;
+            stack.Push(v);
+            onStack[v] = true;
+            if (next[v] is { } targets)
+                foreach (int w in targets)
+                {
+                    if (number[w] < 0)
+                    {
+                        Walk(w);
+                        low[v] = Math.Min(low[v], low[w]);
+                    }
+                    else if (onStack[w]) low[v] = Math.Min(low[v], number[w]);
+                }
+            if (low[v] != number[v]) return;
+            int x;
+            do
+            {
+                x = stack.Pop();
+                onStack[x] = false;
+                component[x] = components;
+            }
+            while (x != v);
+            components++;
+        }
+        for (int v = 0; v < n; v++)
+            if (number[v] < 0) Walk(v);
+        return component;
     }
 
     // entries naming an anchor go right after or before it, in their sorted order; an anchor nobody registers leaves the
-    // entry at its order
-    void Anchor(List<RegistryEntry<T>> entries)
+    // entry at its order and is reported
+    void Anchor(List<RegistryEntry<T>> entries, List<string> problems)
     {
         if (!entries.Exists(e => e.After is not null || e.Before is not null)) return;
         foreach (var e in entries.Where(e => e.After is not null || e.Before is not null).ToList())
         {
             string anchor = (e.After ?? e.Before)!;
-            if (Key.Comparer.Equals(anchor, e.Name) || !entries.Exists(a => Key.Comparer.Equals(a.Name, anchor))) continue;
+            if (Key.Comparer.Equals(anchor, e.Name)) continue;
+            if (!entries.Exists(a => Key.Comparer.Equals(a.Name, anchor)))
+            {
+                problems.Add(Missing(e, e.After is not null ? "after" : "before", anchor));
+                continue;
+            }
             entries.Remove(e);
             int at = entries.FindIndex(a => Key.Comparer.Equals(a.Name, anchor));
             if (e.After is not null)
@@ -301,9 +514,17 @@ public sealed class Registry<T>
 
     /// <summary>
     /// The entries in effect, by order and then as the key says (<see cref="RegistryKey{T}.Tie"/>), entries with an anchor
-    /// beside it. An immutable snapshot: a later registration does not change a list already taken.
+    /// beside it or where its constraints put them (<see cref="RegistryKey{T}.Anchors"/>). An immutable snapshot: a later
+    /// registration does not change a list already taken.
     /// </summary>
     public IReadOnlyList<RegistryEntry<T>> Entries => Current().Entries;
+
+    /// <summary>
+    /// What the registrations in effect leave unsaid or contradict, each naming the owners: a registration the key's conflict
+    /// refused (<see cref="RegistryKey{T}.Conflict"/>), an entry naming one nobody registers, a cycle of constraints. Empty when
+    /// there is none; a snapshot as <see cref="Entries"/>.
+    /// </summary>
+    public IReadOnlyList<string> Problems => Current().Problems;
 
     /// <summary>
     /// The entry of a name, or null.
@@ -369,6 +590,7 @@ public sealed class RegistrySet : IDisposable
     readonly ConcurrentDictionary<string, Action<string>> removers = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, Action> closers = new(StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, Func<RegistrySet, IReadOnlyList<string>>> dumpers = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, Func<RegistrySet, IReadOnlyList<string>>> problemsOf = new(StringComparer.Ordinal);
 
     /// <summary>
     /// What the scope is: <c>set</c> for a mod set's, <c>match</c>, <c>editor</c>, <c>screen</c> for the nested ones.
@@ -413,6 +635,7 @@ public sealed class RegistrySet : IDisposable
         removers.TryAdd(key.Name, owner => registry.RemoveOwner(owner));
         closers.TryAdd(key.Name, registry.Close);
         dumpers.TryAdd(key.Name, scope => scope.Get(key).Dump());
+        problemsOf.TryAdd(key.Name, scope => scope.Get(key).Problems);
         return registry;
     }
 
@@ -465,6 +688,18 @@ public sealed class RegistrySet : IDisposable
     }
 
     /// <summary>
+    /// The problems of every registry of the scope (its own and those of the scopes around it; <see cref="Registry{T}.Problems"/>),
+    /// one line each, <c>name: problem</c> by registry name: what a host reports once a set is loaded.
+    /// </summary>
+    public IReadOnlyList<string> Problems()
+    {
+        var all = new SortedDictionary<string, Func<RegistrySet, IReadOnlyList<string>>>(StringComparer.Ordinal);
+        for (var scope = this; scope is not null; scope = scope.Parent)
+            foreach (var (name, problems) in scope.problemsOf) all.TryAdd(name, problems);
+        return all.SelectMany(p => p.Value(this).Select(line => $"{p.Key}: {line}")).ToList();
+    }
+
+    /// <summary>
     /// Ends the scope: its registrations and services go, and it is no longer the active scope.
     /// </summary>
     public void Dispose()
@@ -479,6 +714,7 @@ public sealed class RegistrySet : IDisposable
         removers.Clear();
         closers.Clear();
         dumpers.Clear();
+        problemsOf.Clear();
         Services.Clear();
     }
 
@@ -567,10 +803,27 @@ public readonly record struct Registrar(RegistrySet Scope, string Owner)
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public abstract class RegistryEntryAttribute : Attribute
 {
+    int order;
+    bool orderGiven;
+
     /// <summary>
     /// The entry's order in its registry (lower first).
     /// </summary>
-    public int Order { get; set; }
+    public int Order
+    {
+        get => order;
+        set
+        {
+            order = value;
+            orderGiven = true;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Order"/> when the attribute gives one, else null: what an attribute whose entry may be placed by a name alone
+    /// registers with (<see cref="Registry{T}.Register"/>, <see cref="RegistryAnchors.Constraints"/>).
+    /// </summary>
+    protected int? GivenOrder => orderGiven ? order : null;
 
     /// <summary>
     /// Registers the class in <paramref name="scope"/> for the mod <paramref name="owner"/>; <paramref name="create"/> makes

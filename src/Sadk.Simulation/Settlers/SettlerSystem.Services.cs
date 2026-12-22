@@ -14,22 +14,22 @@ public sealed partial class SettlerSystem
     GameConfigDef? config;
     Adapter? adapter;
 
-    // the first system in tick order that implements a side serves it, as the world finds its INewPlayerHandlers
+    // each side the named service a system offers (World.Service: core.game's, or a mod's that replaces or wraps it), asked once
+    // at the start (which a loaded world runs too); the sacrifices' speed factors from core.game's own system
     void ResolveServices()
     {
-        var systems = World.Systems;
-        Homes = systems.OfType<ISettlerHomes>().FirstOrDefault();
-        BuildingsOfVillage = systems.OfType<ISettlerBuildings>().FirstOrDefault();
-        Streets = systems.OfType<ISettlerStreets>().FirstOrDefault();
-        Transport = systems.OfType<ISettlerTransport>().FirstOrDefault();
-        WorkerJobs = systems.OfType<IWorkerJobs>().FirstOrDefault();
-        Workplaces = systems.OfType<ISettlerWorkplaces>().FirstOrDefault();
-        CarrierJobs = systems.OfType<ICarrierJobs>().FirstOrDefault();
-        ConstructorJobs = systems.OfType<IConstructorJobs>().FirstOrDefault();
-        SpecialistJobs = systems.OfType<ISpecialistJobs>().FirstOrDefault();
-        SoldierJobs = systems.OfType<ISoldierJobs>().FirstOrDefault();
-        Ships = systems.OfType<ISettlerShips>().FirstOrDefault();
-        SacrificeSys = systems.OfType<SacrificeSystem>().FirstOrDefault();
+        Homes = World.Service<ISettlerHomes>();
+        BuildingsOfVillage = World.Service<ISettlerBuildings>();
+        Streets = World.Service<ISettlerStreets>();
+        Transport = World.Service<ISettlerTransport>();
+        WorkerJobs = World.Service<IWorkerJobs>();
+        Workplaces = World.Service<ISettlerWorkplaces>();
+        CarrierJobs = World.Service<ICarrierJobs>();
+        ConstructorJobs = World.Service<IConstructorJobs>();
+        SpecialistJobs = World.Service<ISpecialistJobs>();
+        SoldierJobs = World.Service<ISoldierJobs>();
+        Ships = World.Service<ISettlerShips>();
+        SacrificeSys = World.TryGetSystem<SacrificeSystem>(out var sacrifices) ? sacrifices : null;
     }
 
     /// <summary>

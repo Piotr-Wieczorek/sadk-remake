@@ -377,7 +377,8 @@ public sealed partial class ActionPanelView : Control
             states[i].Texture = picture;
             states[i].Visible = picture is not null;
             string tooltip = known?.Tooltip ?? "";
-            b.TooltipText = available ? tooltip : known?.FailureText(layout.FailureTexts, code) ?? tooltip;
+            // the layout's failure text, else the action's own for a code the layout lacks (a mod's check code with its text)
+            b.TooltipText = available ? tooltip : known?.FailureText(layout.FailureTexts, code) ?? selection.FailureText(action) ?? tooltip;
         }
         // the attack slider shown for kind 6 (SetSelectionKind S 00616f40)
         if (attackSlider is not null) attackSlider.Visible = selection.AttackSlider.Visible;

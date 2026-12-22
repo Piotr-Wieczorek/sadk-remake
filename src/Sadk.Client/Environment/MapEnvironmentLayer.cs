@@ -21,6 +21,11 @@ namespace Core.Game.Rendering;
 /// the spells of the match's <see cref="WeatherPlan"/>, and the water's colour over the whole map (<see cref="MapExtras.WaterTint"/>,
 /// globals <see cref="Globals"/>).
 /// </para>
+/// <para>
+/// It serves <see cref="IMapEnvironment"/>, through which the other layers, the match and the map editor reach it: none of
+/// them names this class, so a mod's layer under its name (<see cref="MapLayers.Environment"/>) or a wrap of the service
+/// takes its place for all of them.
+/// </para>
 /// </summary>
 public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
 {
@@ -30,11 +35,15 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
     /// </summary>
     public const string WaterTintGlobal = "sadk_water_tint", WaterTintMapGlobal = "sadk_water_tint_map", WaterTintOnGlobal = "sadk_water_tint_on";
 
-    public static IReadOnlyList<(string Name, GlobalType Type, Variant Value)> Globals { get; } = new (string, GlobalType, Variant)[]
+    /// <summary>
+    /// The water colour's globals with their values before a map sets them (renderer.md §11.3), declared by core.game when it
+    /// loads (<see cref="RenderGlobals.Registry"/>).
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
     {
-        (WaterTintGlobal, GlobalType.Sampler2D, default(Variant)),
-        (WaterTintMapGlobal, GlobalType.Vec4, new Vector4(0, 0, 0, 0)),
-        (WaterTintOnGlobal, GlobalType.Bool, false),
+        new(WaterTintGlobal, GlobalType.Sampler2D, default(Variant)),
+        new(WaterTintMapGlobal, GlobalType.Vec4, new Vector4(0, 0, 0, 0)),
+        new(WaterTintOnGlobal, GlobalType.Bool, false),
     };
 
     MapRenderer? renderer;

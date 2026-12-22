@@ -25,7 +25,7 @@ public sealed class ParticleLayer : IMapLayer, IParticles
     readonly EmitterBudget budget = new();
     MapRenderer? renderer;
     // the shown renderer's clock (WorldRenderer.Clock): the emitters' and movies' times
-    PresentationClock clock = new();
+    IPresentationClock clock = new PresentationClock();
     ParticleEffects? effects;
     ParticleDetail detail = ParticleDetail.Faithful;
     uint seeds;

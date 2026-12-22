@@ -28,7 +28,7 @@ namespace Core.Game.Rendering.Cinematics;
 /// The speakers' avatars slide in and out in their slots (<see cref="CinematicSpeakerSlot"/>, <see cref="AvatarView"/>); the panel's
 /// minimap shows the cinematic camera's frustum (<see cref="MinimapView"/>). Not built: [TODO] S 005eabd0 the info-map overlay
 /// faded out and back. The fog of war is not drawn while the pages play
-/// (<see cref="FogOfWar.FogOfWarLayer.Suspend"/>): <c>CLandscape::SetFogOfWarOverlay(0)</c> S 0068a120 fills the overlay and
+/// (<see cref="FogOfWar.IFogOfWar.Suspend"/>): <c>CLandscape::SetFogOfWarOverlay(0)</c> S 0068a120 fills the overlay and
 /// reveals every block, so the objects the fog hides are shown (the layers follow <see cref="FogOfWar.IFogOfWar.Changed"/>).
 /// [deviation] A building whose fog flag is off (its anchor unexplored at the last exploration change over it) is shown too; the
 /// original leaves that flag (S 006aa150) as it is.
@@ -452,7 +452,7 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
     public void Overlays(bool cinematic)
     {
         // CLandscape::SetFogOfWarOverlay S 0068a120: the whole map while the pages play
-        if (cinematic) fogOff ??= match.Renderer.Layer<FogOfWar.FogOfWarLayer>()?.Suspend();
+        if (cinematic) fogOff ??= match.Renderer.Services.Get<FogOfWar.IFogOfWar>()?.Suspend();
         else
         {
             fogOff?.Dispose();
@@ -462,13 +462,14 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
     }
 
     /// <summary>
-    /// The local game speed as the host's clock reports it; set as the host's local time scale (<c>SimHost.SetLocalTimeScale</c>:
-    /// the ticks per real second, never a command).
+    /// The local game speed as the host's clock reports it; set as the match's local time scale
+    /// (<see cref="IMatchDriver.SetLocalTimeScale"/>: the ticks per real second, never a command), nothing without the match's
+    /// driver service.
     /// </summary>
     public float LocalSpeed
     {
-        get => match.Host.Clock.TimeScale;
-        set => match.Host.SetLocalTimeScale(value);
+        get => match.Clock.TimeScale;
+        set => match.Services.Get<IMatchDriver>()?.SetLocalTimeScale(value);
     }
 
     public void Close()

@@ -218,6 +218,22 @@ public sealed class SaveLoad
     /// </summary>
     public int LogicVersion => Save.LogicVersion;
 
+    // the former sections an upgrade took
+    internal HashSet<string> FormerRead { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// For an <see cref="ISaveUpgrade"/>: the section a system of an older version of the mod saved under
+    /// <paramref name="systemId"/>, from its start; null when the save has none. It is also given for a system that still
+    /// saves, for the members it no longer has. A section nobody reads is dropped, and the player is told of it
+    /// (<see cref="World.DroppedMods"/>).
+    /// </summary>
+    public SaveReader? Former(string systemId)
+    {
+        if (Save.Extension(systemId, Registry) is not { } section) return null;
+        FormerRead.Add(systemId);
+        return section;
+    }
+
     /// <summary>
     /// Notes something the load worked around (<see cref="World.BuildWarnings"/>).
     /// </summary>

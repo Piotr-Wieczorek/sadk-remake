@@ -135,7 +135,7 @@ public sealed partial class SimHost
         simThread = new Thread(Loop, StackBytes) { IsBackground = true, Name = "simulation" };
         // from here on the main thread reads only what is published to it (sim-boundary.md §4.4): the facade refuses live
         // reads, and with the fences the world itself lets in only the simulation thread
-        shown.Seal(true, world.Tick, world.Session);
+        shownControl.Seal(true, world.Tick, world.Session);
         if (options.Fences) world.GuardThread(simThread.ManagedThreadId);
         threaded = true;
         simThread.Start();
@@ -156,7 +156,7 @@ public sealed partial class SimHost
         threaded = false;
         simFailure = null;
         world.GuardThread(0);
-        shown.Seal(false, world.Tick, world.Session);
+        shownControl.Seal(false, world.Tick, world.Session);
         advancing = false;
         while (arrived.TryDequeue(out var h)) Return(h);
         foreach (var h in backlog) Return(h);
@@ -175,7 +175,7 @@ public sealed partial class SimHost
         publication.ServeAsked();
         publication.TakeFrame();
         publication.DropFront();
-        shown.Show(null);
+        shownControl.Show(null);
         // a save still being written is waited for, so whoever asked is told
         var spin = new SpinWait();
         while (savesAsked.Exists(t => !t.IsDone)) spin.SpinOnce();
@@ -473,7 +473,10 @@ public sealed partial class SimHost
                 {
                     again = false;
                     if (kept.Motion.Length > 1) Raise(ref counts.PoolRebuilds);
-                    kept.Motion = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : kept.Motion.Where((_, k) => k != index).ToArray();
+                    var remaining = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : new MotionSample[kept.Motion.Length - 1][];
+                    kept.Motion.AsSpan(0, index).CopyTo(remaining);
+                    kept.Motion.AsSpan(index + 1).CopyTo(remaining.AsSpan(index));
+                    kept.Motion = remaining;
                     FreeMotion(array, t);
                 }
             }
@@ -526,10 +529,12 @@ public sealed partial class SimHost
         double before = shownClock.Now;
         frameTimestamp = timestamp();
         shownClock = ClockOf(shownStamp, live, before, realSeconds > 0 ? realSeconds : 0);
-        shown.ShowTick(shownClock.Tick, live.GameSpeed, live.NetTickLength);
+        shownControl.ShowTick(shownClock.Tick, live.GameSpeed, live.NetTickLength);
         // the thread publishes for the next frame, and what it kept back follows
         wake.Set();
-        return new FrameTicks(takenRecords.Count == 0 ? Array.Empty<TickRecord>() : takenRecords.ToArray(), ticks, live.Stalled, live.Owed);
+        // Each handover owns its record array. Only a frame combining turns needs another array.
+        var records = takenNow.Count == 1 ? takenNow[0].Records : takenRecords.ToArray();
+        return new FrameTicks(records, ticks, live.Stalled, live.Owed);
     }
 
     // the clock the main thread shows: the tick of the newest records it took, with the accumulated time carried on from the

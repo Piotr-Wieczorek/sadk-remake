@@ -13,11 +13,13 @@ namespace Core.Game.Rendering.Buildings;
 /// and a catapult's running shot from <see cref="BuildingRenderInputsChanged"/>), with the owners' colour indices from
 /// <see cref="PlayerAdded"/>. It reads nothing of the world (docs/remake/sim-boundary.md §4.4). It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
 /// completion is the building's removal (<see cref="BuildingExit.Vanish"/>) and its addition as the target type in the same
-/// tick.
+/// tick. It keeps each building's render inputs as the records last said them: the match's <see cref="IBuildingInputs"/>.
 /// </summary>
-public sealed class SimulationBuildings : IBuildingSource
+public sealed class SimulationBuildings : IBuildingSource, IBuildingInputs
 {
     readonly Dictionary<long, (BuildingSpawn Spawn, BuildingState State)> current = new();
+    // the render inputs of the buildings known, from their first BuildingRenderInputsChanged (IBuildingInputs)
+    readonly Dictionary<long, BuildingRenderInputs> inputs = new();
     // the ruins (from their RemainsAdded until their EntityRemoved)
     readonly Dictionary<long, RemainsSpawn> ruins = new();
     // the buildings whose type carries a military flag (BuildingFlags.HasFlag: a mod's provider or the original's rule)
@@ -88,6 +90,7 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 if (current.Remove(r.Id.Value)) order.Remove(r.Id.Value);
+                inputs.Remove(r.Id.Value);
                 flagged.Remove(r.Id.Value);
                 catapults.Remove(r.Id.Value);
                 sink?.Remove(r.Id.Value, r.LeavesRemains ? BuildingExit.Demolish : BuildingExit.Vanish);
@@ -118,8 +121,10 @@ public sealed class SimulationBuildings : IBuildingSource
                 sink?.Update(h.Id.Value, state);
                 break;
             }
-            case BuildingRenderInputsChanged i when !Standing && current.TryGetValue(i.Building.Value, out var b):
+            case BuildingRenderInputsChanged i when current.TryGetValue(i.Building.Value, out var b):
             {
+                inputs[i.Building.Value] = i.Inputs;
+                if (Standing) break;
                 // the military flag as the original's flag renderer reads the logic each frame (DrawFlags S 006d2820), and a
                 // catapult's running shot (CatapultBuilding::Update S 006d6000 reads the logic catapult's fire stamp every
                 // tick): both as the tick left them
@@ -142,6 +147,21 @@ public sealed class SimulationBuildings : IBuildingSource
                 SetUpgrade(u.Id.Value, b, null);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A known building's render inputs as the records last said them (the stream's start values,
+    /// <see cref="BuildingRenderInputs.None"/>, before its first change); false for a building not known.
+    /// </summary>
+    public bool TryGet(EntityId entity, out BuildingRenderInputs values)
+    {
+        if (!current.ContainsKey(entity.Value))
+        {
+            values = BuildingRenderInputs.None;
+            return false;
+        }
+        if (!inputs.TryGetValue(entity.Value, out values)) values = BuildingRenderInputs.None;
+        return true;
     }
 
     /// <summary>

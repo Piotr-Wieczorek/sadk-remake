@@ -227,6 +227,18 @@ public sealed partial class World
     /// </summary>
     public IReadOnlyList<string> ChangedMods { get; private set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// The mods of this set that kept state in a loaded save in a form nothing reads any more (a system of an older version, and
+    /// no <see cref="ISaveUpgrade"/> for it): that state is dropped, the match runs on without it. Empty for a new match.
+    /// </summary>
+    public IReadOnlyList<string> DroppedMods { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The mods of this set that a loaded save's match set does not have (<see cref="MatchIdentity.Mods"/>): they act in the
+    /// match from here on. Empty for a new match and a save that records no mods.
+    /// </summary>
+    public IReadOnlyList<string> AddedMods { get; private set; } = Array.Empty<string>();
+
     // the mods the save ran with that this mod set lacks
     List<string> ModsMissingFrom(SaveGame save) =>
         save.Identity?.Mods is { } saved && Identity.Mods is { } now
@@ -288,6 +300,7 @@ public sealed partial class World
                   $"that are off now, or be from a build of the remake whose saves this one does not read ({e.Message})");
         }
         MissingMods = ModsMissingFrom(save);
+        var dropped = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var (s, where) in SaveOrder)
         {
             if (where.Part != SavePart.Extension) continue;
@@ -309,14 +322,29 @@ public sealed partial class World
             GridLayers.Load(grids, load);
             grids.ExpectEnd($"the extension section {GridLayerStore.SectionId}");
         }
+        // what older versions of the mods saved in another form
+        foreach (var (mod, type) in Catalog.SaveUpgrades)
+            try { Components.Quietly(() => ((ISaveUpgrade)Activator.CreateInstance(type)!).Upgrade(load)); }
+            catch (SaveFormatException e)
+            {
+                load.Warn($"{type.FullName} could not read what an older version of {mod} saved: {e.Message}");
+                dropped.Add(mod);
+            }
         foreach (var id in save.Extensions.Keys)
-            if (id != ComponentStore.SectionId && id != GridLayerStore.SectionId && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
-                load.Warn($"the save's section of {id} has no system in this mod set: skipped");
+            if (id != ComponentStore.SectionId && id != GridLayerStore.SectionId && !load.FormerRead.Contains(id)
+                && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
+            {
+                load.Warn($"the save's section of {id} has no reader in this mod set: skipped");
+                dropped.Add(save.Identity?.Systems?.FirstOrDefault(s => s.Id == id).Owner ?? id.Split('.')[0]);
+            }
+        DroppedMods = dropped.Except(MissingMods).ToList();
+        if (save.Identity?.Mods is { } savedMods)
+            AddedMods = Catalog.MatchSet.Select(m => m.Id).Where(id => !Catalog.BaseOwners.Contains(id)).Except(savedMods.Select(m => m.Id)).ToList();
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
         ChangedMods = save.Identity?.ChangedMods(Identity) ?? Array.Empty<string>();
         if (save.Identity is { } saved)
-            foreach (var warning in saved.Compare(Identity, "the save")) load.Warn(warning);
+            foreach (var warning in saved.Compare(Identity, "the save", Catalog.BaseOwners)) load.Warn(warning);
         // the net tick length is the session's; the game speed is not restored: the original's is a profile value that every
         // game entered starts at 1.0 (save-format.md §7, a game saved at speed 3 ran at speed 1 after the load, live
         // 2026-10-12), so a game saved at another speed continues at 1 (and its checksums differ by the speed)

@@ -20,4 +20,10 @@
          intent of a save -->
     <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />
   </ItemGroup>
+  <!-- the game's analyzers: the hot-path rules (SADK1004 to SADK1012, docs/development.md "Code", "Hot paths"); the
+       open-by-default rule checks only a project that sets SadkOpenByDefault, which it reads through the property below -->
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
+  </ItemGroup>
 </Project>

@@ -27,7 +27,7 @@ public sealed class ConsumerShortcutTests
                 : new Basis(new Vector3(R(2), R(2), R(2)), new Vector3(R(2), R(2), R(2)), new Vector3(R(2), R(2), R(2)));
             var t = new Transform3D(basis, new Vector3(R(1000), R(50), R(1000)));
             var godot = t * box;
-            var ours = CharacterBoxes.Transformed(t, box);
+            var ours = Core.Game.Rendering.WorldBoxes.Transformed(t, box);
             Assert.Equal(Bits(godot.Position), Bits(ours.Position));
             Assert.Equal(Bits(godot.Size), Bits(ours.Size));
         }

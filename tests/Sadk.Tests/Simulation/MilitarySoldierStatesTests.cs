@@ -58,7 +58,6 @@ public sealed class MilitarySoldierStatesTests(ITestOutputHelper output)
         Assert.Equal(before + 2, Garrisons.StoredSoldiers(castle));
     }
 
-    [Heavy]
     [Fact]
     public void AModsStateIsEnteredKeptBySavesAndLeft()
     {

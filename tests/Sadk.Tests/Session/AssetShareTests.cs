@@ -240,6 +240,101 @@ public sealed class AssetShareTests : IDisposable
         Assert.Null(MatchMaps.FindByGuid(player, guid, "ffffffffffffffff"));
     }
 
+    /// <summary>
+    /// A mod's link in place of the engine's UDP link (a stream of its own, not a <see cref="UdpLink"/>): it counts what the file
+    /// channel brought, so a transfer shows which link carried it.
+    /// </summary>
+    sealed class CountingLink(TcpLink inner) : IListeningLink
+    {
+        public long FileBytes;
+        public bool IsHost => inner.IsHost;
+        public uint LocalId => inner.LocalId;
+        public IReadOnlyCollection<uint> Users => inner.Users;
+        public int Port => inner.Port;
+        public void Send(uint to, NetChannel channel, ReadOnlySpan<byte> data) => inner.Send(to, channel, data);
+
+        public bool TryReceive(out NetLinkEvent report)
+        {
+            if (!inner.TryReceive(out report)) return false;
+            if (report is { Kind: NetLinkEventKind.Received, Channel: NetChannel.File, Data: { } d }) Interlocked.Add(ref FileBytes, d.Length);
+            return true;
+        }
+
+        public void Disconnect(uint user) => inner.Disconnect(user);
+        public void Ping() => inner.Ping();
+        public int LatencyMs(uint user) => inner.LatencyMs(user);
+        public void CloseSession() => ((INetLink)inner).CloseSession();
+        public void Dispose() => inner.Dispose();
+    }
+
+    /// <summary>
+    /// A LAN room on a mod's link (docs/remake/multiplayer.md §2 "Links", §4): the LAN opens <see cref="NetLinks.Udp"/> by name, and a mod's
+    /// link that is no UDP link takes its place. The room is announced from a socket of the announcement's own with the port the mod's link
+    /// listens on, and a player that lacks the room's map and a mod of its set fetches both over the mod's link (the LAN's fetch opens
+    /// the same name), not over a UDP connection of its own.
+    /// </summary>
+    [Fact]
+    public void ARoomOnAModsLinkIsAnnouncedAndItsMapAndModComeOverThatLink()
+    {
+        var (catalog, needs) = Mods();
+        var herbs = catalog.Find("herbs")!;
+        var herbsZip = ModPack.Pack(herbs);
+        var map = Noise(200_000, 7);
+        using var scope = new RegistrySet();
+        var links = new List<CountingLink>();
+        CountingLink Made(CountingLink l)
+        {
+            lock (links) links.Add(l);
+            return l;
+        }
+        scope.Register(NetLinks.Registry, NetLinks.Udp, new NetLinkKind(
+            l => Made(new CountingLink(TcpLink.Listen(l.Address, l.Port))),
+            c => Made(new CountingLink(TcpLink.Connect(c.Host.Address.ToString(), c.Host.Port, c.Wait ?? TimeSpan.FromSeconds(10))))), "streammod");
+        using var registries = RegistrySet.Use(scope);
+        var kind = NetLinks.For(NetLinks.Udp)!;
+
+        var hostLink = (CountingLink)kind.Listen(new NetLinkListen(IPAddress.Loopback, 0));
+        using var session = NetSession.HostRoom(hostLink, SimKit.Catalog(SimKit.CoreGame).Commands, new NetSessionOptions { Name = "Host", PingSeconds = null },
+            "valley", NetGuid.New(), 2, needs: needs);
+        var server = new AssetServer(session.Files, r => r.Kind == SharedAsset.Map
+            ? new AssetReply(map, "valley")
+            : new AssetReply(herbsZip, $"{herbs.Id} {herbs.Manifest.Version}"));
+        using var browser = new LanBrowser(new NetworkIni(), IPAddress.Loopback, listenPort: 0);
+        using var announcement = new LanAnnouncement(session, new NetworkIni(), browser.ListenPort, new[] { IPAddress.Loopback });
+
+        var listed = default(LanRoomInfo);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (listed is null && DateTime.UtcNow < deadline)
+        {
+            session.Pump();
+            announcement.Pump();
+            browser.Pump();
+            listed = browser.Games is [var first, ..] ? first : null;
+            Thread.Sleep(5);
+        }
+        Assert.NotNull(listed);
+        Assert.Equal(hostLink.Port, listed!.GamePort);
+
+        var wanted = new[] { new AssetRequest(SharedAsset.Map, "aa", "", "1234"), new AssetRequest(SharedAsset.Mod, herbs.Id, "1.2.0", herbs.ContentHash[..16]) };
+        var playerLink = (CountingLink)kind.Connect(new NetLinkConnect(new IPEndPoint(listed.HostAddress!, listed.GamePort), LinkPath.Lan));
+        using var fetch = new RoomFetch(playerLink, wanted, Parts);
+        deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!fetch.Done && DateTime.UtcNow < deadline)
+        {
+            session.Pump();
+            server.Pump();
+            fetch.Pump();
+            Thread.Sleep(1);
+        }
+        Assert.True(fetch.Done, "the fetch did not end in time");
+        Assert.Null(fetch.Failure);
+        Assert.Equal(map, fetch.Results[0].Bytes);
+        Assert.Equal(herbsZip, fetch.Results[1].Bytes);
+        // the transfer came on the mod's link
+        Assert.True(playerLink.FileBytes > 0, "the player's file channel brought nothing on the mod's link");
+        Assert.Equal(2, links.Count);
+    }
+
     static Guid GuidOf(VirtualFileSystem vfs, string path)
     {
         using var package = MapPackage.Open(vfs, MatchMaps.Find(vfs, path)!);

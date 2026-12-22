@@ -6,6 +6,7 @@ namespace Sadk.Engine.Simulation;
 /// (<c>0x20021</c>, <c>0x2001F</c>, <c>0x20020</c>).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IPlayerSettingsView
 {
     /// <summary>
@@ -24,6 +25,7 @@ public interface IPlayerSettingsView
 /// What the presentation reads of a goods-distribution group (<c>NPlayer::GoodArrangementGroup</c>).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IArrangementGroupView
 {
     /// <summary>
@@ -41,6 +43,7 @@ public interface IArrangementGroupView
 /// What the presentation reads of one consumer of a distribution group (<c>NPlayer::ArrangementObject</c>).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IArrangementEntryView
 {
     /// <summary>

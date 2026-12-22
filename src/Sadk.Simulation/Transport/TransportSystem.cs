@@ -51,9 +51,11 @@ public sealed partial class TransportSystem : SimSystem
     public bool Initialised { get; private set; }
 
     /// <summary>
-    /// The village side (<see cref="ITransportVillage"/>): the first system that implements it (core.game's village).
+    /// The village side (<see cref="ITransportVillage"/>, the service <c>transport.village</c>: core.game's village unless a
+    /// mod's system offers it).
     /// </summary>
-    public ITransportVillage Village => village ??= World.Systems.OfType<ITransportVillage>().First();
+    public ITransportVillage Village => village ??= World.Service<ITransportVillage>()
+        ?? throw new InvalidOperationException("the world has no transport.village service (no village)");
 
     /// <summary>
     /// The street net.
@@ -70,7 +72,7 @@ public sealed partial class TransportSystem : SimSystem
     public override void Start(MatchSetup setup)
     {
         Initialised = true;
-        sacrifices = World.Systems.OfType<IVillageSacrifices>().FirstOrDefault();
+        sacrifices = World.Service<IVillageSacrifices>();
         Navy = World.Systems.OfType<NavySystem>().FirstOrDefault();
         admission = Named<IFlagAdmission>(TransportNames.FlagAdmissionRegistry, TransportNames.FlagAdmission);
         nextHop = Named<INextHop>(TransportNames.NextHopRegistry, TransportNames.NextHop);
@@ -78,6 +80,8 @@ public sealed partial class TransportSystem : SimSystem
         streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
         returnDepot = Named<IReturnDepot>(TransportNames.ReturnDepotRegistry, TransportNames.ReturnDepot);
         goodsOrders = Named<IGoodsOrders>(TransportNames.GoodsOrdersRegistry, TransportNames.GoodsOrders);
+        // the base game's alone (its exact class has no piece below it): the dispatcher runs the original's code directly
+        goodsOrdersAlone = goodsOrders.GetType() == typeof(GoodsOrderService);
     }
 
     IVillageSacrifices? sacrifices;
@@ -87,6 +91,7 @@ public sealed partial class TransportSystem : SimSystem
     ICarrierBehaviour streetCarrier = null!;
     IReturnDepot returnDepot = null!;
     IGoodsOrders goodsOrders = null!;
+    bool goodsOrdersAlone;
 
     /// <summary>
     /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.

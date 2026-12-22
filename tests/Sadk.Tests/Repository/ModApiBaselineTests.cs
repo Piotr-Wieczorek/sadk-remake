@@ -14,7 +14,8 @@ namespace Sadk.Tests.Repository;
 /// modifiers, ref kinds, nullability, default-bodied interface members (<c>default</c>), constant values and enum numbers.
 /// The test generates the lines and compares them with the file, so every change of the marked surface is seen in review: an
 /// added line fails until the file is written again, and a removed or changed line fails unless
-/// <c>src/Sdk/api/breaking.md</c> names it (its replacement and release note beside it). With the environment variable
+/// <c>src/Sdk/api/breaking.md</c> names it (its replacement and release note beside it); a line that only gained attributes
+/// (a view's route, a rule's name) is no break. With the environment variable
 /// <c>SADK_API_WRITE=1</c> the test writes the file instead, once every removed line is in <c>breaking.md</c>.
 /// </summary>
 public class ModApiBaselineTests
@@ -65,6 +66,9 @@ public class ModApiBaselineTests
         string s => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t") + "\"",
         char c => $"'{c}'",
         bool b => b ? "true" : "false",
+        // an attribute's type and array arguments: typeof(…) and a bracketed list
+        Type t => $"typeof({Format(t)})",
+        IReadOnlyCollection<CustomAttributeTypedArgument> list => "[" + string.Join(", ", list.Select(a => Value(a.Value))) + "]",
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => v.ToString() ?? "",
     };
@@ -173,6 +177,57 @@ public class ModApiBaselineTests
         return lines;
     }
 
+    /// <summary>
+    /// A line without its attribute block (the <c> [Name(…), …]</c> that <see cref="Attributes"/> writes; an obsolete mark
+    /// stays), and the block's attributes.
+    /// </summary>
+    internal static (string Bare, HashSet<string> Attributes) Split(string line)
+    {
+        var obsolete = "";
+        int o = line.LastIndexOf(" [obsolete ", StringComparison.Ordinal);
+        if (o >= 0 && line.EndsWith(']')) { obsolete = line[o..]; line = line[..o]; }
+        if (line.EndsWith(']'))
+            for (int i = line.IndexOf(" [", StringComparison.Ordinal); i >= 0; i = line.IndexOf(" [", i + 1, StringComparison.Ordinal))
+                if (i + 2 < line.Length && char.IsUpper(line[i + 2]) && TopLevel(line[(i + 2)..^1]) is { } parts)
+                    return (line[..i] + obsolete, parts.ToHashSet(StringComparer.Ordinal));
+        return (line + obsolete, []);
+    }
+
+    // an attribute list's entries split at the commas outside brackets and strings; null when it is no such list
+    static List<string>? TopLevel(string s)
+    {
+        var parts = new List<string>();
+        int depth = 0, start = 0;
+        bool quoted = false;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (quoted) { if (c == '\\') i++; else if (c == '"') quoted = false; continue; }
+            if (c == '"') quoted = true;
+            else if (c is '(' or '[' or '<') depth++;
+            else if (c is ')' or ']' or '>' && --depth < 0) return null;
+            else if (c == ',' && depth == 0 && i + 1 < s.Length && s[i + 1] == ' ') { parts.Add(s[start..i]); start = i + 2; }
+        }
+        if (depth != 0 || quoted) return null;
+        parts.Add(s[start..]);
+        return parts.All(p => p.Length > 0 && char.IsUpper(p[0]) && p.EndsWith(')') && p.IndexOf('(') > 0) ? parts : null;
+    }
+
+    /// <summary>
+    /// <see cref="Split"/> takes the attribute block off a line and leaves brackets of other kinds and strings alone.
+    /// </summary>
+    [Fact]
+    public void AnAddedAttributeKeepsTheLinesBareForm()
+    {
+        var (bare, attrs) = Split("type interface A.IView : A.IBase [Asked(), Streamed([typeof(A.Changed), typeof(A.Moved)])] [obsolete SADK0001]");
+        Assert.Equal("type interface A.IView : A.IBase [obsolete SADK0001]", bare);
+        Assert.Equal(["Asked()", "Streamed([typeof(A.Changed), typeof(A.Moved)])"], attrs.Order(StringComparer.Ordinal));
+        // an indexer's and an array's brackets are no attribute block
+        const string indexer = "System.Int32[] A.B.Item[System.Int32 i] { get; }";
+        Assert.Equal((indexer, 0), (Split(indexer).Bare, Split(indexer).Attributes.Count));
+        Assert.Equal("void A.B.C(System.String s = \"x, [Y(\")", Split("void A.B.C(System.String s = \"x, [Y(\") [Slot(\"a, b\")]").Bare);
+    }
+
     [Fact]
     public void TheBaselineEqualsTheMarkedSurface()
     {
@@ -184,7 +239,10 @@ public class ModApiBaselineTests
         var now = expected.ToHashSet(StringComparer.Ordinal);
         var before = written.ToHashSet(StringComparer.Ordinal);
         var removed = written.Where(l => !now.Contains(l)).ToList();
-        var unlisted = removed.Where(l => !breaking.Contains(l, StringComparison.Ordinal)).ToList();
+        // a line that only gained attributes (a type's route, a rule's name added) stands for its old form: no break
+        var gained = expected.Select(Split).ToLookup(x => x.Bare, x => x.Attributes, StringComparer.Ordinal);
+        bool OnlyGained(string old) => Split(old) is var (bare, attrs) && gained[bare].Any(attrs.IsSubsetOf);
+        var unlisted = removed.Where(l => !breaking.Contains(l, StringComparison.Ordinal) && !OnlyGained(l)).ToList();
         var added = expected.Where(l => !before.Contains(l)).ToList();
         if (Environment.GetEnvironmentVariable("SADK_API_WRITE") == "1" && unlisted.Count == 0)
         {

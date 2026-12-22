@@ -74,6 +74,13 @@ public static class NetEventIds
     public const uint SlotValues = 0x3f008;
 
     /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §5 "The way back"): a host by a host change gives way to an earlier host of the match
+    /// and tells its players to follow (<see cref="IntEvent"/>, the slot of the host to follow); they come back to that host at
+    /// once, without trying this one first.
+    /// </summary>
+    public const uint HostMoves = 0x3f009;
+
+    /// <summary>
     /// Whether the id is a session event (handled by the session, <c>HandleEvent</c> S 0040e560), not a game command.
     /// </summary>
     public static bool IsSession(uint type) => type is >= 0x30001 and <= 0x3ffff;
@@ -329,7 +336,7 @@ public sealed class GameInformationEvent(uint type, SessionDescription descripti
     public SessionDescription Description = description;
 
     public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null && Description.Needs is null
-        && Description.Save is null && Description.AutosaveSeconds == 0 && !Description.HasSlotValues
+        && Description.Save is null && Description.AutosaveSeconds == 0 && !Description.HasSlotValues && !Description.MatchId.IsValid
         ? NetClassTags.EventGameInformation : NetClassTags.RemakeGameInformation;
 
     internal override void WritePayload(SimBinaryWriter w)

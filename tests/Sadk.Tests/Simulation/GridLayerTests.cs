@@ -140,7 +140,7 @@ public sealed class GridLayerTests
         var kinds = new[] { (EntityKind.Flag, CellLayer.Flag), (EntityKind.Building, CellLayer.Building), (EntityKind.Street, CellLayer.Street), (EntityKind.Deposit, CellLayer.Deposit) };
         for (int y = 0; y < live.Height; y++)
             foreach (var (kind, layer) in kinds)
-                Assert.True(live.ObjectsInRow(y, kind).SequenceEqual(live.ObjectsInRow(y, layer)), $"{kind}, row {y}");
+                Check.True(live.ObjectsInRow(y, kind).SequenceEqual(live.ObjectsInRow(y, layer)), $"{kind}, row {y}");
         // a base kind's write is its layer's
         var cell = new MapPos(3, 4);
         var before = live.ObjectAt(cell, CellLayer.Deposit);
@@ -189,7 +189,7 @@ public sealed class GridLayerTests
             {
                 int player = layer.PerPlayer ? p : -1;
                 Assert.Equal(layer.Holds(player), other.Holds(player));
-                Assert.True(layer.Bytes(player).SequenceEqual(other.Bytes(player)), $"{layer.Layer} of {player}");
+                Check.True(layer.Bytes(player).SequenceEqual(other.Bytes(player)), $"{layer.Layer} of {player}");
             }
         }
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("grid layer"));
@@ -238,7 +238,7 @@ public sealed class GridLayerTests
                 Assert.Equal(live.ObjectAt(c, EntityKind.Flag), ((IMapView)mirror).ObjectAt(c, EntityKind.Flag));
             }
         Assert.Contains(Enumerable.Range(0, live.Width), x => mirror.ObjectAt(new MapPos(x, 2), CartObjects.Kind).IsValid);
-        Assert.True(patches >= 130, $"{patches} patches of the declared layers");
+        Check.True(patches >= 130, $"{patches} patches of the declared layers");
         var plain = Build(map);
         MatchKit.Host(plain).Step(130);
         Assert.Equal(plain.ComputeStateHash(), world.ComputeStateHash());
@@ -249,7 +249,6 @@ public sealed class GridLayerTests
     /// records' patches, is the declared layers of the world at the last taken record (the replay's: the stop discards the
     /// records not taken).
     /// </summary>
-    [Heavy]
     [Fact]
     public void TheThreadedHostsMirrorIsTheLayersAtTheLastTakenRecord()
     {
@@ -269,7 +268,7 @@ public sealed class GridLayerTests
         {
             while (host.Clock.Tick < 600)
             {
-                Assert.True(watch.Elapsed.TotalMinutes < 5, $"tick {host.Clock.Tick} after five minutes");
+                Check.True(watch.Elapsed.TotalMinutes < 5, $"tick {host.Clock.Tick} after five minutes");
                 if (r.Next(3) == 0) Thread.Sleep(r.Next(0, 4));
                 foreach (var record in host.Advance(0, 0).Records)
                     if (!record.BetweenTicks) end = record.Tick;
@@ -312,7 +311,7 @@ public sealed class GridLayerTests
         {
             for (int i = 0; i < 400 && !done(); i++)
                 foreach (var s in sessions) s.Pump();
-            Assert.True(done(), $"the session did not reach the expected state: {clientSession.Failure}");
+            Check.True(done(), $"the session did not reach the expected state: {clientSession.Failure}");
         }
         Pump(() => clientSession.LocalSlot >= 0);
         Assert.True(hostSession.StartLoading());
@@ -330,7 +329,7 @@ public sealed class GridLayerTests
         for (int round = 0; round < 100_000 && worlds.Any(w => w.Tick < 300); round++)
             for (int i = 0; i < 2; i++)
                 if (worlds[i].Tick < 300) hosts[i].Step(1);
-        Assert.All(worlds, w => Assert.True(w.Tick >= 300, $"stopped at tick {w.Tick}"));
+        Assert.All(worlds, w => Check.True(w.Tick >= 300, $"stopped at tick {w.Tick}"));
         Assert.True(worlds[0].GridLayers.Layer<int>(HeatLayer.Name).Holds());
         Assert.Equal(hosts[0].Log.Checksums, hosts[1].Log.Checksums);
         Assert.Equal(worlds[0].ComputeStateHashes(), worlds[1].ComputeStateHashes());

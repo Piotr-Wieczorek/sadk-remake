@@ -62,11 +62,11 @@ public sealed class SettingSwitchTests
         Assert.True(on.TryGet<IPlacementRule>(PlacementRules.Registry, "test.switched", out var above));
         Assert.Equal(2, Assert.IsType<SwitchedAbove>(above).Factor);
         Assert.Equal("placement:test.switched=m:SimTestTypes.SwitchedAbove[factor=2]", on.Fingerprint);
-        var off = NamedImplementations.Resolve(sources, errors, Settings(("on", "false")));
+        var off = NamedImplementations.Resolve(sources, errors, Settings(("on", "false")), null, new HashSet<string> { "base" });
         Assert.Empty(errors);
         Assert.True(off.TryGet<IPlacementRule>(PlacementRules.Registry, "test.switched", out var below));
         Assert.IsType<SwitchedBelow>(below);
-        Assert.Null(off.Record);                                                 // one mod registered all: nothing recorded
+        Assert.Null(off.Record);                                                 // the base game's class alone: nothing recorded
         NamedImplementations.Resolve(sources, errors);
         Assert.Contains(errors.Texts(), e => e.Contains("m.on is no declared bool startup or match setting"));
     }

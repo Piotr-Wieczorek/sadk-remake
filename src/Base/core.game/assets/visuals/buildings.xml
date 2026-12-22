@@ -6,10 +6,16 @@
      D3DCULL_NONE); frame: pass RenderFrame, the construction frames and the ruins; decal: house_decal.fx, the plots laid
      on the drawn terrain (renderer.md §13.1); flag: house_soldierflag.fx (sadk-resurrected docs/sim/rendering.md §3.9).
      <MilitaryFlags>: the meshes CMilitaryFlagRenderer packs in this order (S 006d2d80): 0 the inactive flag, 1 .. 11
-     sword soldiers 0 .. 10, 12 .. 22 bowmen 0 .. 10; and the textures it names in code, MilitaryFlag<i>.dds for
-     i = 1 .. 3 (S 006d2ec0).
+     sword soldiers 0 .. 10 (soldier kind 0), 12 .. 22 bowmen 0 .. 10 (kind 1); and the textures it names in code,
+     MilitaryFlag<i>.dds for i = 1 .. 3 (S 006d2ec0). A further soldier kind (a mod's) gets its flag by
+     <Kind number="2"><Mesh file="..."/> (eleven, 0 .. 10 soldiers)</Kind>; <Default kind>: the kind whose flag a kind
+     without meshes shows (the original shows the bowmen's for any kind but 0).
      <Lod margin>: the refined LOD switch's hysteresis in world units, the remake's own value (the faithful switch has
-     none). -->
+     none).
+     <Default building ruin>: a building type whose <tribe>_<gfx> has no <Building> in buildings.xml (a mod's type whose
+     mod gives it no look) is drawn with the descriptor of the same tribe and the gfx name building, a remains type's ruin
+     with the gfx name ruin, each reported once; the original leaves such a type undrawn (BuildingRenderer::AddBuilding
+     S 006a2bf0, AddRuin S 006a19b0). Without it such a type is not drawn. -->
 <BuildingLooks>
   <Shaders house="shaders/buildings/house.gdshader" cut="shaders/buildings/house_cut.gdshader"
            frame="shaders/buildings/frame.gdshader" decal="shaders/buildings/decal.gdshader"
@@ -41,6 +47,8 @@
     <Texture file="[data]\buildings\MilitaryFlag1.dds"/>
     <Texture file="[data]\buildings\MilitaryFlag2.dds"/>
     <Texture file="[data]\buildings\MilitaryFlag3.dds"/>
+    <Default kind="0"/>
   </MilitaryFlags>
   <Lod margin="6"/>
+  <Default building="Depot" ruin="RuinSmall01"/>
 </BuildingLooks>

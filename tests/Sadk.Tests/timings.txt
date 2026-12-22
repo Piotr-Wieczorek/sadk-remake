@@ -1,0 +1,387 @@
+122 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 1)
+111 Sadk.Tests.Session.UdpLockstepTests.RealMapOverALossyNetworkStaysInSync
+95 Sadk.Tests.Simulation.FightEndTests.FightsAgainstTheComputerEnd(mapName: "MP_4P_luscious_green", bowEvery: 3, ticks: 50000)
+78 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 2)
+75 Sadk.Tests.Images.TextureInstallTests.ConvertsEveryTextureAndImage
+72 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 3)
+68 Sadk.Tests.Repository.ClientBoundaryTests.NoPresentationOrModCodeNamesTheDriver
+55 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 5)
+43 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 4)
+37 Sadk.Tests.MapEditor.DngImportSampleTests.EveryDngMapImportsChecksSavesAndPlays(part: 0)
+28 Sadk.Tests.Simulation.ReadModel.SettlerStreamTests.TheSettlersFollowLongMatchesRecordByRecord(map: "MP_6P_ship_ahoi", maxTicks: 15000)
+27 Sadk.Tests.Simulation.ReadModel.WorldStreamTests.TheWorldsDrawingFollowsLongMatchesRecordByRecord(map: "C01", maxTicks: 12000)
+27 Sadk.Tests.Simulation.SaveLoadTests+StartRoundTrip.EveryShippedMapRoundTripsAtTheStart
+23 Sadk.Tests.Simulation.StateHashCoverageTests.EveryMutableFieldOfTheEntitiesMovesTheStateHash
+22 Sadk.Tests.Simulation.AiSaveTests.TheComputerPlayersOfShipAhoiRoundTrip
+21 Sadk.Tests.Repository.ClientBoundaryTests.TheModsInterfaceCodeHoldsNoConcreteWorld
+18 Sadk.Tests.Simulation.SaveChainTests.AFreeGameMapRoundTripsWithoutComputersAtSeveralTicks(mapName: "MP_6P_ship_ahoi", saveTicks: [500, 1500, 2500], endTick: 3500)
+16 Sadk.Tests.Rendering.TerrainDeterminismTests.BlocksAreTheSameInSequenceAndInParallel(detail: VeryHigh)
+15 Sadk.Tests.Mods.FleetModTests.TheSinkSacrificeSparesADockedShip
+14 Sadk.Tests.Simulation.BuilderProfessionMatchTests.MultiMapMultiTribeAiInvariantsHoldAndEconomyRuns(mapName: "MP_6P_ship_ahoi", slotSpec: "computer:bavarians,computer:egyptians,computer:sco"···, ticks: 6000)
+13 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C05")
+13 Sadk.Tests.Simulation.ReadModel.WorldStreamTests.TheWorldsDrawingFollowsLongMatchesRecordByRecord(map: "MP_6P_ship_ahoi", maxTicks: 9000)
+12 Sadk.Tests.Session.RejoinTests.APlayerBackAfterTheNewHostsWaitGetsItsWorldAndTheMatchGoesOn
+12 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C02")
+12 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C08")
+12 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C11")
+12 Sadk.Tests.Simulation.PlayerRuleTests.ForwardingStartLayersChangeNothingAndAModsStartKeepsThroughASave
+11 Sadk.Tests.MapEditor.MirrorTests.TheCopiesReplaceTheirPartsAlone
+11 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C06")
+11 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C07")
+11 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C10")
+11 Sadk.Tests.Simulation.RoutingTests.AForwardingLayerChangesNothingAndAnotherChangesTheWalks
+11 Sadk.Tests.Simulation.StreetKindTests.TheSearchesAnswerAsTheOldCodeOnRandomGroundInManyRounds
+10 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C09")
+10 Sadk.Tests.Session.NetSaveTests.ALoadWhosePlayersAllDroppedGoesOnForTheHostAndThePlayersComeBackToIt
+10 Sadk.Tests.Session.RejoinTests.APartitionThatHealsWithinTheWayBackEndsWithOneHostAndTheOldHostsWorld(cut: 2)
+10 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_6P_snowflake")
+10 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C04")
+10 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C09")
+10 Sadk.Tests.Simulation.PlacementClassTests.TheEvaluatorAnswersAsTheOldCodeOnTheShippedMaps
+10 Sadk.Tests.Simulation.SalzfeldTests.ASaveInTheWorkPhaseLoadsAndFinishesTheCycleInStep
+10 Sadk.Tests.Simulation.SaveChainTests.AFreeGameMapRoundTripsWithoutComputersAtSeveralTicks(mapName: "MP_4P_quicksand", saveTicks: [500, 1500, 2500], endTick: 3500)
+10 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "MP_6P_ship_ahoi", campaign: False)
+9 Sadk.Tests.Simulation.AiPlaceSearchBoundTests.TheBoundedSearchDecidesAsTheSearchToTheEnd(mapName: "MP_6P_ship_ahoi")
+9 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_6P_ship_ahoi")
+9 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C01")
+9 Sadk.Tests.Simulation.OriginalLayoutTests.AMatchSavedAfter3000TicksIsTheOriginalsLayoutAndLoadsBackWhole
+9 Sadk.Tests.Simulation.SaveChainTests.AFreeGameMapRoundTripsWithoutComputersAtSeveralTicks(mapName: "MP_2P_steinfjord", saveTicks: [500, 1500, 2500], endTick: 3500)
+9 Sadk.Tests.Simulation.SaveLoadTests+UpgradeRoundTrip.AnUpgradeRoundTrips
+8 Sadk.Tests.Rendering.TerrainDeterminismTests.AnUpdatedSurfaceGivesTheBlocksOfAFreshOne(detail: VeryHigh)
+8 Sadk.Tests.Session.RejoinTests.ALateNextHostIsJoinedByTheOneThatHostedBeforeIt
+8 Sadk.Tests.Simulation.AiPlaceSearchBoundTests.TheBoundedSearchDecidesAsTheSearchToTheEnd(mapName: "MP_2P_steinfjord")
+8 Sadk.Tests.Simulation.MomentEventsTests.TheMomentsAreMadeOnlyWhileWantedAndChangeNothing
+8 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "cksumtest.aav")
+8 Sadk.Tests.Simulation.SalzfeldTests.AsASourceModItsWorkerRunsTheSameCycle
+8 Sadk.Tests.Simulation.SeaCargoTests.TheSessionIsDeterministic
+7 Sadk.Tests.MapEditor.ResizeTests.DensityScattersAndThins
+7 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Low, groundDetail: 1, shape: True)
+7 Sadk.Tests.Repository.ClientBoundaryTests.NoInterfaceCodeReadsASimulationOnlyView
+7 Sadk.Tests.Simulation.ChestMatchTests.MidOpeningSaveLoadRoundTripMatchesUninterruptedRun
+7 Sadk.Tests.Simulation.NavyTests.AGodsShipyardBuildsItsShipOnTheSlipwayToo
+7 Sadk.Tests.Simulation.ReadModel.SettlerStreamTests.TheSettlersFollowLongMatchesRecordByRecord(map: "C01", maxTicks: 12000)
+7 Sadk.Tests.Simulation.SaveChainTests.ALateSaveAtTheGamesTickIntervalReSavesByteEqual
+7 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "C02", campaign: True)
+6 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Low, groundDetail: 0.25, shape: False)
+6 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: VeryHigh, groundDetail: 0.25, shape: False)
+6 Sadk.Tests.Session.RejoinTests.APartitionThatHealsWithinTheWayBackEndsWithOneHostAndTheOldHostsWorld(cut: 0)
+6 Sadk.Tests.Session.RejoinTests.APlayerBackWithANewHostThatResyncsItWaitsForTheWorldAndTheMatchGoesOn
+6 Sadk.Tests.Session.RejoinTests.APlayerNotBackInItsTimeLeavesEveryMachinesCount
+6 Sadk.Tests.Session.RejoinTests.AnotherMatchOnTheOldHostsPortDoesNotAnswerTheNewHostsTries
+6 Sadk.Tests.Simulation.ContinentRebuildTests.RebuildOfAnUnchangedMapGivesTheStoredPartition
+6 Sadk.Tests.Simulation.NavyTests.AShipyardBuildsOneShipAndGoes
+6 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2026-08-08 14-16-09 Pentagon.aav")
+6 Sadk.Tests.Simulation.SacrificeDeliveryTests.ATempleAndAnOlympicFlameReceiveTheirGroupedGoods
+6 Sadk.Tests.Simulation.SaveLoadTests+ConstructionRoundTrip.AConstructionRoundTrips
+6 Sadk.Tests.Simulation.SaveLoadTests+FightRoundTrip.AFightRoundTrips
+5 Sadk.Tests.MapEditor.ModSectionTests.AModsLayerGoesTheWholeWay
+5 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C11")
+5 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_6P_ship_ahoi")
+5 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Low, groundDetail: 0.25, shape: True)
+5 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Moderate, groundDetail: 0.25, shape: False)
+5 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: VeryHigh, groundDetail: 1, shape: False)
+5 Sadk.Tests.Session.RejoinTests.AHostGoneWhileAPlayerIsDroppedLeavesOneHost
+5 Sadk.Tests.Session.RejoinTests.APlayerHeldForTheWorldOfAHostThatIsGoneHostsNextAndTheMatchGoesOn
+5 Sadk.Tests.Session.RejoinTests.APlayerWhoseWorldCameButIsNotLoadedHostsNextAndTheMatchGoesOn
+5 Sadk.Tests.Session.RoomSeatTests.ARoomFillsItsSeatsGivesEveryPlayerItsOwnTeamAndStarts(players: 8, lobby: False)
+5 Sadk.Tests.Simulation.BuilderProfessionMatchTests.MultiMapMultiTribeAiInvariantsHoldAndEconomyRuns(mapName: "MP_2P_steinfjord", slotSpec: "computer:egyptians,computer:scots", ticks: 6000)
+5 Sadk.Tests.Simulation.BuilderProfessionMatchTests.MultiMapMultiTribeAiInvariantsHoldAndEconomyRuns(mapName: "MP_4P_icicles", slotSpec: "computer:bavarians,computer:egyptians,computer:sco"···, ticks: 6000)
+5 Sadk.Tests.Simulation.BuilderProfessionMatchTests.MultiMapMultiTribeAiInvariantsHoldAndEconomyRuns(mapName: "sp05_icebound", slotSpec: "computer:egyptians,computer:bavarians", ticks: 6000)
+5 Sadk.Tests.Simulation.MapScriptTests.ALoadedCampaignGoesOnWithItsQuests
+5 Sadk.Tests.Simulation.MilitaryEnemyDistanceIndexTests.TheIndexAnswersAsTheWalkOverEveryTerritoryBuilding
+5 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2026-10-29 16-06-39 Gold Henge.aav")
+5 Sadk.Tests.Simulation.ReadModel.GridPatchTests.TheMirrorFollowsLongMatchesRecordByRecord(map: "MP_2P_steinfjord", scripted: False, ticks: 1500)
+5 Sadk.Tests.Simulation.SalzfeldTests.ALandlockedOneWorksFromTheWaterInItsStock
+5 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "C01", campaign: True)
+5 Sadk.Tests.Simulation.SimThreadTests.AStalledMainThreadDoesNotStallTheMatch
+4 Sadk.Tests.Gltf.KexIntegrationTests.ConvertsEveryKex
+4 Sadk.Tests.MapEditor.ContentTextureTests.TheBaseGamesNormalMapsHaveGreenUp
+4 Sadk.Tests.MapEditor.MapEditingTests.DeferredWaterBitsAreTheVertexByVertexOnes(name: "C01")
+4 Sadk.Tests.MapEditor.ScriptTests.TheTemplateCompilesWithoutAWarningAndItsQuestIsWon
+4 Sadk.Tests.MapEditor.SectionTests.AModsSectionComesBackAndIsKeptWithoutTheMod
+4 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C04")
+4 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_2P_fata_morgana")
+4 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_2P_thick_grove")
+4 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_white_desert_sun")
+4 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_6P_middle_of_nowhere")
+4 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Low, groundDetail: 1, shape: False)
+4 Sadk.Tests.Rendering.KeptGroundTests.ASawmillsGroundStaysUnderItsPlotAndHouse(detail: Moderate, groundDetail: 1, shape: False)
+4 Sadk.Tests.Session.NetSaveTests.ARoomStartsFromASaveTheHumansTakeTheirPlayersByNameAndTheMatchRunsInLockstep
+4 Sadk.Tests.Session.RejoinTests.AHostThatWasOnlySlowGetsItsPlayerBack
+4 Sadk.Tests.Session.RejoinTests.WhenTheHostIsGoneTheFirstPlayerHostsAndTheOtherComesBackToIt
+4 Sadk.Tests.Simulation.AiAttackTests.TheAttackStateRoundTripsThroughASave
+4 Sadk.Tests.Simulation.AiExpansionTests.TwoIdenticalWorldsStayIdentical
+4 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_6P_middle_of_nowhere")
+4 Sadk.Tests.Simulation.AiSaveTests.AnOldSaveWithoutComputerPlayersIsRepaired
+4 Sadk.Tests.Simulation.CornBlessingTests.TheBlessingDoublesEachTribesGrain
+4 Sadk.Tests.Simulation.MapScriptTests.ACampaignMapRunsItsScript(name: "C03")
+4 Sadk.Tests.Simulation.MapScriptTests.TheSameCampaignRunGivesTheSameChecksums
+4 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-10-29 16-06-39 Gold Henge.aav")
+4 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-10-30 16-26-02 Gold Henge.aav")
+4 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2026-10-30 16-26-02 Gold Henge.aav")
+4 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "Autosave.aav")
+4 Sadk.Tests.Simulation.PlayerRuleTests.AForwardingHostilityLayerChangesNothingInAMatchOfComputerPlayers
+4 Sadk.Tests.Simulation.ReadModel.WorldStreamTests.TheWorldsDrawingFollowsLongMatchesRecordByRecord(map: "MP_2P_steinfjord", maxTicks: 9000)
+4 Sadk.Tests.Simulation.SalzfeldTests.TheShippedModDefinesTheSaltWorksAndItsBehaviour
+4 Sadk.Tests.Simulation.SaveChainTests.ComputerPlayersRoundTripAndContinueBuildingOnIcicles
+4 Sadk.Tests.Simulation.StreetKindTests.TheSearchesAnswerAsTheOldCodeOnAShippedMap
+4 Sadk.Tests.Simulation.TerrainWalkTests.AFlatLayerShortensStreetsAndKeepsThroughASave
+3 Sadk.Tests.Images.Bc7Tests.EncodingTwiceGivesTheSameBytes
+3 Sadk.Tests.MapEditor.FormatTests.TheShippedMapsPassTheOriginalRules
+3 Sadk.Tests.MapEditor.MirrorTests.EverySymmetryAboutACellKeepsTheLattice(width: 118, height: 118)
+3 Sadk.Tests.MapEditor.MirrorTests.TheFitsOfTheShippedSizes
+3 Sadk.Tests.MapEditor.PlacedObjectTests.AMatchStartsWithThem
+3 Sadk.Tests.MapEditor.SectionTests.DeclaredLayersAreKeptInTheMapAndMoveWithAResize
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C01")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C02")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C06")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C07")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_2P_ladybird_isle")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_butterfly_isle")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_icicles")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_luscious_green")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_quicksand")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_4P_sudden_frost")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "sp01_ring_of_brodgar")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "sp04_hayfield")
+3 Sadk.Tests.MapEditor.ShapingGoldenTests.SteinfjordAsBefore
+3 Sadk.Tests.Mods.FleetModTests.TheRouteBoxShowsEveryShipAndItsButtonDocksTheShownOne
+3 Sadk.Tests.Mods.FleetModTests.TwoFerriesServeARouteAndADockedShipStaysOffItAfloat
+3 Sadk.Tests.Mods.HeraldModTests.AHeraldWalksHisRoundAndKeepsItThroughASave
+3 Sadk.Tests.Mods.HillModTests.AComputerPlayerBuildsTheModsBannerWeaver
+3 Sadk.Tests.Mods.MilitaryModTests.TheHumanWaveStartedInAMatchRaisesItsOwnersSuperiorityOnly
+3 Sadk.Tests.Mods.NavalCombatFix.InvasionTests.WithoutTheGarrisonRuleAWonInvasionWithoutRoomReturns
+3 Sadk.Tests.Mods.WholeMapModTests.AMapWithItsOwnTribeAndItsOwnLayerIsMadePackedAndPlayedByAPlayerWithoutTheMods
+3 Sadk.Tests.Net.RoomTests.TheRoomOverUdpEditsSlotsSwapsColoursReadiesAndStartsTheLoading
+3 Sadk.Tests.Renderer.ConsumerEquivalenceTests.TheKeptLookupsCallAsThePlainPathOverAMatch
+3 Sadk.Tests.Renderer.MapChangeTests.ASownFieldChangesItsCellsPatternAndTheTerrainRebuildsTheirBlocks
+3 Sadk.Tests.Renderer.MapChangeTests.TheStartCastlesLevellingOnSteinfjordRebuildsItsBlocks
+3 Sadk.Tests.Repository.ClientBoundaryTests.TheInterfaceReadsNoLiveWorld
+3 Sadk.Tests.Repository.SurfaceReferenceTests.TheSurfaceReferenceIsWhatTheCodeGives
+3 Sadk.Tests.Session.RejoinTests.APlayerDroppedWhileTheHostHoldsItsNewestPackagesComesBackAndTheMatchGoesOn
+3 Sadk.Tests.Session.RejoinTests.APlayerWhoseConnectionEndsComesBackAndGetsTheHostsWorld
+3 Sadk.Tests.Session.RoomSeatTests.ARoomFillsItsSeatsGivesEveryPlayerItsOwnTeamAndStarts(players: 7, lobby: True)
+3 Sadk.Tests.Session.TcpLockstepTests.RealMapTcpLockstepWithComputerPlayersRunsLongMatchInSync
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_ladybird_isle")
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_icicles")
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_luscious_green")
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_quicksand")
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_sudden_frost")
+3 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_white_desert_sun")
+3 Sadk.Tests.Simulation.AnimalBehaviourTests.AForwardingLayerChangesNothingAndAModsStateKeepsThroughASave
+3 Sadk.Tests.Simulation.BuilderProfessionMatchTests.ScriptedSaveLoadRoundTripWithBuilderProfessionPreservesHashes
+3 Sadk.Tests.Simulation.BuilderProfessionTests.SwitchedOffTheModRunsTheOriginalsStateHashes
+3 Sadk.Tests.Simulation.ChestMatchTests.MapCreateChestInOnStartedOpensInTerritoryAndPersistsAcrossSaveLoad
+3 Sadk.Tests.Simulation.FightEndTests.FightsAgainstTheComputerEnd(mapName: "MP_2P_steinfjord", bowEvery: 1, ticks: 40000)
+3 Sadk.Tests.Simulation.FlagPathCostBatchTests.OneSearchForManyTargetsLeavesWhatTheCallsOneByOneLeave
+3 Sadk.Tests.Simulation.GathererMatchTests.TheSameWoodcutterSessionTwiceGivesTheSameChecksumsEveryTick
+3 Sadk.Tests.Simulation.LivingMapTests.EveryFreeGameMapLivesTheSameTwice
+3 Sadk.Tests.Simulation.PlacementClassTests.TheEvaluatorAnswersAsTheOldCodeOnRandomGroundInEveryRound
+3 Sadk.Tests.Simulation.PlayerRuleTests.AnAssetTransferHandsEverythingOverAndIsAnnounced
+3 Sadk.Tests.Simulation.ReadModel.GridPatchTests.TheMirrorFollowsLongMatchesRecordByRecord(map: "C01", scripted: True, ticks: 800)
+3 Sadk.Tests.Simulation.SalzfeldTests.ALandlockedOneByTheWaterBecomesTheCoastalOneInTheTickItIsPlaced
+3 Sadk.Tests.Simulation.SalzfeldTests.TheCoastalWorksIsNotOnTheMenuAndItsRulesWantASiteNearWater
+3 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "C05", campaign: True)
+3 Sadk.Tests.Simulation.SimThreadTests.OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed
+3 Sadk.Tests.Simulation.StreetNetTests.TheCarrierTestAsksTheHooksThatAnswerIt
+3 Sadk.Tests.Simulation.VillageMatchTests.TheSameSessionTwiceGivesTheSameChecksumsEveryTick
+2 Sadk.Tests.Base.ShippedPropertyScriptsTests.TheDoodadLifetimesParseEveryShippedMap
+2 Sadk.Tests.Convert.ConversionRegistryTests.AModsKindConvertsIntoItsFolderAndIsLeftAloneWithoutTheMod
+2 Sadk.Tests.Formats.UntrustedBytesTests.ADamagedSaveLoadsOrIsRefused
+2 Sadk.Tests.MapEditor.CarriedCliffsTests.MirrorCarriesCliffsAndSmoothsItsSeam
+2 Sadk.Tests.MapEditor.ContentMatchTests.AMapsOwnTextureAndSoundAreDrawnKeptAndHeardInItsMatch
+2 Sadk.Tests.MapEditor.LogicTests.EveryShippedPresetRunsAndUndoes
+2 Sadk.Tests.MapEditor.MapEditingTests.DeferredWaterBitsAreTheVertexByVertexOnes(name: "MP_6P_ship_ahoi")
+2 Sadk.Tests.MapEditor.PlacedObjectTests.TheMapPartHoldsNoneOfThem
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C03")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C05")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C08")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "C10")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_2P_glacial_cave")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_2P_oases")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "MP_6P_snowflake")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "sp02_perpetual_ice")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "sp03_the_sun")
+2 Sadk.Tests.MapEditor.ShapingGoldenTests.ShippedMapAsBefore(map: "sp05_icebound")
+2 Sadk.Tests.Mods.AudioModTests.TheHostsServicesAreTheSetsBeforeAnyModLoads
+2 Sadk.Tests.Mods.ComponentModTests.ABreweryKeepsAYeastStockThatItsInfoBoxShowsAndItsButtonEmpties
+2 Sadk.Tests.Mods.FleetModTests.ARouteGetsItsSecondFerryOnlyWhenEveryOwnRouteHasOne
+2 Sadk.Tests.Mods.MapModTests.TheBusAsksBeforeAModeIsEnteredAndKeepsItOut
+2 Sadk.Tests.Mods.MilitaryModTests.AGarrisonPolicyKeepsSlotsByLevel
+2 Sadk.Tests.Mods.MilitaryModTests.ASwitchOfTheSoldiersKindBringsTheHandSetLevels
+2 Sadk.Tests.Mods.MilitaryModTests.AnArcheryTowerReachesTwoCellsBeyondTheCrossbowman
+2 Sadk.Tests.Mods.MilitaryModTests.AnArcheryTowerShootsAnEnemyCarrierThatDiesWithItsSkeleton
+2 Sadk.Tests.Mods.MilitaryModTests.AnEgyptianSwordSlotHoldsFourAlsoByDefault
+2 Sadk.Tests.Mods.ModKindTests.TheKindsEntriesEnterTheRegistrysChecksum
+2 Sadk.Tests.Mods.NavalCombatFix.NavalCombatTests.AStrandedSoldierIsPickedUpAtANeutralHarbourAndNotWithOwn
+2 Sadk.Tests.Mods.StreamModTests.AModsComponentStreamsToAStoreThatEqualsItsSourceAfterEveryTick
+2 Sadk.Tests.Net.LanGameTests.AHostThatIsNotPublicTurnsAPeerAwayBeforeItsLogon
+2 Sadk.Tests.Net.LanGameTests.AHostsRoomIsFoundJoinedAndItsRecordFollowsTheRoom
+2 Sadk.Tests.Net.MapRoomTests.TwoComputersMeetInARoomWhoseMapBringsItsMod
+2 Sadk.Tests.Net.TinCatLobbyClientTests.LobbyClient_Login_ServerBrowser_CreateUpdateRemove_AndRefereeEndToEnd
+2 Sadk.Tests.Renderer.SettingsPanelTests.ALoadedCampaignKeepsItsPlayerListsNamesAndAvatars
+2 Sadk.Tests.Renderer.WaterChangeTests.TheMirrorBoxesWrittenInTheirPlacesAreTheBoxesFilledAgain
+2 Sadk.Tests.Rendering.TerrainDeterminismTests.BlocksAreTheSameInSequenceAndInParallel(detail: Moderate)
+2 Sadk.Tests.Rendering.TerrainMesherTests.TheSolidAndBlendLayersGiveEveryPointOnePositionAndOneBlend(detail: VeryHigh)
+2 Sadk.Tests.Repository.ClientBoundaryTests.ThePresentationReadsNoConcreteSimulationClass
+2 Sadk.Tests.Repository.ClientBoundaryTests.ThePresentationReadsTheSimulationOnlyThroughViews
+2 Sadk.Tests.Session.AssetShareTests.ABrokenTransferGoesOnWhereItStopped
+2 Sadk.Tests.Session.LadderTests.ADeadDirectAddressGivesWayToThePunchedOne
+2 Sadk.Tests.Session.LadderTests.AHostReachedByNoWayIsSaidOnce
+2 Sadk.Tests.Session.NetSaveTests.TheHostLoadsASaveIntoTheRunningMatchAndEveryMachineGoesOnFromIt
+2 Sadk.Tests.Session.NetSaveTests.TheHostSwapsTwoSeatsAndAHumanNobodyTakesBecomesAComputerPlayer
+2 Sadk.Tests.Session.RejoinTests.APlayerResyncedAfterAnUpgradeGoesOnInSync(speed: 1)
+2 Sadk.Tests.Session.RejoinTests.APlayerResyncedAfterAnUpgradeGoesOnInSync(speed: 2)
+2 Sadk.Tests.Session.RejoinTests.APlayerWhoseWorldDiffersGetsTheHostsAndTheMatchGoesOnInSync
+2 Sadk.Tests.Session.RejoinTests.AnotherMatchOnTheOldHostsPortDoesNotTakeItsPlayersBack
+2 Sadk.Tests.Session.RejoinTests.PlayersBackBeforeTheFirstNetTickClosedAreNotWaitedForThere
+2 Sadk.Tests.Session.RoomSeatTests.ARoomFillsItsSeatsGivesEveryPlayerItsOwnTeamAndStarts(players: 6, lobby: False)
+2 Sadk.Tests.Session.RoomSeatTests.ARoomFillsItsSeatsGivesEveryPlayerItsOwnTeamAndStarts(players: 8, lobby: True)
+2 Sadk.Tests.Session.UdpLinkMatchTests.AGreetingOfAnotherMatchAnswersNoTry
+2 Sadk.Tests.Session.UdpLinkMatchTests.AHostOfAnEarlierProtocolAnswersNoTryAndTakesNoReturn
+2 Sadk.Tests.Session.UdpLinkMatchTests.ATryIsAnsweredOnlyByAHostOfItsMatch
+2 Sadk.Tests.Session.UdpLockstepTests.FifteenPercentLossChangesNothingButTheSpeed
+2 Sadk.Tests.Simulation.AiAttackTests.AComputerPlayerAttacksOnSteinfjord
+2 Sadk.Tests.Simulation.AiAttackTests.AnOutnumberedComputerPlayerRollsToBurnItsBuilding(burnIt: False)
+2 Sadk.Tests.Simulation.AiAttackTests.AnOutnumberedComputerPlayerRollsToBurnItsBuilding(burnIt: True)
+2 Sadk.Tests.Simulation.AiMilitaryModuleTests.TheMilitaryModulesRunForEveryComputerPlayer
+2 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_fata_morgana")
+2 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_glacial_cave")
+2 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_4P_butterfly_isle")
+2 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "sp01_ring_of_brodgar")
+2 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "sp02_perpetual_ice")
+2 Sadk.Tests.Simulation.ComponentSectionTests.TheLoadRefusesBadSections
+2 Sadk.Tests.Simulation.ContinentRebuildTests.BlockingDoodadsSplitAndJoinContinents
+2 Sadk.Tests.Simulation.EntityTableTests.AQueryFindsWhatAWalkFinds
+2 Sadk.Tests.Simulation.GathererMatchTests.AFarmSowsAFieldAndHarvestsItWhenItIsGrown
+2 Sadk.Tests.Simulation.GodModeTests.TheSameGodSessionTwiceGivesTheSameChecksums
+2 Sadk.Tests.Simulation.NavyPieceTests.AnExpeditionLayerIsAskedAtEachStepAndAHeldShipSavesAndLoads
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-06-07 04-16-14 An Guadn! (Zum Wohl) .aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-08-08 14-16-09 Pentagon.aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-10-14 12-50-22 Pfeile der Verdammnis.aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-10-17 15-50-03 Wüstensturm.aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "Autosave.aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "Obliterated dude.aav")
+2 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "cksumtest.aav")
+2 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2026-08-03 12-14-43 Moizeid! (Mahlzeit).aav")
+2 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "Obliterated dude.aav")
+2 Sadk.Tests.Simulation.PlacementTests.EveryFreeGameMapStartsWithItsCastlesAndConstructionFlags
+2 Sadk.Tests.Simulation.PlayerRuleTests.ARelationIsSymmetricAnnouncedAskedAndKeptThroughASave
+2 Sadk.Tests.Simulation.ReadModel.SettlerStreamTests.CollectingAnUnchangedTickAnnouncesNothingAndAllocatesLittle
+2 Sadk.Tests.Simulation.ReadModel.SettlerStreamTests.TheSettlersFollowLongMatchesRecordByRecord(map: "MP_2P_steinfjord", maxTicks: 9000)
+2 Sadk.Tests.Simulation.ReadModel.WorldStreamTests.AnnouncingAnUnchangedTickAnnouncesNothingAndAllocatesNothing
+2 Sadk.Tests.Simulation.SalzfeldTests.ItsWorkerFetchesWaterAtTheShoreWorksInsideAndProducesOneSalt
+2 Sadk.Tests.Simulation.SalzfeldTests.TheComputerPlayersSiteTestAsksThePlacementRules
+2 Sadk.Tests.Simulation.SaveChainTests.AFreeGameMapRoundTripsWithoutComputersAtSeveralTicks(mapName: "sp03_the_sun", saveTicks: [0, 200], endTick: 500)
+2 Sadk.Tests.Simulation.SaveChainTests.OriginalSavesChainThroughLoadSaveLoadWithZeroRemakeWarnings(fileName: "2026-10-17 15-50-03 Wüstensturm.aav")
+2 Sadk.Tests.Simulation.SaveLoadTests.TheMapPartWriterReproducesEveryShippedMap
+2 Sadk.Tests.Simulation.SimLeftoverAllocationTests.TheAiCostCheckAnswersAsTheCostSetWithoutAllocating
+2 Sadk.Tests.Simulation.SoldierKindTests.AModsKindIsTrainedGarrisonedSentToAttackAndFights
+2 Sadk.Tests.Simulation.StreetNetTests.AStreetIsUpgradedAfterTheMeasuringPeriodOnlyWhenItsTribeHasASecondCarrier
+2 Sadk.Tests.Simulation.StreetNetTests.AStreetUpgradeLayerIsAskedInEveryUpdateAndLeavesTheMatchAsItWas
+2 Sadk.Tests.Simulation.StreetWalkEquivalenceTests.AForwardingStepSpeedLayerWalksAsTheUnlayeredRuleAndContainsCellIsPathContains
+2 Sadk.Tests.Simulation.TerritoryMatchTests.TheSameSessionTwiceHashesTheSame
+2 Sadk.Tests.Simulation.TransportTests.TheSameSessionTwiceGivesTheSameChecksums
+2 Sadk.Tests.Simulation.WorldBuildTests.EveryFreeGameMapBuildsAsTheFileHoldsIt
+1 Sadk.Tests.Base.ShippedPropertyScriptsTests.KeysAreTheGlobalsAndDefinitionOrderIsTheCreateOrder
+1 Sadk.Tests.Convert.FontConversionTests.EveryShippedFontDrawsTheOriginalsGlyphs
+1 Sadk.Tests.Lua.ShippedScriptsTests.EveryScriptConvertsWithTheExpectedRewritesAndCompilesOnMoonSharp
+1 Sadk.Tests.MapEditor.CarriedCliffsTests.AllHarboursAreConnected
+1 Sadk.Tests.MapEditor.DngImportTests.AMapInDngsLayoutReadsToItsEnd(version: 7)
+1 Sadk.Tests.MapEditor.DngImportTests.AnImportedMapPassesCheckMapSavesAndPlays
+1 Sadk.Tests.MapEditor.LogicTests.TheHeightPresetsWorkAroundTheWaterSurface
+1 Sadk.Tests.MapEditor.MapEditingTests.DeferredWaterBitsAreTheVertexByVertexOnes(name: "MP_2P_steinfjord")
+1 Sadk.Tests.MapEditor.MapEditingTests.TheSymmetricCliffRuleOnTheShippedMaps(name: "MP_4P_quicksand")
+1 Sadk.Tests.MapEditor.PlacedObjectTests.ChestsAndShipsUndoToTheByte
+1 Sadk.Tests.MapEditor.ScriptTests.AMapOfAnotherSizeKeepsTheFilesAndTheirFolder
+1 Sadk.Tests.MapEditor.SectionTests.AResizeMovesTheSections
+1 Sadk.Tests.Mods.AlchemyModTests.TheBlessingRestoresTheOwnersDepositsToTheMapsAmounts
+1 Sadk.Tests.Mods.BalancePatchTests.TheModLoadsAndChangesWhatItSays
+1 Sadk.Tests.Mods.HillModTests.TheMapScriptsCallTheModsFunctionBesideTheOriginals
+1 Sadk.Tests.Mods.HillModTests.TheSetupNamesTheModsConditionAsTheLobbyChoseIt
+1 Sadk.Tests.Mods.LookModTests.AModsLookEntriesAndSelectionLayerTakeEffectAndGoOnUnload
+1 Sadk.Tests.Mods.MilitaryModTests.HandSetSlotsOfTwoLevelsAreSuppliedAtTheirLevels
+1 Sadk.Tests.Mods.MilitaryModTests.TheHumanWaveRaisesTheGroupSuperiorityOfItsOwnerOnly
+1 Sadk.Tests.Mods.MilitaryModTests.TheMilitaryBoxShowsTheSlotsAndTheRingSetsOne
+1 Sadk.Tests.Mods.MilitaryModTests.TheWatchtowerOffersItsUpgradeInItsMenu
+1 Sadk.Tests.Mods.ModLifecycleTests.OnReadyRunsOnceTheSetIsLoadedAndAModsClassesTakeTheSetsServices
+1 Sadk.Tests.Mods.ModSetTests.AModThatKeepsItselfAliveIsNamed
+1 Sadk.Tests.Mods.NavalCombatFix.InvasionTests.ALostInvasionSinksItsShipWithShipLostOnDefeat
+1 Sadk.Tests.Mods.NavalCombatFix.InvasionTests.AnInvasionLoadsBoardsLandsItsAttackersAndFoundsTheColonyWhenWon
+1 Sadk.Tests.Mods.NavalCombatFix.NavalCombatTests.ASaveMidDefenceLoadsAndRunsOnInStep
+1 Sadk.Tests.Mods.PanelModTests.APlayersTreasuryShowsInItsPanelWithTheModsOwnRowAndItsButtonActsForThePlayer
+1 Sadk.Tests.Mods.SdkCopyTests.AProjectInTheGamesModsFolderCopiesNothing
+1 Sadk.Tests.Registry.DefinitionReferenceTests.TheWrittenEntriesReadBackTheSame
+1 Sadk.Tests.Renderer.CharacterTests.TheShippedSettlerBakeSkinsAsTheShaderDoesWithoutTearing
+1 Sadk.Tests.Renderer.GroundOcclusionTests.SteinfjordBakeTimes
+1 Sadk.Tests.Rendering.TerrainMesherTests.TheSolidAndBlendLayersGiveEveryPointOnePositionAndOneBlend(detail: High)
+1 Sadk.Tests.Repository.ClientBoundaryTests.TheSettlersDrawingReadsOnlyTheRecords
+1 Sadk.Tests.Repository.ClientBoundaryTests.TheWorldsDrawingReadsOnlyTheRecords
+1 Sadk.Tests.Repository.ModApiBaselineTests.TheBaselineEqualsTheMarkedSurface
+1 Sadk.Tests.Repository.ModApiSurfaceTests.EveryTypeAMarkedSignatureNamesIsMarkedOrAWrittenException
+1 Sadk.Tests.Session.LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual
+1 Sadk.Tests.Session.MotionSampleArrayTests.ARecordsSamplesStayAsPublishedThroughTheNextAdvance(ticksPerAdvance: 1)
+1 Sadk.Tests.Session.NetSaveTests.ANetworkSaveLoadsOfflineWithTheOtherHumansAsComputerPlayers
+1 Sadk.Tests.Session.NetSaveTests.EveryMachineSavesAfterTheSameTickAndTheSavesHoldOneWorld
+1 Sadk.Tests.Session.RoomSeatTests.ARoomFillsItsSeatsGivesEveryPlayerItsOwnTeamAndStarts(players: 7, lobby: False)
+1 Sadk.Tests.Session.UdpLinkMatchTests.AnAnswerAfterTheHostGaveWayReportsNothing
+1 Sadk.Tests.Settings.SettingsChoiceTests.AModsSectionGoesWithItsModAndComesBackWithItsValues
+1 Sadk.Tests.Simulation.AiEconomyTests.EconomyIsDeterministic
+1 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_oases")
+1 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_steinfjord")
+1 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "MP_2P_thick_grove")
+1 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "sp04_hayfield")
+1 Sadk.Tests.Simulation.AiPlayerTests.EveryFreeGameMapRunsWithItsComputerPlayers(name: "sp05_icebound")
+1 Sadk.Tests.Simulation.AiPlayerTests.TwoRunsWithAComputerPlayerAreIdentical
+1 Sadk.Tests.Simulation.AiTaskTests.TheLoadRefusesBadTaskUses
+1 Sadk.Tests.Simulation.AnimalBehaviourTests.AnAnimalTypeNamesABehaviourOfItsOwn
+1 Sadk.Tests.Simulation.BuilderProfessionMatchTests.TwoSitesSentWithOneSpareToolPromiseOnlyOneBuilder
+1 Sadk.Tests.Simulation.BuilderProfessionTests.AComputersEconomyRunsWithTheModOn
+1 Sadk.Tests.Simulation.BuildingComponentTests.TheLoadRefusesUnknownTypesBadParametersAndDuplicatesOnAnyDefinition
+1 Sadk.Tests.Simulation.CheckPartAllocationTests.TheSacrificesSettlersAndStatisticsPartsAllocateAlmostNothing
+1 Sadk.Tests.Simulation.ChestContentKindTests.AModsContentPaysItselfAndItsChestSurvivesASave
+1 Sadk.Tests.Simulation.ChestMatchTests.MapCreateChestEdgeCasesInvalidGoodCellAndZeroOrNegativeAmount
+1 Sadk.Tests.Simulation.ChestMatchTests.OpeningChestWithNoHqOrNonHqDepotOrMultipleHqsOrUnfinishedHq
+1 Sadk.Tests.Simulation.ComponentStoreTests.AMatchWithComponentsIsSavedAndLoadedAndStaysInStep
+1 Sadk.Tests.Simulation.ExpeditionTests.AnExpeditionLandsAndPlacesItsBuilding
+1 Sadk.Tests.Simulation.FightEndTests.AFightEnds(variant: "bowAttackers", attackerBuildings: 3, attackerKind: 1, defenderKind: 0)
+1 Sadk.Tests.Simulation.FightEndTests.AFightEnds(variant: "bowDefenders", attackerBuildings: 3, attackerKind: 0, defenderKind: 1)
+1 Sadk.Tests.Simulation.FreshMovieRecordTests.EverySettlersOwnFreshMoviesWriteTheKeptRecord
+1 Sadk.Tests.Simulation.IdIndexTests.TheIndexAnswersWhatADictionaryAnswers
+1 Sadk.Tests.Simulation.Kernels.FlagSearchEquivalenceTests.BucketQueueAndStampedMarksMatchTheSortedSearch
+1 Sadk.Tests.Simulation.MapScriptTests.ACampaignSaveLoadedAsTheGameDoesRunsItsScript
+1 Sadk.Tests.Simulation.MatchPieceTests.APiecesMatchValuesAreRecordedBySavesAndLogsAndRestoredByLoadsAndReplays
+1 Sadk.Tests.Simulation.MatchPieceTests.TwoMatchesOfOneProcessKeepTheirOwnPieces
+1 Sadk.Tests.Simulation.NavyPieceTests.AModsStateLoadsInItUnderEitherLoadOrder
+1 Sadk.Tests.Simulation.NavyTests.TheNavyIsDeterministic
+1 Sadk.Tests.Simulation.OrderOwnerKindTests.AModsOwnerIsPolledAfterTheBaseGamesAndKeptBySaves
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2023-05-02 13-41-27 Na statek! (6 graczy).aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2025-05-03 22-13-38 Moing! (Guten Morgen).aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2025-05-03 22-25-08 An Guadn! (Zum Wohl) .aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2025-09-28 20-32-08 An Guadn! (Zum Wohl) .aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-01-10 22-20-49 An Guadn! (Zum Wohl) .aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-06-06 15-59-58 An Guadn! (Zum Wohl) .aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-08-03 12-14-43 Moizeid! (Mahlzeit).aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "2026-10-14 12-37-53 Pfeile der Verdammnis.aav")
+1 Sadk.Tests.Simulation.OriginalLayoutTests.AnOriginalSaveSavedAtOnceIsItsSourceSectionBySection(file: "pausetest.aav")
+1 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2023-05-02 13-41-27 Na statek! (6 graczy).aav")
+1 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "2026-10-17 15-50-03 Wüstensturm.aav")
+1 Sadk.Tests.Simulation.OriginalSaveTests.ASaveOfTheOriginalLoadsRunsAndSavesAsTheRemakesOwn(file: "pausetest.aav")
+1 Sadk.Tests.Simulation.PlayerPlaneTests.AnOldSaveLoadsWithEverySlotAsStored(file: "2026-08-08 14-16-09 Pentagon.aav")
+1 Sadk.Tests.Simulation.PlayerPlaneTests.AnOldSaveLoadsWithEverySlotAsStored(file: "2026-10-29 16-06-39 Gold Henge.aav")
+1 Sadk.Tests.Simulation.PlayerPlaneTests.AnOldSaveLoadsWithEverySlotAsStored(file: "2026-10-30 16-26-02 Gold Henge.aav")
+1 Sadk.Tests.Simulation.SacrificeModifierKindTests.TheBaseModifiersCombineAsTheOriginalsFixedAlgebra
+1 Sadk.Tests.Simulation.SacrificeTests.AProductionSpeedSacrificeShortensAWorkshopsCycle
+1 Sadk.Tests.Simulation.SacrificeTests.EachModifierHasItsValueWhileItRunsAndEndsAfterItsDuration
+1 Sadk.Tests.Simulation.SacrificeTests.TheSameSacrificeSessionTwiceGivesTheSameChecksumsAndState
+1 Sadk.Tests.Simulation.SalzfeldTests.WithoutTheModTheBaseGameRecordsWritesAndHashesNothingNew
+1 Sadk.Tests.Simulation.SaveChainTests.OriginalSavesChainThroughLoadSaveLoadWithZeroRemakeWarnings(fileName: "NavalCombatTest.aav")
+1 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "MP_2P_steinfjord", campaign: False)
+1 Sadk.Tests.Simulation.SaveLoadStateHashTests.ALoadedWorldIsTheSavedOneInEveryPart(mapName: "MP_4P_icicles", campaign: False)
+1 Sadk.Tests.Simulation.SettlerSaveTests.TheSettlerSectionRoundTrips
+1 Sadk.Tests.Simulation.ShipTypeTests.AMatchWithAModsTypeSavesItAndLoadsInStep
+1 Sadk.Tests.Simulation.SimThreadTests.AFreeRunningMatchReplaysToTheSynchronousChecksums(map: "MP_2P_steinfjord", scripted: False, ticks: 2500)
+1 Sadk.Tests.Simulation.SimThreadTests.ASaveAskedForMidRunIsTheSynchronousRunsSave(map: "C01", scripted: True)
+1 Sadk.Tests.Simulation.StreetNetTests.AStreetEndingOnAnotherStreetSplitsItAfterDrawingItsOwnId
+1 Sadk.Tests.Simulation.SystemStatePieceTests.ThePiecesHoldTheWholeState
+1 Sadk.Tests.Simulation.WorldBuildTests.TheWorldsEventsGiveTheMapViewsObjectsInItsOrder

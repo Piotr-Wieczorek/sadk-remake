@@ -238,5 +238,27 @@ public sealed class FightBoxPart : InfoBoxPart<FightShown>
     // the running scaler of each counter (Object::ClearAnimations drops it when the next one starts)
     readonly Dictionary<Control, Tween> pulses = new();
 
+    internal override bool ShowsAgain => Content is not null;
+
+    // the counters' pulses stopped, the counters at their places, the flashes out (as a new box's, whose flashes hide at once)
+    internal override void Reopened()
+    {
+        foreach (var (button, tween) in pulses)
+        {
+            if (tween.IsValid()) tween.Kill();
+            if (GodotObject.IsInstanceValid(button) && button.HasMeta(PulseBaseMeta))
+            {
+                var b = (Rect2)button.GetMeta(PulseBaseMeta);
+                button.Size = b.Size;
+                button.Position = b.Position;
+            }
+        }
+        pulses.Clear();
+        if (View is not { } view) return;
+        for (int side = 0; side < 2; side++)
+            for (int kind = 0; kind < 2; kind++)
+                if (view.Member($"flash{side}{kind}") is UiFlash flash) flash.Visible = false;
+    }
+
     const string PulseBaseMeta = "pulse_base";
 }

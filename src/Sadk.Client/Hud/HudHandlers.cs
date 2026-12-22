@@ -6,7 +6,8 @@ namespace Core.Game.Rendering.Hud;
 /// <summary>
 /// The frame's intents, what a player's click does: <c>core.game.statistics {series?, tab?}</c> opens or closes the statistics
 /// panel (<c>btStatistics</c>; a series 0..7 opens it on that category, a tab 0..3 on that page), <c>core.game.quests</c> shows or
-/// hides the quest log (<c>btQuests</c>), and the in-game menu's entries (<see cref="GameMenu"/>). The intents that click a
+/// hides the quest log (<c>btQuests</c>), <c>core.game.components</c> the local player's components panel (<c>btComponents</c>),
+/// and the in-game menu's entries (<see cref="GameMenu"/>). The intents that click a
 /// widget's parts for an unattended run are <see cref="HudTestHandlers"/>'.
 /// </summary>
 public sealed class HudHandlers
@@ -39,6 +40,13 @@ public sealed class HudHandlers
     /// </summary>
     [Handler("core.game.quests")]
     void Quests() => Frame.Target?.ToggleQuestLog();
+
+    /// <summary>
+    /// <c>core.game.components</c>: a click on <c>btComponents</c> (the local player's components panel shown or hidden; the
+    /// remake's own, docs/remake/mod-api.md §5.6).
+    /// </summary>
+    [Handler("core.game.components")]
+    void Components() => Frame.Target?.Services.Get<IComponentPanelHud>()?.Toggle();
 
     // The in-game menu's entries (Game::OnMenuComboSelected S 005eb310, by the entry's user value; ingame-ui.md §3.8.8). Each
     // first hides the menu's other panels at once (vtbl+0x28) and fades a shown options panel out.

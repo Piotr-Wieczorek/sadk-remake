@@ -43,12 +43,25 @@
        true is built with it, an error for a ported method a mod cannot reach without a written reason; the closed ports of
        today are listed in its suppression file, which only shrinks. Build time only (items are evaluated after the project's
        own properties, so the project's setting counts). The same assembly holds the setting analyzer (SADK1003, mods.md §6.2:
-       simulation code reads no setting by its name), which the shipped mods get through src/Mods/Mod.props. -->
+       simulation code reads no setting by its name), which the shipped mods get through the SDK's src/Sdk/Mod.props. -->
   <ItemGroup Condition="'$(SadkOpenByDefault)' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/Sadk.Analyzers/OpenByDefault.suppressions.txt" />
     <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
+  <!-- No commit in the assemblies: the SDK would write the checkout's commit into every assembly's informational version and a
+       source link file, so each commit, merge or rebase made every project compile again. The exported game never had
+       them (tools/export-game.sh builds a copy without .git); a release names its commit in build.json. -->
+  <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <!-- The fast build (tools/build.sh; the rest of it in Directory.Build.targets): the SDK's example does not bring the whole
+       game with it (src/Sdk/Mod.props) -->
+  <PropertyGroup Condition="'$(SadkFast)' == 'true'">
+    <ModBuildsGame>false</ModBuildsGame>
+  </PropertyGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.
        The Godot project gets the same split for its intermediate folder; its output stays in .godot/mono/temp/bin,

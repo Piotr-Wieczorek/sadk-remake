@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Logic;
 using Core.Game.Map;
 using Core.Game.Net;
@@ -287,23 +288,40 @@ public sealed partial class TransportSystem
         var good = v.Bucket.Good;
         bool ignoreGoodFlags = v.Bucket.Category != 2;
         if (TargetFlagOf(v.Node) is not { } node) return;
-        var orders = goodsOrders;
         var c = new GoodsOrderContext(this, v.Player, good, v.Bucket.Category);
-        if (orders.HasFreePackage(c, node) && SelectOrderForNode(c, v.Bucket, node) is { } need && TargetFlagOf(need) is { } t
-            && orders.FindFreePackage(c, t) is { } pkg)
+        if (OrdersHaveFreePackage(c, node) && SelectOrderForNode(c, v.Bucket, node) is { } need && TargetFlagOf(need) is { } t
+            && OrdersFreePackage(c, t) is { } pkg)
         {
-            var supplier = orders.FindSupplier(c, t, ignoreGoodFlags);
-            if (orders.PreferPackage(c, need, pkg, supplier)) AssignToNeed(pkg, need);
+            var supplier = OrdersSupplier(c, t, ignoreGoodFlags);
+            if (OrdersPreferPackage(c, need, pkg, supplier)) AssignToNeed(pkg, need);
             else if (supplier is not null && Village.IsReadyToSpawn(supplier)) DispatchFromBuilding(supplier, need);
             return;
         }
-        var b = orders.FindSupplier(c, node, ignoreGoodFlags);
+        var b = OrdersSupplier(c, node, ignoreGoodFlags);
         if (b is null || Village.SpawnCooldown(b) != 0 || EntranceFlagOf(b)!.Stacks.IsFullForGood(good)) return;
         if (SelectOrderForNode(c, v.Bucket, node) is { } n && TargetFlagOf(n) is { } own
-            && orders.FindSupplier(c, own, ignoreGoodFlags) is { } ready && Village.IsReadyToSpawn(ready)
+            && OrdersSupplier(c, own, ignoreGoodFlags) is { } ready && Village.IsReadyToSpawn(ready)
             && !EntranceFlagOf(ready)!.Stacks.IsFullForGood(good))
             DispatchFromBuilding(b, n);
     }
+
+    // goodsOrders' steps as the dispatcher asks them: with the base game's service alone (goodsOrdersAlone) its own steps
+    // without a piece below, run without asking it
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool OrdersHaveFreePackage(in GoodsOrderContext c, Flag node) =>
+        goodsOrdersAlone ? GoodsOrderService.HasFreePackageAlone(c, node) : goodsOrders.HasFreePackage(c, node);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    Package? OrdersFreePackage(in GoodsOrderContext c, Flag target) =>
+        goodsOrdersAlone ? GoodsOrderService.FindFreePackageAlone(c, target) : goodsOrders.FindFreePackage(c, target);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    Building? OrdersSupplier(in GoodsOrderContext c, Flag from, bool ignoreGoodFlags) =>
+        goodsOrdersAlone ? GoodsOrderService.FindSupplierAlone(c, from, ignoreGoodFlags) : goodsOrders.FindSupplier(c, from, ignoreGoodFlags);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool OrdersPreferPackage(in GoodsOrderContext c, NeedGood need, Package package, Building? supplier) =>
+        goodsOrdersAlone ? GoodsOrderService.PreferPackageAlone(c, need, package, supplier) : goodsOrders.PreferPackage(c, need, package, supplier);
 
     /// <summary>
     /// The base game's cost comparison of <c>NeedSystem::Update</c> S 00652170 (<see cref="IGoodsOrders.PreferPackage"/>): no
@@ -514,8 +532,8 @@ public sealed partial class TransportSystem
     /// <summary>
     /// <c>GoodOrderIndex_SelectOrderForNode</c> S 00652e00 as the dispatcher calls it: an empty entry chooses none; for category
     /// 0 with a distribution group of the owner for the good the group's entries are marked used around the choice
-    /// (S 00652b70 reads them); the choice is <c>goodsOrders</c>' <see cref="IGoodsOrders.SelectNeed"/>; the chosen need's
-    /// stamp becomes the current tick.
+    /// (S 00652b70 reads them); the choice is <c>goodsOrders</c>' <see cref="IGoodsOrders.SelectNeed"/> (with the base game's
+    /// alone, its choice over the group looked up here); the chosen need's stamp becomes the current tick.
     /// <c>[decision: closed — the dispatcher's bookkeeping around transport.goodsOrders' choice]</c>
     /// </summary>
     NeedGood? SelectOrderForNode(in GoodsOrderContext c, NeedBucket<NeedGood> bucket, Flag node)
@@ -523,7 +541,7 @@ public sealed partial class TransportSystem
         if (bucket.Needs.Count == 0) return null;
         var group = bucket.Category is not (1 or 2) ? GroupOf(c.Player, bucket.Good) : null;
         if (group is not null) foreach (var e in group.Entries) e.Used = true;
-        var chosen = goodsOrders.SelectNeed(c, bucket, node);
+        var chosen = goodsOrdersAlone ? SelectNeedIn(c.Player, bucket, node, group) : goodsOrders.SelectNeed(c, bucket, node);
         if (group is not null) foreach (var e in group.Entries) e.Used = false;
         if (chosen is not null) chosen.Stamp = World.Tick;
         return chosen;
@@ -540,12 +558,15 @@ public sealed partial class TransportSystem
     /// tie. Writes no stamp.
     /// </summary>
     [ModApi(Since = "0.4")]
-    public NeedGood? SelectNeedOriginal(int player, NeedBucket<NeedGood> bucket, Flag node)
+    public NeedGood? SelectNeedOriginal(int player, NeedBucket<NeedGood> bucket, Flag node) =>
+        bucket.Needs.Count == 0 ? null : SelectNeedIn(player, bucket, node, bucket.Category is not (1 or 2) ? GroupOf(player, bucket.Good) : null);
+
+    // SelectNeedOriginal over a non-empty entry with the owner's group for the good (null: none, or a category without one)
+    NeedGood? SelectNeedIn(int player, NeedBucket<NeedGood> bucket, Flag node, ArrangementGroup? group)
     {
-        if (bucket.Needs.Count == 0) return null;
         if (bucket.Category == 2) return SelectByStockAndAge(bucket, node);
         if (bucket.Category == 1) return SelectOldest(bucket, node);
-        return GroupOf(player, bucket.Good) is { } group ? SelectByArrangement(player, bucket, group, node) : SelectOldest(bucket, node);
+        return group is not null ? SelectByArrangement(player, bucket, group, node) : SelectOldest(bucket, node);
     }
 
     bool AtNode(NeedGood n, Flag node) => TargetFlagOf(n) is { } f && f.NetContinent(0) == node.NetContinent(0);

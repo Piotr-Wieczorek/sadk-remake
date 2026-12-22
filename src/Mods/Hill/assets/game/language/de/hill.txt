@@ -1,4 +1,4 @@
-// die Texte des Hügels (Schlüssel TAB Text, wie die Tabellen des Originals): die Aufgabe, das Banner und seine Weberei, und in den Optionen der Abschnitt und die Beschriftungen seiner Einstellungen
+// die Texte des Hügels (Schlüssel TAB Text, wie die Tabellen des Originals): die Aufgabe, das Banner und seine Weberei, und in den Optionen der Abschnitt und die Beschriftungen seiner Einstellungen, und auf der Statistik der Titel seiner Reihe
 HILL_QUEST	Halte den Hügel
 hill.banner	Banner
 hill.bannerWeaver	Bannerweberei
@@ -8,3 +8,4 @@ hill.bannerWeaver	Bannerweberei
 !hill.hillRadius	Radius des Hügels in Feldern
 !hill.hillX	Spalte des Hügels (-1: die Kartenmitte)
 !hill.hillY	Zeile des Hügels (-1: die Kartenmitte)
+!hill.held	Hügel gehalten (Ticks)

@@ -67,7 +67,7 @@ public sealed partial class InfoOverlayPanel : Control
     readonly (float Small, float Medium, float Large) fightLift;
     readonly IReadOnlyList<Color> playerColours = InfoMapRules.ImagePlayerColours;
     readonly Func<IWorldView> world = null!;
-    readonly Func<ISimHost?> host = static () => null;
+    readonly Func<IMatchHost?> host = static () => null;
 
     // the looks of the world's placement classes (the lift by a type's classes), the base game's without a world
     BuildMode.PlotLookSet Looks => BuildMode.PlotLooks.OfHost(host());
@@ -122,7 +122,7 @@ public sealed partial class InfoOverlayPanel : Control
     /// <param name="host">the host the overlays' question is asked of (<see cref="OverlayQuestion"/>); null or a null host
     /// answers it at once from <paramref name="world"/></param>
     public InfoOverlayPanel(UiBuilder ui, XDocument? templates, Panels.IconConfig icons, Func<IWorldView> world, MapGeometry geometry, int local,
-                            Func<EntityId, Vector3?>? characterTop = null, PlayerPalette? palette = null, Func<ISimHost?>? host = null)
+                            Func<EntityId, Vector3?>? characterTop = null, PlayerPalette? palette = null, Func<IMatchHost?>? host = null)
     {
         this.ui = ui;
         this.world = world;

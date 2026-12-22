@@ -65,19 +65,43 @@ public sealed record AssetExtension(string Kind, string Extension);
 /// The kinds of the engine. Mods add kinds of their own through <see cref="Registry"/>, and extensions to a kind through
 /// <see cref="AddExtension"/>.
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class AssetKinds
 {
+    /// <summary>A model (<c>.glb</c>, <c>.gltf</c>; the original's <c>.kex</c> in a mod's files).</summary>
     public static readonly AssetKind Model = new("model", ".glb", ".gltf", ".kex");
+
+    /// <summary>A texture or picture.</summary>
     public static readonly AssetKind Texture = new("texture", ".dds", ".ktx2", ".png", ".webp", ".jpg", ".tga", ".bmp");
+
+    /// <summary>A sound or a piece of music.</summary>
     public static readonly AssetKind Sound = new("sound", ".ogg", ".wav", ".mp3");
+
+    /// <summary>A Godot shader.</summary>
     public static readonly AssetKind Shader = new("shader", ".gdshader");
+
+    /// <summary>A Godot shader include.</summary>
     public static readonly AssetKind ShaderInclude = new("shader-include", ".gdshaderinc");
+
+    /// <summary>A GLSL shader source.</summary>
     public static readonly AssetKind Glsl = new("glsl", ".glsl");
+
+    /// <summary>A particle effect (<c>.pfx.json</c>; the original's <c>.pfx</c>).</summary>
     public static readonly AssetKind Effect = new("effect", ".pfx.json", ".pfx");
+
+    /// <summary>A font.</summary>
     public static readonly AssetKind Font = new("font", ".fnt", ".ttf", ".otf");
+
+    /// <summary>A text table (key, tab, text per line).</summary>
     public static readonly AssetKind TextTable = new("text", ".txt");
+
+    /// <summary>An XML document.</summary>
     public static readonly AssetKind Xml = new("xml", ".xml");
+
+    /// <summary>A Lua source (the original's scripts and data).</summary>
     public static readonly AssetKind Lua = new("lua", ".lua");
+
+    /// <summary>A map package (<c>.sadkmap</c>).</summary>
     public static readonly AssetKind Map = new("map", ".sadkmap");
 
     // the engine's own, before every registered one
@@ -93,7 +117,6 @@ public static class AssetKinds
     /// ctx.Register(AssetKinds.Registry, "mymod.track", new AssetKind("mymod.track", ".trk"));
     /// ]]></code>
     /// </summary>
-    [ModApi(Since = "0.4")]
     public static readonly Mods.RegistryKey<AssetKind> Registry = new("engine.assetKinds", Mods.RegistryTie.Registration);
 
     /// <summary>
@@ -101,7 +124,6 @@ public static class AssetKinds
     /// <c>&lt;kind&gt;&lt;extension&gt;</c> (<c>texture.basis</c>), in the order registered; they come after the kind's own
     /// (<see cref="AssetKind.Extensions"/>) and go with the mod. <see cref="AddExtension"/> registers one.
     /// </summary>
-    [ModApi(Since = "0.4")]
     public static readonly Mods.RegistryKey<AssetExtension> Extensions = new("engine.assetExtensions", Mods.RegistryTie.Registration);
 
     /// <summary>
@@ -112,7 +134,6 @@ public static class AssetKinds
     /// ctx.AddAssetLoader(new AssetLoader<object>(AssetKinds.Texture, ".basis", DecodeBasis, ...));
     /// ]]></code>
     /// </summary>
-    [ModApi(Since = "0.4")]
     public static IDisposable AddExtension(Mods.Registrar registrar, AssetKind kind, string extension)
     {
         var ext = extension.ToLowerInvariant();
@@ -136,6 +157,9 @@ public static class AssetKinds
         }
     }
 
+    /// <summary>
+    /// The kind of a name (<see cref="AssetKind.Name"/>), the engine's or a registered one; null when none has it.
+    /// </summary>
     public static AssetKind? ByName(string name)
     {
         foreach (var k in All)

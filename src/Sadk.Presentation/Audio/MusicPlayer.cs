@@ -13,12 +13,14 @@ public sealed class MusicPlayer
     readonly SoundSystem owner;
     readonly ISoundOutput output;
     // +0x08: channel → {channel, soundId, target, current}, in channel order
-    readonly SortedDictionary<int, MusicChannel> channels = new();
+    readonly SortedList<int, MusicChannel> channels = new();
+    readonly List<MusicChannel> fading = new();
 
     internal MusicPlayer(SoundSystem owner, ISoundOutput output)
     {
         this.owner = owner;
         this.output = output;
+        Channels = channels.Values.AsReadOnly();
     }
 
     /// <summary>
@@ -41,7 +43,7 @@ public sealed class MusicPlayer
     /// <summary>
     /// The music channels, by channel.
     /// </summary>
-    public IReadOnlyCollection<MusicChannel> Channels => channels.Values;
+    public IReadOnlyCollection<MusicChannel> Channels { get; }
 
     /// <summary>
     /// <c>MusicPlayer::Play</c> S 0056f480: a track already on a channel becomes the current one again (no restart); otherwise it
@@ -72,7 +74,10 @@ public sealed class MusicPlayer
     internal void Update(float dt)
     {
         float step = AudioMath.FadeStep(dt);
-        foreach (var c in channels.Values.ToList())
+        // Preserve channel order while removing stopped tracks.
+        fading.Clear();
+        for (int i = 0; i < channels.Count; i++) fading.Add(channels.GetValueAtIndex(i));
+        foreach (var c in fading)
         {
             UpdateChannelVolume(c, step);
             if ((AudioMath.Trunc(c.Current) == 0 && AudioMath.Trunc(c.Target) == 0) || !output.IsPlaying(c.Channel))

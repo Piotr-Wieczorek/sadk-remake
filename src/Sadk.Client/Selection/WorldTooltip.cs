@@ -120,7 +120,7 @@ public static class HoverTipRules
     public static HoverTip? FlagTip(in HoverTipQuery q)
     {
         if (q.World.Map is not { } map || !map.InMap(q.Cell)) return HoverTip.None;
-        var flag = map.ObjectAt(q.Cell, CellLayer.Flag);
+        var flag = map.ObjectAt(q.Cell, EntityKind.Flag);
         return flag.IsValid && q.World.TryGet<IFlagView>(flag, out var f) && f.Owner == q.Local ? new HoverTip(q.Text(Flag), true, EntityId.None) : null;
     }
 
@@ -270,21 +270,22 @@ public static class HoverPicks
     /// <summary>
     /// <c>CCharacterMgr::PickCharacterByRay</c> S 00692fc0: the first drawn character, in the layer's order, whose sphere the
     /// ray hits: the sphere of its first mesh's bind pose (<c>CCharacter::Init</c> S 00690760), its centre offset from the
-    /// character's position without turning or scaling, its radius × 0.8 (a pack animal's × 0.66 more). Settlers and pack
-    /// animals only (the original's character manager holds no animals and no ships). The entity id, or none.
+    /// character's position without turning or scaling, its radius × 0.8 × its class's share (a pack animal's 0.66). The
+    /// figures whose class picks them by their sphere only (<see cref="CharacterPick.Sphere"/>: the base game's settlers and
+    /// pack animals; the original's character manager holds no animals and no ships). The entity id, or none.
     /// </summary>
     public static EntityId Character(ICharacterPlaces layer, Vector3 origin, Vector3 dir)
     {
         foreach (var r in layer.Records)
         {
-            if (!r.Drawn || r.Visual is not { } visual || r.Spec.Family is not (CharacterFamily.Settler or CharacterFamily.Ox)) continue;
+            if (!r.Drawn || r.Visual is not { Class.Pick: CharacterPick.Sphere } visual) continue;
             if (visual.Look.Levels.Length == 0) continue;
             var s = spheres.GetValue(visual.Look, look =>
             {
                 var (c, radius) = Sphere(look.Levels[0].Positions);
                 return new StrongBox(c, radius);
             });
-            float radius = s.Radius * SphereShare * (r.Spec.Family == CharacterFamily.Ox ? DonkeyShare : 1f);
+            float radius = s.Radius * SphereShare * (float)visual.Class!.RadiusShare;
             if (RayHitsSphere(origin, dir, r.Transform.Origin + s.Centre, radius)) return new EntityId(r.Id);
         }
         return EntityId.None;

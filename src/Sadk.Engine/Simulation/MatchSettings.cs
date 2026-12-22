@@ -119,6 +119,12 @@ public sealed class MatchSettings
     public IEnumerable<SettingDescriptor> SlotDeclarations => slotDeclarations.Values;
 
     /// <summary>
+    /// The declaration of the slot setting <paramref name="name"/> (its full name), or null when the mod set declares none.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public SettingDescriptor? SlotDeclaration(string name) => slotDeclarations.GetValueOrDefault(name);
+
+    /// <summary>
     /// A slot setting's value in slot <paramref name="slot"/> of this match: the set-up's (<see cref="MatchSlot.Values"/>), else
     /// the declared default; a <c>KeyNotFoundException</c> for a name no mod of the set declares as a slot setting.
     /// </summary>
@@ -150,10 +156,11 @@ public sealed class MatchSettings
 
     /// <summary>
     /// Takes the slot settings' values of a set-up (<see cref="MatchSlot.Values"/>, slot by slot); returns what did not apply (a
-    /// setting this mod set does not declare as a slot setting, a value that does not parse or fit, a slot beyond
+    /// setting this mod set does not declare as a slot setting, a value that does not parse or fit, for a setting of a registry
+    /// kind's entries a key <paramref name="registry"/> has no entry of (<see cref="SettingDescriptor.Entries"/>), a slot beyond
     /// <see cref="MatchSetup.SlotCount"/>), each as a message: those slots keep the default.
     /// </summary>
-    internal IReadOnlyList<string> TakeSlots(IReadOnlyList<MatchSlot> slots)
+    internal IReadOnlyList<string> TakeSlots(IReadOnlyList<MatchSlot> slots, Registry.Registry? registry = null)
     {
         var problems = new List<string>();
         slotValues.Clear();
@@ -170,7 +177,8 @@ public sealed class MatchSettings
                     problems.Add($"the slot setting {name}={text} of slot {slot} is beyond the match's {MatchSetup.SlotCount} slots: ignored");
                     continue;
                 }
-                if (d.Parse(text) is not { } v || !d.Accepts(v))
+                if (d.Parse(text) is not { } v || !d.Accepts(v)
+                    || d.Entries is { } kind && registry is not null && !Registry.SetupChoices.Accepts(registry, kind, d.Format(d.Default), text))
                 {
                     problems.Add($"the slot setting {name}={text} of slot {slot} is no value of it here: the slot keeps {SettingValue.Format(d.Default)}");
                     continue;

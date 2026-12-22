@@ -8,6 +8,7 @@ namespace Sadk.Session;
 /// timing), and, for a save into a file, the writing of the file on a worker thread; the main thread is told when both are
 /// done (the request's continuation, run by the host's next <see cref="SimHost.Advance"/>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class SaveTicket : HostRequest
 {
     readonly IMessageArchive? messages;

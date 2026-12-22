@@ -11,6 +11,25 @@ public static class TestPaths
     /// <summary>
     /// The original installation.
     /// </summary>
+    /// <summary>
+    /// The repository's root (the folder with <c>Sadk.sln</c>), for the base game's documents under <c>src/Base</c>.
+    /// </summary>
+    public static string Repository
+    {
+        get
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Sadk.sln"))) dir = dir.Parent;
+            return dir?.FullName ?? throw new InvalidOperationException("the repository's root was not found");
+        }
+    }
+
+    /// <summary>
+    /// core.game's <c>visuals/buildings.xml</c> as the repository holds it.
+    /// </summary>
+    public static Core.Game.Rendering.Buildings.BuildingLooks BaseBuildingLooks =>
+        Core.Game.Rendering.Buildings.BuildingLooks.Parse(System.Xml.Linq.XDocument.Load(Path.Combine(Repository, "src/Base/core.game/assets/visuals/buildings.xml")));
+
     public static string Install => Environment.GetEnvironmentVariable("SADK_INSTALL") is { Length: > 0 } e
         ? e : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_game");
 

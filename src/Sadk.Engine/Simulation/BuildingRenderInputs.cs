@@ -7,8 +7,9 @@ namespace Sadk.Engine.Simulation;
 /// (docs/remake/sim-boundary.md §4.4, §6.2): the original's renderer reads these of the logic every frame or tick
 /// (<c>Building::CreateEntranceStreet</c> S 006aa7b0, <c>CMilitaryFlagRenderer::DrawFlags</c> S 006d2820,
 /// <c>CatapultBuilding::Update</c> S 006d6000, the buff tests of <c>Building::Update</c> S 006abcf0); the simulation hands them over as a value that changes rarely
-/// (<see cref="BuildingRenderInputsChanged"/>), so the presentation keeps them with its building and reads nothing of the world.
-/// Each field is what the view named in it answers at the end of the tick.
+/// (<see cref="BuildingRenderInputsChanged"/>, the change stream <c>building.renderInputs</c>, docs/remake/mod-api.md §5.3), so
+/// the presentation keeps them with its building and reads nothing of the world. Each field is what the view named in it
+/// answers at the end of the tick; a new building starts from <see cref="None"/>.
 /// </summary>
 /// <param name="EntranceFlag">the cell of the flag in front of the door (<see cref="IBuildingView.EntranceFlag"/>, the flag's
 /// <see cref="IEntityView.Cell"/>), <see cref="MapPos.None"/> while the building has none: the door path runs from it to the
@@ -26,7 +27,8 @@ namespace Sadk.Engine.Simulation;
 /// <param name="UnderConstruction">the building's own construction has work left (<see cref="IBuildingView.UnderConstruction"/>)</param>
 /// <param name="Buffs">its buff tests (<see cref="IBuildingBuffsView.BuffsOf"/>), which start and stop its buff effects</param>
 [ModApi(Since = "0.3")]
-public readonly record struct BuildingRenderInputs(
+[ReadModel.Stream("building.renderInputs", Kind = "building", Entity = "Building", Values = "Inputs", Start = nameof(None))]
+public readonly partial record struct BuildingRenderInputs(
     MapPos EntranceFlag,
     bool Occupied,
     bool TerritoryActive,
@@ -44,18 +46,6 @@ public readonly record struct BuildingRenderInputs(
     /// </summary>
     public static BuildingRenderInputs None { get; } = new(MapPos.None, false, false, 0, 0, -1, false, false, default);
 }
-
-/// <summary>
-/// A building's render inputs changed (docs/remake/sim-boundary.md §4.4, §5.1): emitted after the tick's systems (and at the
-/// end of the world's build, and after the commands of a gap between two ticks) for every building whose
-/// <see cref="BuildingRenderInputs"/> differ from those it last announced (a new building's from
-/// <see cref="BuildingRenderInputs.None"/>). It reaches the tick record's consumers (the presentation,
-/// <c>MatchContext.Events</c>), not the in-tick handlers (<see cref="World.On{T}"/>).
-/// </summary>
-/// <param name="Building">the building</param>
-/// <param name="Inputs">its inputs at the end of the tick</param>
-[ModApi(Since = "0.3")]
-public sealed record BuildingRenderInputsChanged(EntityId Building, BuildingRenderInputs Inputs) : SimEvent;
 
 /// <summary>
 /// The stock of a construction site changed (docs/remake/sim-boundary.md §4.4, §5.1): the goods lying on the site, which its

@@ -20,7 +20,6 @@ namespace Sadk.Tests.MapEditor;
 /// of the shipped maps' sizes; the Apply through the set-up mode with the heights, patterns, start positions and harbours of its
 /// copies, undone to the byte; a part turned over.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class MirrorTests(ITestOutputHelper output)
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -93,13 +92,13 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     for (int original = 0; original < MirrorFits.Players(preset); original++)
                     {
                         var plan = new MirrorPlan(w, h, preset) { Fit = fit, Original = original };
-                        if (fit.Kind == FitKind.BorderLeftOut) Assert.True(plan.Unpartnered() > 0, $"{preset} {fit} {original}");
+                        if (fit.Kind == FitKind.BorderLeftOut) Check.True(plan.Unpartnered() > 0, $"{preset} {fit} {original}");
                         if (fit.Kind == FitKind.Exact) Assert.Equal(0, plan.Unpartnered());
                         foreach (int k in plan.Copies)
                         {
                             var m = plan.ExactTo(k);
                             if (preset != MirrorPreset.QuartersTurned && !MirrorFits.IsTilted(preset) || m is not null)
-                                Assert.True(m is { OnCells: true }, $"{preset} {fit} {k}");
+                                Check.True(m is { OnCells: true }, $"{preset} {fit} {k}");
                             int without = plan.WithoutPartner(k);
                             if (fit.Kind == FitKind.Exact) Assert.Equal(0, without);
                             if (preset is MirrorPreset.LeftRight or MirrorPreset.TopBottom) Assert.InRange(without, 0, Math.Max(w, h));
@@ -108,7 +107,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     }
                     // a border left out lies in one of the two halves: either original sees it
                     if (fit.Kind == FitKind.BorderLeftOut && preset is MirrorPreset.LeftRight or MirrorPreset.TopBottom)
-                        Assert.True(unpartnered > 0, $"{preset} {fit}");
+                        Check.True(unpartnered > 0, $"{preset} {fit}");
                 }
                 if (preset == MirrorPreset.LeftRight) Assert.All(fits, f => Assert.NotEqual(FitKind.Exact, f.Kind));
             }
@@ -193,7 +192,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     var plan = new MirrorPlan(24, 20, preset, new MapPos(cx, cy));
                     Assert.Equal(new MapPos(cx, cy), LatticeMap.Cell(plan.Fit.C / 2, plan.Fit.D / 2));
                     for (int k = 0; k < plan.Parts; k++)
-                        if (k != plan.Original) Assert.True(plan.ExactTo(k) is { OnCells: true }, $"{preset} {cx},{cy} {k}");
+                        if (k != plan.Original) Check.True(plan.ExactTo(k) is { OnCells: true }, $"{preset} {cx},{cy} {k}");
                     // the centre lies on the lines; between quarters the lines go with the original's side
                     if (preset != MirrorPreset.QuartersMirrored) Assert.Equal(-1, plan.PartOf(new MapPos(cx, cy)));
                 }
@@ -213,7 +212,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void TheTiltedMirrorMakesTheSidesTheSame(MirrorPreset preset, bool sameSpots)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -284,7 +283,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     Assert.All(c.Cells, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
                     Assert.All(c.Vertices, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
                     // a tilted line leaves the corners beyond its reach without a partner
-                    Assert.True(c.Cells.Count > (MirrorFits.IsTilted(preset) ? 120 : 250), $"{preset} {original} {c.Part}: {c.Cells.Count}");
+                    Check.True(c.Cells.Count > (MirrorFits.IsTilted(preset) ? 120 : 250), $"{preset} {original} {c.Part}: {c.Cells.Count}");
                 }
                 int lines = 0;
                 for (int y = 0; y < 31; y++)
@@ -302,7 +301,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void AHalfTurnIsCopiedAndUndone()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -366,7 +365,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void TheZonesFollowAHalfTurnInOneStep()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
         var map = s.World.System<MapSystem>();
         var g = new Core.Game.Rendering.MapGeometry(s.Opened, (1.2f, 0.01f, 1.04f));
@@ -421,7 +420,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void QuartersTurnedAreCopiedAndUndone(int angle)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -458,7 +457,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void HarboursAndRoutesAreMirrored()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_6P_ship_ahoi");
         var map = world.System<MapSystem>();
         var navy = world.System<NavySystem>();
@@ -506,7 +505,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void AMirroredHarbourFacesTheMirroredWay(MirrorPreset preset)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_6P_ship_ahoi");
         var map = world.System<MapSystem>();
         var navy = world.System<NavySystem>();
@@ -563,7 +562,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
             Enumerable.Range(10, 11).SelectMany(x => Enumerable.Range(10, 9).Select(y => new MapPos(x, y)))));
 
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -592,11 +591,12 @@ public sealed class MirrorTests(ITestOutputHelper output)
     /// original and the cells in no part keep their deposits, resources and doodads, a copy's part keeps nothing its source
     /// lacks, whatever the sign of a type's id. Undone to the byte.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheCopiesReplaceTheirPartsAlone()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var resources = world.System<ResourceSystem>();
@@ -622,16 +622,17 @@ public sealed class MirrorTests(ITestOutputHelper output)
             edit.Begin("mirror");
             MirrorApply.Run(edit, copies, new PasteOptions { Replace = true }, new MirrorRows { Starts = false, Harbours = false });
             var record = edit.End();
+            // the messages are made only for a failure: a symmetry's text reckons its lattice, and there are sixteen thousand cells
             foreach (var (c, now) in Cells())
             {
                 if (!cellSource.TryGetValue(c, out var s))
                 {
-                    Assert.True(now == cellsBefore[c] || Wet(c) != wetBefore[c], $"{symmetry}: {c} is no copy's and changed from {cellsBefore[c]} to {now}");
+                    if (now != cellsBefore[c] && Wet(c) == wetBefore[c]) Assert.Fail($"{symmetry}: {c} is no copy's and changed from {cellsBefore[c]} to {now}");
                     continue;
                 }
                 var from = cellsBefore[s];
-                Assert.True(now.Deposit is null || now.Deposit == from.Deposit, $"{symmetry}: {c} holds {now.Deposit}, its source {s} {from.Deposit}");
-                Assert.True(now.Resource.Type == -1 || now.Resource == from.Resource, $"{symmetry}: {c} holds {now.Resource}, its source {s} {from.Resource}");
+                if (now.Deposit is not null && now.Deposit != from.Deposit) Assert.Fail($"{symmetry}: {c} holds {now.Deposit}, its source {s} {from.Deposit}");
+                if (now.Resource.Type != -1 && now.Resource != from.Resource) Assert.Fail($"{symmetry}: {c} holds {now.Resource}, its source {s} {from.Resource}");
             }
             var left = Doodads();
             // what the copies bring: each source doodad at its place, a blocking one on its cell's sample vertex (DoodadSystem.Add)
@@ -639,10 +640,10 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 .Select(p => (MatchKit.Registry.Get(BaseKinds.Doodad, p.Type).As<DoodadDef>().Blocking
                     ? HexGrid.NearestCell(p.Key, map.Width, map.Height).SampleVertex : p.Key, p.Type)).ToHashSet();
             foreach (var (v, key) in left)
-                Assert.True(brought.Contains((v, key)) || !vertexSource.ContainsKey(v) && doodadsBefore.GetValueOrDefault(v) == key,
-                    $"{symmetry}: the doodad {key} at {v} is neither its source's nor was there");
+                if (!brought.Contains((v, key)) && (vertexSource.ContainsKey(v) || doodadsBefore.GetValueOrDefault(v) != key))
+                    Assert.Fail($"{symmetry}: the doodad {key} at {v} is neither its source's nor was there");
             // only the rule of a deposit drawn on a doodad's vertex takes one off outside the copies (DoodadSystem.ShouldBeRemoved)
-            Assert.True(doodadsBefore.Keys.Count(v => !vertexSource.ContainsKey(v) && !left.ContainsKey(v)) <= 3, $"{symmetry}: the original lost doodads");
+            Check.True(doodadsBefore.Keys.Count(v => !vertexSource.ContainsKey(v) && !left.ContainsKey(v)) <= 3, $"{symmetry}: the original lost doodads");
             edit.Undo(record);
             Assert.Equal(before, Export(world));
         }
@@ -739,7 +740,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                             Assert.Equal(plan.Original, plan.PartOf(source));
                     }
                 // a part's share of the map: the corners a turn by 120° or 60° does not reach have no partner
-                Assert.True(partnered > width * height / (symmetry.Parts == 2 ? 4 : 10), $"{symmetry} {original}: {partnered}");
+                Check.True(partnered > width * height / (symmetry.Parts == 2 ? 4 : 10), $"{symmetry} {original}: {partnered}");
             }
     }
 
@@ -764,11 +765,11 @@ public sealed class MirrorTests(ITestOutputHelper output)
             {
                 Assert.InRange(c.Cells.Count, quarter - width - height, quarter + width + height);
                 int outside = c.Cells.Count(p => plan.PartOf(p.Source) != original);
-                Assert.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
+                Check.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
                 foreach (var (t, s) in c.Cells)
                 {
                     int off = HexGrid.Distance(plan.TargetOf(c.Part, s), t);
-                    Assert.True(off <= (plan.ExactTo(c.Part) is null ? 2 : 0), $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
+                    Check.True(off <= (plan.ExactTo(c.Part) is null ? 2 : 0), $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
                 }
             }
             Assert.Single(copies, c => plan.ExactTo(c.Part) is not null && c.Part == (original + 2) % 4);
@@ -807,17 +808,17 @@ public sealed class MirrorTests(ITestOutputHelper output)
             for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++)
                     if (Radius(new MapPos(x, y)) < inner) inside[plan.PartOf(new MapPos(x, y))]++;
-            Assert.True(inside.Max() - inside.Min() <= inside.Max() / 10 + 4, $"{original}: {string.Join(",", inside)}");
+            Check.True(inside.Max() - inside.Min() <= inside.Max() / 10 + 4, $"{original}: {string.Join(",", inside)}");
             foreach (var c in copies)
             {
                 Assert.Null(plan.ExactTo(c.Part));
                 int outside = c.Cells.Count(p => plan.PartOf(p.Source) != original);
-                Assert.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
+                Check.True(outside <= width + height, $"{original} {c.Part}: {outside} sources beside the original");
                 foreach (var (t, s) in c.Cells)
                 {
                     int off = HexGrid.Distance(plan.TargetOf(c.Part, s), t);
-                    Assert.True(off <= 1, $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
-                    Assert.True(Math.Abs(Radius(t) - Radius(s)) <= 4.5, $"{original} {c.Part}: {t} and {s} lie at other distances");
+                    Check.True(off <= 1, $"{original} {c.Part}: {t} takes from {s}, which lands {off} away");
+                    Check.True(Math.Abs(Radius(t) - Radius(s)) <= 4.5, $"{original} {c.Part}: {t} and {s} lie at other distances");
                 }
                 var sourced = c.Cells.Select(p => p.Target).ToHashSet();
                 for (int y = 0; y < height; y++)
@@ -840,7 +841,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void FivePartsTurnedAreCopiedAndUndone(int angle)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -883,7 +884,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                 {
                     Assert.All(c.Cells, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
                     Assert.All(c.Vertices, p => Assert.Equal(c.Part, plan.PartOf(p.Target)));
-                    Assert.True(c.Cells.Count > 40, $"{symmetry} {original} {c.Part}: {c.Cells.Count}");
+                    Check.True(c.Cells.Count > 40, $"{symmetry} {original} {c.Part}: {c.Cells.Count}");
                 }
                 int lines = 0;
                 var counts = new int[symmetry.Parts];
@@ -893,7 +894,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                         else lines++;
                 if (symmetry.Parts > 2) Assert.Equal(0, lines);
                 else if (symmetry.Turned) Assert.InRange(lines, 0, 1);
-                Assert.All(counts, n => Assert.True(n > 0, $"{symmetry}: {string.Join(",", counts)}"));
+                Assert.All(counts, n => Check.True(n > 0, $"{symmetry}: {string.Join(",", counts)}"));
             }
     }
 }

@@ -3,6 +3,7 @@ using Core.Game.Sacrifices;
 using Sadk.Engine;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Village;
 
@@ -18,8 +19,37 @@ namespace Core.Game.Village;
 /// tick: their stocks (the pile, the stored soldiers the flag counts) change with every delivery.
 /// </para>
 /// </remarks>
-public sealed partial class VillageSystem : IRenderInputSource
+public sealed partial class VillageSystem : IRenderInputSource, IStreamSource<BuildingRenderInputs>
 {
+    StreamAnnouncer<BuildingRenderInputs>? inputsStream;
+
+    // the buildings' render-input stream (docs/remake/mod-api.md §5.3): announced by the village's own walk, the direct path
+    StreamAnnouncer<BuildingRenderInputs> InputsStream => inputsStream ??= World.Stream<BuildingRenderInputs>();
+
+    /// <inheritdoc/>
+    public bool TryValuesOf(EntityId building, out BuildingRenderInputs values)
+    {
+        if (ById(building) is { } b)
+        {
+            values = RenderInputsOf(b);
+            return true;
+        }
+        values = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public void ListStreamed(List<EntityId> into)
+    {
+        for (int i = 0; i < buildings.Count; i++) into.Add(buildings[i].Id);
+    }
+
+    /// <summary>
+    /// The village announces its buildings' render inputs itself, from its marks and watched sites
+    /// (<see cref="AnnounceMarkedRenderInputs"/>).
+    /// </summary>
+    public bool AnnouncesItself => true;
+
     // the buildings marked since the last announcement, in the order they were marked, and those compared after every tick; the
     // sacrifices view's modifier version at the last announcement: the presentation's bookkeeping, neither saved nor hashed
     readonly List<Building> marked = new();
@@ -64,7 +94,7 @@ public sealed partial class VillageSystem : IRenderInputSource
 
     /// <summary>
     /// <see cref="BuildingRenderInputsChanged"/> and <see cref="SiteStockChanged"/> for every building, in the buildings' order,
-    /// whose inputs or site stock differ from those it announced last (<see cref="Building.AnnouncedInputs"/>,
+    /// whose inputs or site stock differ from those it announced last (<see cref="Building.InputsSlot"/>,
     /// <see cref="Building.AnnouncedSiteStock"/>, the presentation's bookkeeping: neither saved nor hashed). Only reads the
     /// world.
     /// </summary>
@@ -119,8 +149,8 @@ public sealed partial class VillageSystem : IRenderInputSource
         {
             var b = buildings[i];
             var inputs = RenderInputsOf(b, sacrifices is null ? default : BuffsOf(b, sacrifices, productAmount));
-            if (inputs != b.AnnouncedInputs)
-                throw new InvalidOperationException($"after tick {World.Tick}: building {b.Id} ({b.Type?.Key}) has the render inputs {inputs}, announced {b.AnnouncedInputs}, unmarked");
+            if (!b.InputsSlot.Holds(inputs))
+                throw new InvalidOperationException($"after tick {World.Tick}: building {b.Id} ({b.Type?.Key}) has the render inputs {inputs}, announced {b.InputsSlot.Last}, unmarked");
             if (SiteStockDiffers(b))
                 throw new InvalidOperationException($"after tick {World.Tick}: building {b.Id} ({b.Type?.Key}) changed its site stock, unmarked");
         }
@@ -132,11 +162,7 @@ public sealed partial class VillageSystem : IRenderInputSource
     void Announce(Building b, ISacrificesView? sacrifices, IProductAmountRule? productAmount)
     {
         var inputs = RenderInputsOf(b, sacrifices is null ? default : BuffsOf(b, sacrifices, productAmount));
-        if (inputs != b.AnnouncedInputs)
-        {
-            b.AnnouncedInputs = inputs;
-            World.Emit(new BuildingRenderInputsChanged(b.Id, inputs));
-        }
+        InputsStream.Announce(b.Id, ref b.InputsSlot, inputs);
         AnnounceSiteStock(b);
         bool watch = b.UnderConstruction || IsHeadquartersType(b.Definition);
         if (watch && !b.RenderWatched) watched.Add(b);

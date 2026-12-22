@@ -213,7 +213,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     WorldFeeds feeds = null!;
     readonly List<string> summary = new();
     MapViewStats? stats;
-    ISimHost? host;
+    IMatchHost? host;
     // the match's context, once built
     MatchContext? context;
 
@@ -228,16 +228,20 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     readonly Messages.MessageStore messages = new();
 
     /// <summary>
-    /// The message a loaded save posts when mods of its match set are not loaded now (<see cref="World.MissingMods"/>), followed
-    /// by their ids.
+    /// The part of a loaded save's box when mods of its match set are not loaded now (<see cref="World.MissingMods"/>), with
+    /// their names.
     /// </summary>
     public const string MissingModsKey = "!core.game.load.modsmissing";
 
     /// <summary>
-    /// The messages of a save that goes on with something else than it was made with: mods in another version or with other files
-    /// (<see cref="MatchIdentity.ChangedMods"/>), and a map package that was changed or is gone (<see cref="LoadedMap.SinceSave"/>), each
-    /// followed by the names.
+    /// The parts of a save's box that goes on with something else than it was made with: mods whose saved state nothing reads
+    /// (<see cref="World.DroppedMods"/>), mods that are new to it (<see cref="World.AddedMods"/>), mods in another version or with other
+    /// files (<see cref="MatchIdentity.ChangedMods"/>), and a map package that was changed or is gone
+    /// (<see cref="LoadedMap.SinceSave"/>), each with the names.
     /// </summary>
+    public const string DroppedModsKey = "!core.game.load.modsdropped", AddedModsKey = "!core.game.load.modsadded";
+
+    /// <inheritdoc cref="DroppedModsKey"/>
     public const string ChangedModsKey = "!core.game.load.modschanged", ChangedMapKey = "!core.game.load.mapchanged", MissingMapKey = "!core.game.load.mapmissing";
 
     /// <summary>
@@ -246,24 +250,41 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     /// </summary>
     public const string LeftOutKey = "!core.game.load.leftout";
 
-    // what a loaded save or a map has to say, until it is posted (PostLoadNotes): the text key and the names after it
+    // what a loaded save or a map has to say, until it is said (PostLoadNotes): a save's as one box, the map's in the message
+    // list; the text key and the names in it
     readonly List<(string Key, string Names)> loadNotes = new();
+    string loadText = "";
 
     void PostLoadNotes()
     {
         foreach (var (key, names) in loadNotes)
             messages.Post(new MessagePosted(seat.Slot, key, Autosave.MessageType, MapPos.None) { TextFormat = "{0} {1}", Args = new[] { names } });
         loadNotes.Clear();
+        if (loadText.Length == 0) return;
+        intents?.Emit(EngineIds.Message, ("title", "!core.game.load.title"), ("text", loadText));
+        loadText = "";
     }
 
-    // what is another than the save was made with: its map package, its mods (the map's own among them)
-    void NoteLoad(LoadedMap loaded, IReadOnlyList<string> missingMods, IReadOnlyList<string> changedMods)
+    // what is another than the save was made with, what is lost first: the mods' state nothing reads, the mods that are off, the
+    // map's package, the mods that are new or others
+    void NoteLoad(LoadedMap loaded, ModSettings mods, IReadOnlyList<string> dropped, IReadOnlyList<string> missing, IReadOnlyList<string> added,
+        IReadOnlyList<string> changed)
     {
-        var name = System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path);
-        if (loaded.SinceSave == SavedMapState.Missing) loadNotes.Add((MissingMapKey, name));
-        if (loaded.SinceSave == SavedMapState.Changed) loadNotes.Add((ChangedMapKey, name));
-        if (missingMods.Count > 0) loadNotes.Add((MissingModsKey, string.Join(", ", missingMods)));
-        if (changedMods.Count > 0) loadNotes.Add((ChangedModsKey, string.Join(", ", changedMods)));
+        var parts = new List<string>();
+        void Add(string key, IEnumerable<string> names)
+        {
+            var list = string.Join(", ", names);
+            if (list.Length > 0) parts.Add(Sadk.Engine.Text.Locale.Format(key, list));
+        }
+        var map = new[] { System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path) };
+        Add(DroppedModsKey, dropped.Select(mods.TitleOf));
+        Add(MissingModsKey, missing.Select(mods.TitleOf));
+        if (loaded.SinceSave == SavedMapState.Missing) Add(MissingMapKey, map);
+        if (loaded.SinceSave == SavedMapState.Changed) Add(ChangedMapKey, map);
+        Add(AddedModsKey, added.Select(mods.TitleOf));
+        // "id version" or "id version → version": the title in the id's place
+        Add(ChangedModsKey, changed.Select(c => c.Split(' ', 2) is [var id, var version] ? $"{mods.TitleOf(id)} {version}" : c));
+        loadText = string.Join("\n\n", parts);
     }
     readonly Hud.QuestBook quests = new();
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
@@ -274,9 +295,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     Button? back;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the world's build on its worker thread (Load), and whether the match was closed
+    // the world's build on its worker thread (Load), whether the load took its world, and whether the match was closed
     Task? worldBuild;
-    bool closed;
+    bool worldTaken, closed;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -350,8 +371,12 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var building = Sadk.Presentation.Rendering.ParallelWork.Run(create);
         worldBuild = building;
         yield return LoadStep.Await(building);
+        worldTaken = true;
         if (TakeWorld(building, mapPath) is not { } built) yield break;
         var (world, loaded) = built;
+        // the view owns the built world until its host does: a load that ends before the host is made drops it here (World.Drop),
+        // and the host's own drop (SimHost.Dispose) makes this one do nothing
+        installs.Add(world.Drop, "world");
         // what the presentation reads of the world from here on: its read-only views (sim-boundary.md §6.1) and its setup
 #pragma warning disable CA1859 // the boundary is the type: the presentation reads the views, never the concrete world (ClientBoundaryTests)
         IWorldView shown = world;
@@ -391,6 +416,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var running = activeNet?.Resync is { } resume
             ? SimHost.Resume(world, transport, options, activeNet.LoadsIntoMatch ? resume.At with { Tick = world.Tick } : resume.At)
             : new SimHost(world, transport, options);
+        // the host owns the world from here on: the close disposes it after the thread stopped and the parts are gone, which drops
+        // the world (OnWorldDropped), on the main thread, before the map's script goes
+        installs.Add(running, "host");
         // a network match's autosave after the same ticks on every game: the host's interval in game seconds as ticks (§9)
         if (activeNet is not null && activeNet.Session.AutosaveSeconds is > 0 and var autosave)
             running.SaveEvery = Math.Max(1, (int)Math.Round(autosave / options.TickInterval));
@@ -440,6 +468,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         if (ReadMapData(rc, loaded, mapPath, colours) is not { } shownMap) yield break;
         map = shownMap;
         shownMap.ViewingPlayer = local;
+        // what a street's number is in the match's mod set: its look is its kind's (StreetLookTable)
+        shownMap.StreetKinds = Selection.StreetBuildMode.KindsOf(host);
         // TerrainMesh::UpdateVertexPositions S 006bec70 ("Building Elevation Map"): the layers are shown one by one, the stage's
         // weight shared among them; the terrain's first picture is built when the view enters the tree
         float layerWeight = LoadStages.Elevation / Math.Max(1, renderer.Layers.Count);
@@ -466,9 +496,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         // changes come with the records (QuestChanged)
         if (world.View<IMapScriptView>() is { } questScript)
             foreach (var quest in questScript.Quests) quests.Note(quest, world.Tick);
-        // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
-        // the save's own list has come back (MessagesLoaded, which replaces the list)
-        if (p.Load is { Length: > 0 }) NoteLoad(loaded, world.MissingMods, world.ChangedMods);
+        // a loaded save made with other mods: a box says what is lost and what differs once the match runs (the match runs on)
+        if (p.Load is { Length: > 0 }) NoteLoad(loaded, ctx.Settings, world.DroppedMods, world.MissingMods, world.AddedMods, world.ChangedMods);
         else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
         startCell = mapInfo.StartOf(local) ?? MapPos.None;
         // the match's scope of registries: what is registered from here on goes with the match (mods.md §14.5)
@@ -478,7 +507,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         var c = context = new MatchContext
         {
             Registries = scope.Registries,
-            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
+            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, Driver = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = intents },
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
@@ -486,6 +515,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Players = players, MapInfo = mapInfo, Questions = questions,
             Loaded = loaded, Quests = quests, ScriptUi = scriptUi, Feeds = feeds, Network = netSession,
         };
+        // the save handler asks the match's services for its driver (IMatchDriver) while the match runs
+        installs.Add(match.Services.Bind(c.Services), "services");
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
         Avatars.AvatarView.Register(c.Registries.For("core.game"), rc);
         // the context's own consumers of the records and frames (BaseRecordConsumers): the messages, the quests, the map script's
@@ -521,7 +552,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             session.Driver.Patchers = ctx.PatchersOf;
             simDriver = session.Driver;
             session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
-            c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match", new MatchPerformance(session.Driver, renderer), "core.game");
+            c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match",
+                new MatchPerformance(session.Driver, c.Services.Get<IMatchDriver>() ?? session.Service, renderer), "core.game");
             if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
         }
         BuildMode.UiFrameProfile.Enabled = withStats;
@@ -1088,11 +1120,25 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             }
             return;
         }
-        orbit = new OrbitCamera(renderer);
+        // the game screen's own keys stay the game screen's (E the productivity overlay, the original's hotkey, and not the free
+        // camera's turn as well)
+        orbit = new OrbitCamera(renderer) { Takes = e => !IsScreenKey(e) };
         AddChild(orbit);
         if (keep is { } f) orbit.Focus = f;
         else if (!startCell.IsNone) orbit.Focus = map.Geometry.CellCenter(startCell);
         orbit.Apply();
+    }
+
+    // the game screen's key actions (BuildController.Actions), named once
+    static string[]? screenKeys;
+
+    // whether an event is one of the game screen's key actions, which the free camera leaves to it
+    static bool IsScreenKey(InputEvent e)
+    {
+        screenKeys ??= BuildMode.BuildController.Actions.Select(a => a.Action).ToArray();
+        foreach (var action in screenKeys)
+            if (InputMap.HasAction(action) && e.IsAction(Sadk.Presentation.Settings.InputActions.Name(action))) return true;
+        return false;
     }
 
     /// <summary>
@@ -1126,6 +1172,18 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     public void ToggleFreeFlight()
     {
         if (CameraOwner is null) original?.ToggleFreeFlight();
+    }
+
+    /// <inheritdoc/>
+    public string? ModeName => CameraOwner is null ? original?.ModeName : null;
+
+    /// <inheritdoc/>
+    public bool EnterMode(string name) => CameraOwner is null && original is { } camera && camera.EnterMode(name);
+
+    /// <inheritdoc/>
+    public void ToStandardMode()
+    {
+        if (CameraOwner is null) original?.ToStandardMode();
     }
 
     /// <summary>
@@ -1185,6 +1243,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     public override void _Ready()
     {
         if (stats is not null) AddChild(stats);
+        // the launch option --alloc-bench: the allocation bench over this match (MatchView.AllocBench.cs)
+        if (context is not null && AllocBenchOption() is { } benchFolder) AddChild(new AllocBench(this, context, benchFolder, AllocBenchFrames(), AllocBenchSegments()));
     }
 
     public override void _ExitTree() => LeaveMapTexts();
@@ -1278,6 +1338,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Task.WaitAny(worldBuild);
             // a failed build the load did not take any more: observed here, not at the finalizer
             _ = worldBuild.Exception;
+            // a world built after the load stopped waiting for it: nobody took it, so the view drops it (World.Drop)
+            if (!worldTaken && worldBuild is Task<(World World, LoadedMap Map)> { IsCompletedSuccessfully: true } built) built.Result.World.Drop();
         }
         LeaveMapTexts();
         installs.Dispose();

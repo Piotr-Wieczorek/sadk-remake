@@ -5,6 +5,8 @@
 #                                      segments the changed files name (the same as --changed)
 #   tools/test.sh --changed[=<base>]   the change is the working tree against the merge base with <base> (master),
 #                                      untracked files included
+#   tools/test.sh --near[=<base>]      while working: the light tests of the segments the changed sources name, and the
+#                                      changed test files' own tests whole; nothing else
 #   tools/test.sh sim.navy renderer    those segments whole, light and heavy tests
 #   tools/test.sh --light [segment..]  only the tests without [Heavy], of those segments or of everything
 #   tools/test.sh --heavy segment..    only the [Heavy] tests of those segments
@@ -12,7 +14,7 @@
 #   tools/test.sh --list               the segments, with their sources
 #
 #   -c <configuration>   Debug (the default) or Release
-#   --build              build tests/Sadk.Tests first (without it the run is --no-build)
+#   --build              tools/build.sh first (without it the run is --no-build)
 #   --dry-run            print the segments and the dotnet command, run nothing
 #   -- <args>            passed on to dotnet test
 #
@@ -70,11 +72,13 @@ segments_of_file() {
   [[ $found == 1 ]] || echo "*"
 }
 
-mode=changed base=master configuration=Debug build=0 dry=0 kind=both picked=() extra=()
+mode=changed base=master configuration=Debug build=0 dry=0 near=0 kind=both picked=() extra=()
 while (($#)); do
   case $1 in
     --changed) mode=changed ;;
     --changed=*) mode=changed base=${1#*=} ;;
+    --near) mode=changed near=1 ;;
+    --near=*) mode=changed near=1 base=${1#*=} ;;
     --all) mode=all ;;
     --list) mode=list ;;
     --light) kind=light ;;
@@ -100,9 +104,19 @@ if [[ $mode == changed ]]; then
   [[ $kind == both ]] || { echo "test.sh: --light and --heavy go with segments or --all" >&2; exit 2; }
   fork=$(git merge-base HEAD "$base")
   declare -A touched=()
-  whole=0
+  whole=0 own=""
   while IFS= read -r file; do
     [[ -z $file ]] && continue
+    if [[ $near == 1 && $file == tests/Sadk.Tests/*/*.cs ]]; then
+      # the tests of the classes the file declares at its top level (a nested class continues with +)
+      [[ -f $file ]] || continue
+      grep -q '\[\(Fact\|Theory\|Heavy\)' "$file" || { echo "test.sh: $file holds no tests: name the ones that use it" >&2; continue; }
+      space=$(sed -n 's/^namespace \([A-Za-z0-9_.]*\).*/\1/p' "$file" | head -1)
+      while IFS= read -r name; do
+        own+="${own:+|}FullyQualifiedName~$space.$name.|FullyQualifiedName~$space.$name+"
+      done < <(sed -nE 's/^(public |internal |sealed |static |abstract |partial )*class ([A-Za-z0-9_]+).*/\2/p' "$file" | sort -u)
+      continue
+    fi
     while IFS= read -r segment; do
       if [[ $segment == "*" ]]; then whole=1; echo "test.sh: no segment names $file: every segment runs" >&2
       else touched[$segment]=1; fi
@@ -110,12 +124,20 @@ if [[ $mode == changed ]]; then
   done < <({ git diff --name-only "$fork"; git ls-files --others --exclude-standard; } | sort -u)
   if [[ $whole == 1 ]]; then
     mode=all
+    [[ $near == 1 ]] && kind=light
   else
     # in the map's order
     for name in "${names[@]}"; do [[ -n ${touched[$name]:-} ]] && picked+=("$name"); done
-    echo "test.sh: changed against $base (${fork:0:8}): the light suite and the heavy tests of: ${picked[*]:-nothing}"
-    filter=$light
-    for name in "${picked[@]}"; do filter+="|$heavy&$(filter_of "$(index_of "$name")")"; done
+    if [[ $near == 1 ]]; then
+      echo "test.sh: near the change against $base (${fork:0:8}): the light tests of: ${picked[*]:-nothing}${own:+, and the changed tests}"
+      filter=$own
+      for name in "${picked[@]}"; do filter+="${filter:+|}$light&($(filter_of "$(index_of "$name")"))"; done
+      [[ -n $filter ]] || { echo "test.sh: no tests near this change"; exit 0; }
+    else
+      echo "test.sh: changed against $base (${fork:0:8}): the light suite and the heavy tests of: ${picked[*]:-nothing}"
+      filter=$light
+      for name in "${picked[@]}"; do filter+="|$heavy&$(filter_of "$(index_of "$name")")"; done
+    fi
   fi
 fi
 if [[ $mode == segments ]]; then
@@ -134,5 +156,5 @@ command=(dotnet test tests/Sadk.Tests -c "$configuration" --no-build)
 [[ -n $filter ]] && command+=(--filter "$filter")
 command+=("${extra[@]}")
 if [[ $dry == 1 ]]; then printf '%q ' "${command[@]}"; echo; exit 0; fi
-[[ $build == 1 ]] && dotnet build tests/Sadk.Tests -c "$configuration" -m:2 -v:q -nologo
+[[ $build == 1 ]] && tools/build.sh -c "$configuration" tests
 exec "${command[@]}"

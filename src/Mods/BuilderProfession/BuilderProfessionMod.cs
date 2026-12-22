@@ -7,9 +7,9 @@ namespace BuilderProfession;
 /// a builder sent to a new building with a worker slot leaves the depot as its worker, the worker's tool paid there and drawn
 /// in the worker's look on his way and on the site (<see cref="BuilderSentAsWorker"/>), and when the construction is done he
 /// becomes the building's first worker where he stands instead of walking back to a depot (<see cref="BuilderBecomesWorker"/>,
-/// a layer over core.game's <c>construction.builderFinished</c>). Switched by a match setting of its own
+/// a class over core.game's piece <c>construction.builder</c>). Switched by a match setting of its own
 /// (<see cref="BuilderProfessionSettings"/>, on the Game tab of the options), on by default; switched off, nothing is
-/// promised and every call passes to the original's rule, so the match runs the original's code and checksums.
+/// promised and every call passes to core.game's piece, so the match runs the original's code and checksums.
 /// </summary>
 public sealed class BuilderProfessionMod : IMod
 {

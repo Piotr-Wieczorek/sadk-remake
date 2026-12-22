@@ -316,13 +316,30 @@ public sealed class CharacterTests
     }
 
     [Fact]
-    public void CharacterSpecsDeriveTheProfessionAndGroundFollowing()
+    public void CharacterSpecsTakeTheProfessionAndGroundFollowingFromTheirFamilysClass()
     {
+        // the base game's render classes: the settler's profession after the tribe, the ship off the ground, the ox's share
+        Assert.Equal("Pig Farmer", new CoreGameSettlerClass().ProfessionOf("Bavarian_Pig Farmer"));
+        Assert.True(new CoreGameSettlerClass().FollowsGround);
+        Assert.Null(new CoreGameAnimalClass().ProfessionOf("Deer"));
+        Assert.False(new CoreGameShipClass().FollowsGround);
+        Assert.Equal(CharacterPick.Sphere, new CoreGameOxClass().Pick);
+        Assert.Equal(CharacterPick.Hull, new CoreGameShipClass().Pick);
+        Assert.Equal(CharacterPick.None, new CoreGameAnimalClass().Pick);
+        Assert.Equal(0.66, new CoreGameOxClass().RadiusShare);
+        Assert.Equal(CharacterEvasion.RadiusOf(10f, donkey: true), CharacterEvasion.RadiusOf(10f, new CoreGameOxClass().RadiusShare));
+        // a spec leaves both to its class unless it sets them
         var s = new CharacterSpec(CharacterFamily.Settler, "Bavarian_Pig Farmer", 2);
-        Assert.Equal("Pig Farmer", s.Profession);
-        Assert.True(s.FollowGround);
-        Assert.Null(new CharacterSpec(CharacterFamily.Animal, "Deer").Profession);
-        Assert.False(new CharacterSpec(CharacterFamily.Ship, "Bavarian").FollowGround);
+        Assert.Null(s.Profession);
+        Assert.Null(s.FollowGround);
+        // the four registered under their family names, in the order core.game gives them
+        using var scope = new Sadk.Engine.Mods.RegistrySet("test");
+        using var used = Sadk.Engine.Mods.RegistrySet.Use(scope);
+        CharacterLibrary.RegisterOriginalFamilies(scope.For("core.game"));
+        Assert.Equal(new[] { CharacterFamily.Settler, CharacterFamily.Ox, CharacterFamily.Animal, CharacterFamily.Ship },
+            CharacterFamilies.Registry.Current.Entries.Select(e => e.Name));
+        Assert.IsType<CoreGameShipClass>(CharacterFamilies.ClassOf(CharacterFamily.Ship));
+        Assert.Null(CharacterFamilies.ClassOf("mymod.dragon"));
     }
 
     [Fact]
@@ -553,7 +570,8 @@ public sealed class CharacterTests
         Assert.Equal(CharacterFamily.Settler, looked.Family);
         Assert.Equal($"{tribeName}_{worker.Name}", looked.Type);
         Assert.Equal(builder.Name, looked.Profession);
-        Assert.Equal(plain.Profession, looked.Profession);
+        Assert.Null(plain.Profession);
+        Assert.Equal(new CoreGameSettlerClass().ProfessionOf(plain.Type), looked.Profession);
         Assert.Equal(2, looked.Owner);
     }
 }

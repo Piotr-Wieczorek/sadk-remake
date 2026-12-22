@@ -88,6 +88,8 @@ public sealed class UdpNode : IDisposable
         Manager = new NetManager(listener, Layer)
         {
             UnsyncedEvents = true,
+            // the delivery event has its own switch (else it waits for a PollEvents nobody calls): a counted frame's acknowledgement
+            UnsyncedDeliveryEvent = true,
             UnconnectedMessagesEnabled = true,
             BroadcastReceiveEnabled = true,
             AutoRecycle = true,
@@ -105,6 +107,8 @@ public sealed class UdpNode : IDisposable
         listener.PeerConnectedEvent += p => Owner?.OnConnected(p);
         listener.PeerDisconnectedEvent += (p, info) => Owner?.OnDisconnected(p, info);
         listener.NetworkReceiveEvent += (p, reader, channel, method) => Owner?.OnReceive(p, reader, channel);
+        // a counted frame's acknowledgement goes to its receipt, whoever owns the node now (a host that gave way counts on)
+        listener.DeliveryEvent += (_, receipt) => (receipt as IDeliveryReceipt)?.Delivered();
         listener.NetworkReceiveUnconnectedEvent += OnUnconnected;
     }
 
@@ -199,6 +203,14 @@ public sealed class UdpNode : IDisposable
         Owner = null;
         Manager.Stop(true);
     }
+}
+
+/// <summary>
+/// What a frame sent with LiteNetLib's delivery event carries: told when the peer acknowledged the frame.
+/// </summary>
+internal interface IDeliveryReceipt
+{
+    void Delivered();
 }
 
 /// <summary>

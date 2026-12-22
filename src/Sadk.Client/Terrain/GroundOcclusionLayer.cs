@@ -1,4 +1,6 @@
 using Godot;
+using Sadk.Presentation.Rendering;
+using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -30,6 +32,18 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     /// </summary>
     public const string TextureGlobal = "sadk_ground_occlusion", TilesGlobal = "sadk_ground_occlusion_tiles",
         MappingGlobal = "sadk_ground_occlusion_map", StrengthGlobal = "sadk_ground_occlusion_strength";
+
+    /// <summary>
+    /// The occlusion's globals with their values before a map sets them (the ground's baked ambient occlusion, renderer.md §25
+    /// item 1, read by the ground's and the map objects' shaders), declared by core.game when it loads.
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => new RenderGlobals.Global[]
+    {
+        new(TextureGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        new(TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
+        new(MappingGlobal, GlobalType.Vec4, new Vector4(0, 0, 0, 0)),
+        new(StrengthGlobal, GlobalType.Float, 0f),
+    };
 
     /// <summary>
     /// A tile's side in texels before the device's layer limit makes it larger: a chunk of the terrain's

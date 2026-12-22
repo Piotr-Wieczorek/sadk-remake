@@ -41,7 +41,7 @@ public sealed class SacrificeTargetsWidget : IHudWidget, ISacrificeTargetsHud
 {
     public const string ElementName = "sacrificetargetpanel";
 
-    Action<EntityId>? open;
+    Action<EntityId, Sadk.Engine.Registry.RegistryEntry?>? open;
 
     /// <summary>
     /// The target chooser.
@@ -51,7 +51,7 @@ public sealed class SacrificeTargetsWidget : IHudWidget, ISacrificeTargetsHud
     public void Build(HudWidgetContext hud)
     {
         var c = hud.Match;
-        ISimHost host = c.Host;
+        IMatchHost host = c.Host;
         var setup = c.Setup;
         var colours = c.Colours;
         var frame = hud.Frame;
@@ -62,23 +62,32 @@ public sealed class SacrificeTargetsWidget : IHudWidget, ISacrificeTargetsHud
         var panel = Panel = new SacrificeTargetPanel(hud.Ui, hud.Element);
         frame.AddChild(panel);
         panel.Chosen += selection.StartSacrificeAgainst;
-        open = site =>
+        // sacrifice.targets, asked only while a mod layers it (the same rule the simulation asks, with the roster's enemies)
+        var targetRule = c.World.Rules.Slot<Core.Game.Sacrifices.ISacrificeTargetRule>();
+        Func<int, bool>? MayTarget(Sadk.Engine.Registry.RegistryEntry? def)
+        {
+            if (targetRule.IsBase || def?.Definition is not Sadk.Engine.Content.SacrificeDef d) return null;
+            var players = c.Players;
+            return i => targetRule.Top.MayTarget(new Core.Game.Sacrifices.SacrificeTargetQuery(def, d, local, i, players.Of(i).IsEnemyOf(local)));
+        }
+        open = (site, def) =>
         {
             // the players as the roster holds them (each tick's answer; a slot's victory state among its values)
             var players = c.Players;
             if (players.Slots == 0) return;
-            var targets = SacrificeTargetPanel.Eligible(players, SlotUsed, campaign, local);
+            var targets = SacrificeTargetPanel.Eligible(players, SlotUsed, campaign, local, MayTarget(def));
             var cursor = frame.GetLocalMousePosition();
             panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.Of(i)), colours.Of, cursor);
         };
-        selection.SacrificeTargetRequested += (site, _) => Open(site);
+        selection.SacrificeTargetRequested += (site, def) => open?.Invoke(site, def);
         hud.Offer<ISacrificeTargetsHud>(this);
     }
 
     /// <summary>
-    /// Opens the chooser for a site at the cursor, as action 22 does.
+    /// Opens the chooser for a site at the cursor, as action 22 does; without the ordered definition it offers the enemies
+    /// (a mod's <c>sacrifice.targets</c> is asked when action 22 opens it, with the definition).
     /// </summary>
-    public void Open(EntityId site) => open?.Invoke(site);
+    public void Open(EntityId site) => open?.Invoke(site, null);
 }
 
 /// <summary>

@@ -15,8 +15,8 @@ public sealed record DeprecatedMod(string Id, string Title, IReadOnlyList<string
 /// contract interface are <c>[Slot]</c>'s old names, <c>[Rule]</c>, <c>[Named]</c> and the attributes derived from it
 /// (<c>[WorkBehaviour]</c>, <c>[PlacementRule]</c>, …) are <c>[SlotImplementation]</c>'s. A mod that uses them loads and runs
 /// in this version. The mod set records which of its mods do (<see cref="ModSet.Deprecations"/>): the load logs each (a
-/// headless run prints it), and the game's start names them in a message of its start pages (<see cref="TextKey"/>, as it
-/// names enabled mods that are not installed) that says they will not work in a future version.
+/// headless run prints it), and the game's start names them in its message box about mods (<see cref="TextKey"/>, after the
+/// mods left out, <see cref="LeftOutMod"/>), which says they will not work in a future version.
 /// </summary>
 [ModApi(Since = "0.4")]
 public sealed class DeprecatedNames

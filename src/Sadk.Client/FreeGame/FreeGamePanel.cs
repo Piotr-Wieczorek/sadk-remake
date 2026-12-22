@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
@@ -9,7 +10,7 @@ namespace Core.Game.Rendering.FreeGame;
 /// <summary>
 /// The free-game panel (<c>menufreegame.xml</c>, <c>nMenu::FreeGamePanel</c>; frontend-screens.md §2.2, §3.4), built from its
 /// layout: the map preview with its start markers and the map chooser's button, the map's name, size and player count, the
-/// options (start resources, win condition, fog of war), the six player rows (type, tribe, team, colour, start position)
+/// options (start resources, win condition, fog of war), the eight player rows (the original's six and the remake's two; type, tribe, team, colour, start position)
 /// and the buttons Leave and Start. Its state and rules are <see cref="FreeGameSetup"/>; the view shows them and turns the
 /// player's clicks into its calls (<c>OnButtonClick</c> S 005e8050, <c>OnComboSelectionChanged</c> S 005e8200), each ending
 /// with the row refresh (<c>PlayerRow_Refresh</c> S 005e7830) and the start button rule.
@@ -37,9 +38,11 @@ public sealed partial class FreeGamePanel : Control
     public const string LayoutFile = "game/ui/layout/menufreegame.xml";
 
     /// <summary>
-    /// The rows' container names (the name table S 0087f280).
+    /// The rows' container names: the original's six (the name table S 0087f280) and the remake's seventh and eighth (core.game's
+    /// <c>patches/free-game-rows.xml</c>).
     /// </summary>
-    public static IReadOnlyList<string> RowNames { get; } = new[] { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
+    public static IReadOnlyList<string> RowNames { get; } =
+        ["PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix", "PlayerSeven", "PlayerEight"];
 
     /// <summary>
     /// Row 0's first entry, the player, when the profile has no player name (S 005e8820; the original's only one).
@@ -58,10 +61,13 @@ public sealed partial class FreeGamePanel : Control
 
     sealed class Row
     {
-        public UiCombo? Type, Tribe;
+        public UiCombo? Type, Tribe, Difficulty;
         public UiButton? Team, Colour, Hq;
         public Control? Blob;
-        public Control[] Teams = Array.Empty<Control>();
+        // the team button's emblems by team + 1 (team0 for none; TeamChildren): null where a team has none
+        public Control?[] Teams = Array.Empty<Control?>();
+        // the remake's slot column (SlotColumn): the mods' slot settings of the row's slot
+        public SlotColumnRow? Column;
     }
 
     readonly UiBuilder ui = null!;
@@ -84,6 +90,13 @@ public sealed partial class FreeGamePanel : Control
     // the mods' victory conditions, entries of the win combo after the layout's own (the original's four)
     readonly IReadOnlyList<(string Name, string Title)> victories = Array.Empty<(string, string)>();
     int winEntries;
+    readonly SlotColumn? column;
+    readonly TeamEmblems emblems = TeamEmblems.Base;
+
+    /// <summary>
+    /// The name of a computer row's difficulty combo (core.game's <c>patches/ai-difficulty.xml</c>; <see cref="AiDifficulties"/>).
+    /// </summary>
+    public const string DifficultyName = "PlayerDifficulty";
 
     public FreeGamePanel() { }
 
@@ -99,11 +112,18 @@ public sealed partial class FreeGamePanel : Control
     /// <param name="victories">the victory conditions the mod set adds (<see cref="Core.Game.Victory.VictoryConditionNames.Added"/>),
     /// offered in the win condition combo after the original's four (a remake addition); none when null</param>
     /// <param name="look">what a map brings and needs of mods (<see cref="MapGate.Look(string)"/>); null: nothing is said of it</param>
+    /// <param name="column">the mod set's slot settings, a control each in every row (<see cref="SlotColumn"/>, the remake's); null
+    /// or empty: the rows are the original's</param>
+    /// <param name="emblems">the team buttons' emblems (<see cref="TeamEmblems"/>); null: the original's six</param>
     public FreeGamePanel(UiBuilder ui, XDocument? layout, XDocument? chooserLayout, FreeGameSetup setup, IReadOnlyList<FreeGameMap> maps,
                          Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null,
-                         IReadOnlyList<(string Name, string Title)>? victories = null, Func<string, MapOutlook?>? look = null)
+                         IReadOnlyList<(string Name, string Title)>? victories = null, Func<string, MapOutlook?>? look = null,
+                         SlotColumn? column = null, TeamEmblems? emblems = null)
     {
+        if (emblems is not null) this.emblems = emblems;
         if (look is not null) this.look = look;
+        this.column = column;
+        layout = column?.Into(layout) ?? layout;
         this.bodySize = bodySize;
         if (victories is not null) this.victories = victories;
         this.ui = ui;
@@ -117,6 +137,7 @@ public sealed partial class FreeGamePanel : Control
             // the layout is the asset cache's: the remake's option goes into a copy
             layout = new XDocument(layout);
             layout.Root!.Element("Dialog")?.Element("GameSettingsPanel")?.Add(GodModeElement(), MapModsElement());
+            TeamChildren(layout.Root!.Element(SlotColumn.RowTemplate)?.Element("PlayerTeam"), this.emblems);
         }
         if (layout?.Root is not { } root)
         {
@@ -143,6 +164,36 @@ public sealed partial class FreeGamePanel : Control
         new XElement("deployment", new XAttribute("alignx", "right"), new XAttribute("aligny", "top"), new XAttribute("offset", "-16 202"),
             new XAttribute("size", "128 18")),
         new XElement("description", new XAttribute("template", "Descriptor"), new XAttribute("content", "!core.game.freegame.godmode")));
+
+    /// <summary>
+    /// The team button's pictures from the emblems' table (<see cref="TeamEmblems"/>), in place of the layout's own <c>team1</c> ..
+    /// <c>team6</c> (the original's six, as the table's base names them): <c>team&lt;t + 1&gt;</c> for each team <c>t</c> with an
+    /// emblem, a hidden picture of its template (the template's own place in the button, as the layout's), before the button's
+    /// text (core.game's <c>patches/team-numbers.xml</c>), which shows the number of a team without one. The layout's <c>team0</c>
+    /// (no team: an empty picture) stays; a table whose emblem of no team is another than the original's gives it that template.
+    /// </summary>
+    public static void TeamChildren(XElement? team, TeamEmblems emblems)
+    {
+        if (team is null) return;
+        foreach (var e in team.Elements().Where(e => TeamChildIndex(e.Name.LocalName) > 0).ToList()) e.Remove();
+        var none = team.Element("team0");
+        if (none is null)
+        {
+            none = new XElement("team0", new XAttribute("controltype", "picture"), new XAttribute("visible", "false"));
+            team.AddFirst(none);
+        }
+        if (emblems.None != TeamEmblems.OriginalNone) none.SetAttributeValue("template", emblems.None);
+        var made = new List<XElement>();
+        for (int t = 0; t < emblems.Count; t++)
+            if (emblems.Of(t) is { } template)
+                made.Add(new XElement($"team{t + 1}", new XAttribute("controltype", "picture"), new XAttribute("visible", "false"),
+                    new XAttribute("template", template)));
+        none.AddAfterSelf(made);
+    }
+
+    // the number of a team button's child teamN, −1 for another child
+    static int TeamChildIndex(string name) =>
+        name.StartsWith("team", StringComparison.Ordinal) && int.TryParse(name.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int i) ? i : -1;
 
     /// <summary>
     /// The remake's own line of the map's mods, in the free ground under the map's picture and figures (<c>GameSettingsPanel</c> 460 × 232:
@@ -240,12 +291,12 @@ public sealed partial class FreeGamePanel : Control
         ready = Find("ReadyButton") as UiButton;
         if (ready is not null) ready.Pressed += Start;
         for (int r = 0; r < rows.Length; r++) BindRow(r);
-        foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+        foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe, x.Difficulty })))
             if (c is not null) c.PopupLayer = this;
         if (bodySize is { } size)
         {
             PlainTexts(this, size);
-            foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+            foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe, x.Difficulty })))
                 if (c is not null) c.FontSize = size;
         }
     }
@@ -271,20 +322,27 @@ public sealed partial class FreeGamePanel : Control
         row.Hq = container.FindChild("PlayerHQ", false, false) as UiButton;
         row.Blob = row.Colour?.FindChild("PlayerColorBlob", false, false) as Control;
         if (row.Team is not null)
-            row.Teams = Enumerable.Range(0, FreeGameSetup.MaxTeam + 2).Select(i => row.Team.FindChild($"team{i}", false, false) as Control)
-                .OfType<Control>().ToArray();
+            row.Teams = Enumerable.Range(0, emblems.Count + 1).Select(i => row.Team.FindChild($"team{i}", false, false) as Control).ToArray();
         if (row.Type is not null)
         {
             row.Type.Clear();
             if (r == 0)
             {
-                // the player, then the computer levels: a computer plays the row and the match is watched (the remake's own)
+                // the player, then the computer: a computer plays the row and the match is watched (the remake's own)
                 row.Type.Add(PlayerEntry);
                 foreach (var t in setup.WatchEntries) row.Type.Add(t);
             }
             else foreach (var t in setup.TypeEntries) row.Type.Add(t);
             row.Type.Selected = 0;
             row.Type.ItemSelected += i => Change(() => setup.SetType(r, i));
+        }
+        // a computer's difficulty (the remake's): the levels, then the offered profiles that are no level
+        row.Difficulty = container.FindChild(DifficultyName, false, false) as UiCombo;
+        if (row.Difficulty is not null)
+        {
+            row.Difficulty.Clear();
+            foreach (var d in setup.Difficulties) row.Difficulty.Add(d.Text);
+            row.Difficulty.ItemSelected += i => Change(() => setup.SetDifficulty(r, i));
         }
         if (row.Tribe is not null)
         {
@@ -294,6 +352,16 @@ public sealed partial class FreeGamePanel : Control
         if (row.Team is not null) row.Team.Pressed += () => Change(() => setup.CycleTeam(r));
         if (row.Colour is not null) row.Colour.Pressed += () => Change(() => setup.CycleColour(r));
         if (row.Hq is not null) row.Hq.Pressed += () => Change(() => setup.CycleStart(r));
+        row.Column = column?.Bind(container, () => setup.Slot(r).Values, (name, value) => Change(() => setup.SetValue(r, name, value)));
+        if (row.Column is not null)
+        {
+            row.Column.PopupLayer = this;
+            foreach (var c in row.Column.Controls)
+                if (c is UiCombo combo) combo.PopupLayer = this;
+            if (bodySize is { } size)
+                foreach (var c in row.Column.Controls)
+                    if (c is UiCombo combo) combo.FontSize = size;
+        }
     }
 
     Control? Find(string name) => FindChild(name, true, false) as Control;
@@ -431,7 +499,19 @@ public sealed partial class FreeGamePanel : Control
             row.Tribe.Enabled = active && !locked;
             row.Tribe.Tip = locked ? FixedTribeTip : null;
         }
-        for (int i = 0; i < row.Teams.Length; i++) row.Teams[i].Visible = i == slot.Team + 1;
+        // the team's emblem, or its number in the button's text where it has none (TeamEmblems)
+        for (int i = 0; i < row.Teams.Length; i++)
+            if (row.Teams[i] is { } emblem) emblem.Visible = i == slot.Team + 1;
+        if (row.Team?.Label is { } number)
+        {
+            number.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            number.Text = slot.Team + 1 < row.Teams.Length && row.Teams[slot.Team + 1] is not null ? "" : emblems.Look(slot.Team).Number;
+        }
+        if (row.Difficulty is not null)
+        {
+            row.Difficulty.Visible = setup.ShowsDifficulty(r);
+            row.Difficulty.Selected = setup.DifficultyEntry(r);
+        }
         var colour = palette(slot.Colour);
         if (row.Blob?.GetNodeOrNull<Control>("Shape") is { } blob) blob.SelfModulate = colour;
         if (row.Hq?.Label is { } hq)
@@ -442,6 +522,11 @@ public sealed partial class FreeGamePanel : Control
         }
         foreach (var b in new[] { row.Team, row.Colour, row.Hq })
             if (b is not null) b.Visible = active;
+        if (row.Column is { } columnRow)
+        {
+            columnRow.Show(active, active, slot.Kind == SlotKind.Computer);
+            columnRow.Refresh();
+        }
     }
 
     // MapPreview_PlaceStartMarkers S 005e7cc0: marker i at the start position scaled into the preview (y from the bottom),
@@ -481,16 +566,50 @@ public sealed partial class FreeGamePanel : Control
     void Leave() => LeaveRequested?.Invoke();
 
     /// <summary>
-    /// The player's choices through the panel's controls, for an unattended run (<c>core.game.freegame.row</c>).
+    /// The player's choices through the panel's controls, for an unattended run (<c>core.game.freegame.row</c>): the kind's, the
+    /// difficulty's (<paramref name="level"/>, an entry of <see cref="FreeGameSetup.Difficulties"/>) and the tribe's entries (−1
+    /// leaves one), and presses of the team, colour and start buttons.
     /// </summary>
-    public void ChangeRow(int row, int type, int tribe, int team, int colour, int hq)
+    public void ChangeRow(int row, int type, int tribe, int team, int colour, int hq, int level = -1)
     {
         if (row < 0 || row >= rows.Length) return;
         if (type >= 0) rows[row].Type?.Choose(type);
+        if (level >= 0)
+        {
+            // the list is shown once the row is a computer's (the type's choice above refreshes the row)
+            Refresh();
+            if (rows[row].Difficulty is { Visible: true } difficulty) difficulty.Choose(level);
+        }
         if (tribe >= 0) rows[row].Tribe?.Choose(tribe);
         for (int i = 0; i < team; i++) rows[row].Team?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < colour; i++) rows[row].Colour?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < hq; i++) rows[row].Hq?.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    /// <summary>
+    /// The press of a row's opener of its slot column's rest (<c>core.game.freegame.row?more=true</c>).
+    /// </summary>
+    public void ToggleSlotRest(int row)
+    {
+        if (row >= 0 && row < rows.Length) rows[row].Column?.ToggleRest();
+    }
+
+    /// <summary>
+    /// The slot column's control <paramref name="setting"/> of a row through the control (<c>core.game.freegame.row?setting=</c>):
+    /// a combo's entry <paramref name="entry"/>, an edit field's <paramref name="text"/>.
+    /// </summary>
+    public void ChangeSlotSetting(int row, int setting, int entry, string? text)
+    {
+        if (row < 0 || row >= rows.Length || rows[row].Column is not { } c || setting < 0 || setting >= c.Controls.Count) return;
+        switch (c.Controls[setting])
+        {
+            case UiCombo combo when entry >= 0:
+                combo.Choose(entry);
+                break;
+            case UiEdit edit when text is not null:
+                edit.SetText(text);
+                break;
+        }
     }
 
     // an entry of the win combo: the original's win condition number, or a mod's condition by its name (endless by the number,

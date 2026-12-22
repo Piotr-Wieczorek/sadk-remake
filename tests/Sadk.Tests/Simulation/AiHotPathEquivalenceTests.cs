@@ -153,7 +153,7 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
                     int arg = random.Next(8) == 0 ? 1 : 0;
                     int expected = former.GetStepCost(query, MapGrid.Of(a), MapGrid.Of(b), arg);
                     int actual = plan.GetStepCost(query, MapGrid.Of(a), MapGrid.Of(b), arg);
-                    Assert.True(expected == actual, $"step cost {a} → {b} for {from} → {to}: {expected} before, {actual} now");
+                    Check.True(expected == actual, $"step cost {a} → {b} for {from} → {to}: {expected} before, {actual} now");
                     Assert.Equal(former.TargetStreet, plan.TargetStreet);
                     if (former.Excluded.Contains(b) && b != from) excludedHits++;
                     asked++;
@@ -162,7 +162,7 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
             }
         }
         output.WriteLine($"{asked} asks, {latched} latched plans, {excludedHits} excluded cells asked");
-        Assert.True(asked > 10000 && latched > 0 && excludedHits > 0, $"{asked} asks, {latched} latched, {excludedHits} excluded");
+        Check.True(asked > 10000 && latched > 0 && excludedHits > 0, $"{asked} asks, {latched} latched, {excludedHits} excluded");
     }
 
     static MapPos Near(MapPos c, int radius, Random random)
@@ -207,9 +207,9 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
                     {
                         var p = new GridPos(x, y);
                         float enemy = FormerSum(computer, k, p, true), allied = FormerSum(computer, k, p, false);
-                        Assert.True(Same(enemy, computer.Military.SumGridValue3x3(k, p, true)), $"enemy sum at {p}, k {k}");
-                        Assert.True(Same(allied, computer.Military.SumGridValue3x3(k, p, false)), $"allied sum at {p}, k {k}");
-                        Assert.True(Same(enemy - allied, computer.Military.EnemyMinusAllied(k, p)), $"enemy minus allied at {p}, k {k}");
+                        Check.True(Same(enemy, computer.Military.SumGridValue3x3(k, p, true)), $"enemy sum at {p}, k {k}");
+                        Check.True(Same(allied, computer.Military.SumGridValue3x3(k, p, false)), $"allied sum at {p}, k {k}");
+                        Check.True(Same(enemy - allied, computer.Military.EnemyMinusAllied(k, p)), $"enemy minus allied at {p}, k {k}");
                         cells++;
                     }
         }
@@ -286,7 +286,7 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
                 var (best, score) = FormerBuildPosition(computer, target);
                 var now = computer.Military.MilitaryCreation.FindBuildPosition(target, out float nowScore);
                 Assert.Equal(best, now);
-                Assert.True(Same(score, nowScore), $"score {score} before, {nowScore} now");
+                Check.True(Same(score, nowScore), $"score {score} before, {nowScore} now");
                 if (best.X >= 0) found++;
             }
         Assert.True(found > 0);
@@ -494,7 +494,7 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
             long before = GC.GetAllocatedBytesForCurrentThread();
             run();
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.True(allocated == 0, $"{name}: {allocated} bytes allocated");
+            Check.True(allocated == 0, $"{name}: {allocated} bytes allocated");
         }
         GC.KeepAlive(sum + cost);
     }

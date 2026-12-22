@@ -68,6 +68,8 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
         {
             match.End(session.Host);
             session.Stop();
+            // the overlay owns the debug world's host: its world goes with the overlay (World.Drop)
+            session.Host.Dispose();
         }
         session = null;
         view = null;
@@ -120,7 +122,7 @@ public sealed partial class SimDebugView : PanelContainer
 
     readonly string title = "!core.game.simdebug.title";
 
-    SimHost Host => session.Host;
+    IMatchHost Host => session.MatchHost;
 
     public event Action? CloseRequested;
 

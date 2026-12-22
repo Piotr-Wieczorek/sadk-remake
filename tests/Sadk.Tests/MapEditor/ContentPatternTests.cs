@@ -16,7 +16,6 @@ namespace Sadk.Tests.MapEditor;
 /// <c>&lt;Pattern&gt;</c> that draws it (its pictures and terrain type data, merged into <c>terrain_static_data.xml</c>); the terrain's
 /// records give it a drawable record after every base pattern's, whose records keep their order and textures.
 /// </summary>
-[Collection("harmony")]
 public sealed class ContentPatternTests : IDisposable
 {
     readonly ModTestKit kit = new();

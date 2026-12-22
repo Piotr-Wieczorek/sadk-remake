@@ -107,7 +107,7 @@ public sealed class SmallGoodIcons
 /// </summary>
 public sealed partial class GoodsBar : Control
 {
-    readonly ISimHost host = null!;
+    readonly IMatchHost host = null!;
     readonly int local;
     readonly IReadOnlyList<GoodSet> sets = Array.Empty<GoodSet>();
     readonly SmallGoodIcons icons = null!;
@@ -141,7 +141,7 @@ public sealed partial class GoodsBar : Control
     /// <param name="host">the tick driver whose world's views give the numbers (<see cref="IPlayerStockView"/>)</param>
     /// <param name="local">the local player</param>
     /// <param name="players">the match's player roster (the local player's tribe)</param>
-    public GoodsBar(UiBuilder ui, Control panel, UiElement e, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, ISimHost host, int local,
+    public GoodsBar(UiBuilder ui, Control panel, UiElement e, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, IMatchHost host, int local,
                     PlayerRoster players)
     {
         this.players = players;

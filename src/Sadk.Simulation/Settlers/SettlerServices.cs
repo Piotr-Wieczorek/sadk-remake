@@ -12,8 +12,9 @@ namespace Core.Game.Settlers;
 /// <remarks>
 /// <para>
 /// What the settlers need from the village, the street net and the transport. Those systems are built by other parts of
-/// core.game; each implements the interface of its side, and the settler system finds the implementation the way the world
-/// finds an INewPlayerHandler: the first system in tick order that implements it (SettlerSystem.Start). With none, the
+/// core.game; each implements the interface of its side, a named service (<see cref="ServiceAttribute"/>), and the settler
+/// system asks the world for each once (<see cref="World.Service{T}"/>, SettlerSystem.Start): a mod's system that implements a
+/// side replaces core.game's or wraps it (<see cref="World.ServiceBelow{T}(T)"/>). With none, the
 /// settlers behave as in a world without buildings, flags, streets and packages: every lookup finds nothing, so a settler
 /// without a job goes home, finds no home, strays and dies (settlers-jobs.md §3.4).
 /// </para>
@@ -61,6 +62,7 @@ public readonly record struct HomeBuilding(EntityId Id, MapPos Anchor, EntityId 
 /// buildings.
 /// </summary>
 [ModApi]
+[Service("settlers.homes")]
 public interface ISettlerHomes
 {
     /// <summary>
@@ -99,6 +101,8 @@ public interface ISettlerHomes
 /// <summary>
 /// The village's side of walking: what the free path search and the enter and leave movies ask about buildings.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.buildings")]
 public interface ISettlerBuildings
 {
     /// <summary>
@@ -118,6 +122,8 @@ public interface ISettlerBuildings
 /// The street net's side of walking (settlers-jobs.md §3.8.5, §3.8.6): flags by cell, the nearest linked flag, and the
 /// street-route provider of each player that <c>StartStreetMoveTo</c> and <c>AdvanceStreetRoute</c> plan against.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.streets")]
 public interface ISettlerStreets
 {
     /// <summary>
@@ -147,6 +153,8 @@ public interface ISettlerStreets
 /// <summary>
 /// The transport's side of the settler base.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.transport")]
 public interface ISettlerTransport
 {
     /// <summary>
@@ -159,6 +167,8 @@ public interface ISettlerTransport
 /// <summary>
 /// The navy's side of a builder (<c>NSettlers::Constructor</c>): the link to the ship it builds.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.ships")]
 public interface ISettlerShips
 {
     /// <summary>
@@ -173,6 +183,8 @@ public interface ISettlerShips
 /// The village's side of a settler's end: the class destructors unlink a worker from its workplace
 /// (<c>VillageLink_UnlinkWorker</c> S 0053c440, so the building orders a new one) and a builder from its site.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.workplaces")]
 public interface ISettlerWorkplaces
 {
     /// <summary>

@@ -14,6 +14,7 @@ namespace Core.Game.Logic;
 /// frozen registry.
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class GoodOrder : IComparer<RegistryEntry>
 {
     /// <summary>

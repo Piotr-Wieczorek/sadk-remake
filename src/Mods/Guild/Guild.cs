@@ -173,3 +173,19 @@ public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderServ
         return base.Select(c, orders, node);
     }
 }
+
+/// <summary>
+/// The planks per sawmill of a save made before 0.4, a member of the ledger's section there.
+/// </summary>
+public sealed class PlanksBefore04 : ISaveUpgrade
+{
+    [Saved] public Dictionary<long, int> Planks = new();
+
+    public void Upgrade(SaveLoad load)
+    {
+        if (load.Former("guild.ledger") is not { } r) return;
+        SavedFields.Load(this, r, null);      // the ledger reads its other members itself
+        foreach (var (sawmill, count) in Planks.OrderBy(p => p.Key))
+            if (load.World.Components.Ensure<Planks>(new EntityId(sawmill), PlanksType.Name) is { } planks) planks.Count = count;
+    }
+}

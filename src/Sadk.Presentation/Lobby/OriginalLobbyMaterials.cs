@@ -19,7 +19,7 @@ namespace Sadk.Presentation.Lobby;
 /// <para>
 /// Per zone (<see cref="ZoneShown"/>) the zone's light, ambient, fog, shadow intensity, planar light map and its projection
 /// from the light-map object's box, and the static water reflection go into global shader parameters (<c>sadk_lobby_*</c>,
-/// declared by this class, independent of the match renderer's); per frame (<see cref="Frame"/>) the application clock (the
+/// <see cref="Globals"/>, declared by this class in the process's scope, independent of the match renderer's); per frame (<see cref="Frame"/>) the application clock (the
 /// effects' <c>TIMER.y</c>), the main eye, the mirror view and the shadow map's reach. The zone's sun casts the shadow
 /// map (Godot's directional shadow, orthogonal, reaching the far corner of the zone's box, <c>SHADOW_INTENSITY</c> applied by
 /// the shaders; the map's size and filter are the settings' <c>ShadowMapSize</c> and <c>ShadowFilter</c>, as in the match); a
@@ -63,30 +63,36 @@ public sealed class OriginalLobbyMaterials : ILobbyMaterials
         public LobbyZoneEnvironment? View;
     }
 
-    static readonly (string Name, GlobalType Type, Variant Value)[] Globals =
+    /// <summary>
+    /// The lobby shaders' globals, declared by the engine in the process's scope when the first zone is shown (they stay for as
+    /// long as the game runs, as the engine's own).
+    /// </summary>
+    public static IReadOnlyList<RenderGlobals.Global> Globals => globals ??= new RenderGlobals.Global[]
     {
-        ("sadk_lobby_time", GlobalType.Float, 0f),
-        ("sadk_lobby_light_dir", GlobalType.Vec3, new Vector3(0, -1, 0)),
-        ("sadk_lobby_light_color", GlobalType.Vec3, Vector3.Zero),
-        ("sadk_lobby_ambient", GlobalType.Vec3, Vector3.One),
-        ("sadk_lobby_shadow_intensity", GlobalType.Float, 1f),
-        ("sadk_lobby_fog_color", GlobalType.Vec3, Vector3.Zero),
-        ("sadk_lobby_fog_range", GlobalType.Vec2, Vector2.Zero),
-        ("sadk_lobby_lm_u", GlobalType.Vec4, Vector4.Zero),
-        ("sadk_lobby_lm_v", GlobalType.Vec4, Vector4.Zero),
-        ("sadk_lobby_light_map", GlobalType.Sampler2D, default(Variant)),
-        ("sadk_lobby_eye", GlobalType.Vec3, Vector3.Zero),
-        ("sadk_lobby_reflection", GlobalType.Sampler2D, default(Variant)),
-        ("sadk_lobby_reflection_vp", GlobalType.Mat4, Projection.Identity),
-        ("sadk_lobby_mirror", GlobalType.Bool, false),
-        ("sadk_lobby_static_reflection", GlobalType.Sampler2D, default(Variant)),
-        ("sadk_lobby_clip", GlobalType.Vec2, new Vector2(0.1f, 500f)),
+        new("sadk_lobby_time", GlobalType.Float, 0f),
+        new("sadk_lobby_light_dir", GlobalType.Vec3, new Vector3(0, -1, 0)),
+        new("sadk_lobby_light_color", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_lobby_ambient", GlobalType.Vec3, Vector3.One),
+        new("sadk_lobby_shadow_intensity", GlobalType.Float, 1f),
+        new("sadk_lobby_fog_color", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_lobby_fog_range", GlobalType.Vec2, Vector2.Zero),
+        new("sadk_lobby_lm_u", GlobalType.Vec4, Vector4.Zero),
+        new("sadk_lobby_lm_v", GlobalType.Vec4, Vector4.Zero),
+        new("sadk_lobby_light_map", GlobalType.Sampler2D, default(Variant)),
+        new("sadk_lobby_eye", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_lobby_reflection", GlobalType.Sampler2D, default(Variant)),
+        new("sadk_lobby_reflection_vp", GlobalType.Mat4, Projection.Identity),
+        new("sadk_lobby_mirror", GlobalType.Bool, false),
+        new("sadk_lobby_static_reflection", GlobalType.Sampler2D, default(Variant)),
+        new("sadk_lobby_clip", GlobalType.Vec2, new Vector2(0.1f, 500f)),
     };
+
+    static RenderGlobals.Global[]? globals;
+    static bool globalsDeclared;
 
     readonly List<Entry> entries = new();
     readonly Dictionary<LobbyMaterial, LobbyMaterialVariants> tables = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<string, Shader?> shaders = new(StringComparer.Ordinal);
-    readonly List<IDisposable> declared = new();
     LobbyRenderOptions options = new();
     RenderSettings? settings;
     LobbyZoneContext? zone;
@@ -221,10 +227,13 @@ public sealed class OriginalLobbyMaterials : ILobbyMaterials
         return shaders[path] = shader;
     }
 
-    void EnsureGlobals()
+    // the lobby's globals, once, in the process's scope beside the engine's (which the rendering server follows from the start)
+    static void EnsureGlobals()
     {
-        if (declared.Count > 0) return;
-        foreach (var (name, type, value) in Globals) declared.Add(RenderGlobals.Declare(name, type, value));
+        if (globalsDeclared) return;
+        globalsDeclared = true;
+        RenderGlobals.DeclareAll();
+        RenderGlobals.Register(Sadk.Engine.Mods.RegistrySet.Default.For(RenderGlobals.EngineOwner), Globals);
     }
 
     public void ZoneShown(LobbyZoneContext zone)

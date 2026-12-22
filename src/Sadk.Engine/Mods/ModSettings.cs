@@ -11,6 +11,9 @@ public sealed class ModSettings
 {
     readonly Dictionary<string, SettingDescriptor> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, object> values = new(StringComparer.Ordinal);
+    // the settings declared while unlisted (Unlisted, ModSettingAttribute.Unlisted): stored, but in no options section and no
+    // set-up's slot column
+    readonly HashSet<string> unlistedNames = new(StringComparer.Ordinal);
     internal string CurrentMod { get; set; } = "";
 
     public IReadOnlyCollection<SettingDescriptor> Declarations => declarations.Values;
@@ -70,7 +73,8 @@ public sealed class ModSettings
 
     /// <summary>
     /// The settings the current mod declares next, up to the end of its settings stage or the next <see cref="Section"/>, are
-    /// stored and read as any but shown in no section of the options.
+    /// stored and read as any but shown in no section of the options, and a slot setting in no set-up's slot column
+    /// (<see cref="IsListed"/>).
     /// </summary>
     [ModApi]
     public void Unlisted()
@@ -109,6 +113,15 @@ public sealed class ModSettings
     public SettingDescriptor? Find(string name) => declarations.GetValueOrDefault(name);
 
     /// <summary>
+    /// Whether a declared setting is shown where its scope is chosen: a user, startup or match setting in an options section, a
+    /// slot setting in the match set-ups' slot column (the free game's and a room's rows). False for one declared
+    /// <see cref="Unlisted"/> (<see cref="ModSettingAttribute.Unlisted"/>), which the mod's own screens set, and for a name no mod
+    /// declares.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsListed(string name) => declarations.ContainsKey(name) && !unlistedNames.Contains(name);
+
+    /// <summary>
     /// A mod's settings stage as the mod set runs it (mods.md §6.2, step 4 of §6.1): the stages the mod added in <c>OnLoad</c>
     /// (<see cref="ModContext.AddSettingsStage"/>), in their order, then what its code declares by attribute
     /// (<see cref="DeclareAttributes"/>).
@@ -116,15 +129,36 @@ public sealed class ModSettings
     public void DeclareMod(string modId, IEnumerable<Assembly> code, IEnumerable<ISettingsStage>? stages = null) =>
         DeclareMod(modId, code.SelectMany(a => AssemblyTypes.LoadableTypes(a)), stages);
 
+    // the classes whose attributes were declared, by the mod they were declared for: a class's attributes are its settings'
+    // one declaration, so a second pass over the same class (a simulation catalog built from the set's code,
+    // SimulationCatalog.Build) finds them declared and declares nothing again. By name, not by type: the settings outlive an
+    // unloaded set, and a type held here would keep its mod's code loaded
+    readonly HashSet<(string Mod, string Type)> declaredTypes = new();
+
+    static string KeyOf(Type t) => t.AssemblyQualifiedName ?? t.FullName ?? t.Name;
+
     /// <summary>
     /// <see cref="DeclareMod(string, IEnumerable{Assembly}, IEnumerable{ISettingsStage})"/> over the classes given (a tool's or a
-    /// test's selection of a mod's code).
+    /// test's selection of a mod's code). A class whose attributes this object declared for the mod before is the same
+    /// declaration and is passed over (<c>SimulationCatalog.Build</c> declares the attribute settings of its sources this way, which
+    /// a mod set's settings hold already); a class that declares nothing is passed over too.
     /// </summary>
     public void DeclareMod(string modId, IEnumerable<Type> types, IEnumerable<ISettingsStage>? stages = null)
     {
         foreach (var stage in stages ?? Array.Empty<ISettingsStage>()) Declare(modId, stage);
-        Declare(modId, new AttributeStage(types.ToList()));
+        Named(modId);
+        var fresh = types.Distinct().Where(t => !declaredTypes.Contains((modId, KeyOf(t))) && DeclaresAny(t)).ToList();
+        if (fresh.Count == 0) return;
+        foreach (var t in fresh) declaredTypes.Add((modId, KeyOf(t)));
+        Declare(modId, new AttributeStage(fresh));
     }
+
+    // a class with a tab, a section or a setting with a default (its own or a property's)
+    static bool DeclaresAny(Type t) =>
+        t.IsDefined(typeof(OptionsTabAttribute), false) || t.IsDefined(typeof(OptionsSectionAttribute), false)
+        || t.GetCustomAttributes<ModSettingAttribute>(false).Any(a => a.Default is not null)
+        || t.GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Any(p => p.GetCustomAttributes<ModSettingAttribute>(false).Any(a => a.Default is not null));
 
     /// <summary>
     /// The stage the engine writes from a mod's attributes.
@@ -183,7 +217,11 @@ public sealed class ModSettings
             currentSection = null;
             if (a.Unlisted) unlisted = true;
             else if (a.Section is { } section) Section(section);
-            Declare(a.Name, a.Default, a.Scope, a.Description, choices, a.Min, a.Max);
+            var slot = a as Simulation.SlotSettingAttribute;
+            if (slot?.Entries is { Length: > 0 } && type != typeof(string))
+                throw new ArgumentException($"{where}: the slot setting {a.Name} names the entries of {slot.Entries}, so its default is a string (none of them: empty)");
+            Declare(a.Name, a.Default, a.Scope, a.Description, choices, a.Min, a.Max, slot?.Entries is { Length: > 0 } kind ? kind : null,
+                slot?.ComputerOnly ?? false);
         }
     }
 
@@ -258,15 +296,19 @@ public sealed class ModSettings
     }
 
     void Declare(string name, object @default, SettingScope scope, string description, IReadOnlyList<string>? choices = null,
-                 double min = double.NaN, double max = double.NaN)
+                 double min = double.NaN, double max = double.NaN, string? entries = null, bool computerOnly = false)
     {
         var full = name.Contains('.') ? name : $"{CurrentMod}.{name}";
         // a mod declares in its own namespace only: a dotted name of another mod's id would take that mod's setting
         if (CurrentMod.Length > 0 && !full.StartsWith(CurrentMod + ".", StringComparison.Ordinal))
             throw new ArgumentException($"setting {full}: a setting of mod {CurrentMod} is named {CurrentMod}.<name>");
-        var d = new SettingDescriptor(CurrentMod, full, scope, @default, description, choices, min, max) { TextKey = "!" + full };
+        var d = new SettingDescriptor(CurrentMod, full, scope, @default, description, choices, min, max)
+        {
+            TextKey = "!" + full, Entries = entries, ComputerOnly = computerOnly,
+        };
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
+        if (unlisted) unlistedNames.Add(full);
         // a slot setting is chosen slot by slot in the match set-up, not in the options
         if (scope != SettingScope.Slot) Place(CurrentMod, full);
     }

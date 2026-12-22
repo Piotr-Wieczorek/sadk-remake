@@ -23,10 +23,9 @@ namespace Sadk.Tests.MapEditor;
 /// part as the editor exports it (the <c>.s2m</c> bytes, the sections, the drawn cliffs) after each step, and the notes a step
 /// writes, as a hash per step in <c>shaping-goldens.txt</c>. <c>SADK_GOLDEN_WRITE=1</c> writes the file instead of comparing.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class ShapingGoldenTests : IDisposable
 {
-    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+    readonly IDisposable spawnKind = TestScope.With(new SpawnPointEditKind());
 
     public void Dispose() => spawnKind.Dispose();
 
@@ -143,6 +142,9 @@ public sealed class ShapingGoldenTests : IDisposable
         }
     }
 
+    // the ship's place of a settled map: the same each time, and the search walks the water around every cell it tries
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, MapPos?> ShipPlaces = new();
+
     // the map with the first two players' tribes, a headquarters, a chest and a ship by the first start, and three drawn cliffs
     internal static EditorSession Settled(string name)
     {
@@ -161,7 +163,7 @@ public sealed class ShapingGoldenTests : IDisposable
         var ware = MatchKit.Registry.EntriesById(BaseKinds.Good).First(g => g.Definition is GoodDef { Type: GoodType.Ware });
         if (HexGrid.Spiral(start, 9).Cast<MapPos?>().FirstOrDefault(c => HexGrid.Distance(c!.Value, start) > 3 && e.CanPlaceChest(c.Value)) is { } chest)
             e.AddChest(ware, 12, chest);
-        if (HexGrid.Spiral(start, 60).Cast<MapPos?>().FirstOrDefault(c => e.Map.InMap(c!.Value) && e.CanPlaceShip(c.Value) && e.ShipFindsAnchorage(0, c.Value)) is { } ship)
+        if (ShipPlaces.GetOrAdd(name, _ => HexGrid.Spiral(start, 60).Cast<MapPos?>().FirstOrDefault(c => e.Map.InMap(c!.Value) && e.CanPlaceShip(c.Value) && e.ShipFindsAnchorage(0, c.Value))) is { } ship)
             e.AddShip(0, ship);
         e.End();
         for (int dir = 0; dir < 3; dir++) s.Cliffs.Set(HexGrid.Step(start, dir + 2), dir, true);

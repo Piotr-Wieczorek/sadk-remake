@@ -131,6 +131,12 @@ public sealed class CharacterEvasion
     public MapGeometry? Geometry { get; set; }
 
     /// <summary>
+    /// The streets' looks by number: a street not drawn has no spline, one at the sea level a spline at the water's height
+    /// (the base game's four looks unless the feeds set the match's).
+    /// </summary>
+    public Streets.StreetLookTable StreetLooks { get; set; } = Streets.StreetLookTable.BaseGame;
+
+    /// <summary>
     /// The street in object layer 2 of a cell (<c>NNet::System::GetStreetAtPos</c> S 00665100: the cell in the map, the
     /// layer's reference valid), −1 for none; the match mode reads the world's map view. Null: the street of the motion
     /// sample's walk is taken.
@@ -174,7 +180,11 @@ public sealed class CharacterEvasion
     public void Add(long id, CharacterPose pose)
     {
         var record = layer.Get(id);
-        var w = new Walker(id) { Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading), Sent = pose };
+        var w = new Walker(id)
+        {
+            Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading, Facings ?? InitialFacings),
+            Sent = pose,
+        };
         // the constructor raises a logic position at or below the sea level to it (TerrainGrid::GetSeaLevelHeight); the drawn
         // pose is the ground's all the same (the frames snap it to the terrain)
         if (Geometry is { } g && w.LogicPos.Y <= g.WaterY) w.LogicPos = w.LogicPos with { Y = g.WaterY };
@@ -241,9 +251,10 @@ public sealed class CharacterEvasion
     /// </summary>
     public void StreetAdded(StreetAdded street)
     {
-        if (Geometry is not { } g || street.Path.Count < 2 || street.StreetType == StreetType.Sea) return;
+        var look = StreetLooks.Of(street.StreetType);
+        if (Geometry is not { } g || street.Path.Count < 2 || !look.Drawn) return;
         var cells = street.Path.ToArray();
-        bool water = street.StreetType == StreetType.Water;
+        bool water = look.AtSeaLevel;
         var points = cells.Select(c => water ? g.CellCenter(c) with { Y = g.WaterY } : g.CellCenter(c)).ToArray();
         drawnStreets[street.Id.Value] = (cells, new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray()));
     }
@@ -299,16 +310,26 @@ public sealed class CharacterEvasion
     static readonly Sadk.Engine.Simulation.SimRandom InitialFacings = new(0x7c0);
 
     /// <summary>
+    /// The generator the new figures' facings are drawn from (<see cref="InitialTurn(float, Sadk.Engine.Simulation.SimRandom)"/>);
+    /// null: the process's own, seeded once as the original's. Two evasions that are to draw alike in one process (the record
+    /// consumers' equivalence tests) get one each.
+    /// </summary>
+    public Sadk.Engine.Simulation.SimRandom? Facings { get; set; }
+
+    /// <summary>
     /// The yaw of a new figure (<c>CharacterMovement::ctor</c> S 006c5540 → <c>RandomizeInitialFacing</c> S 006c53f0): drawn
     /// at <paramref name="drawn"/> (yaw 0 in the original, which draws the figure unturned until its first logic update), its
     /// target a random hex direction (<c>RandomGenerator::NextInRange(0, 5)</c> S 006ec3a0) taken at once by the first update
     /// (the snap flag). The constructor has no spline yet, so the original's other branch (toward an end of the spline) is
     /// never taken.
     /// </summary>
-    public static CharacterTurn InitialTurn(float drawn)
+    public static CharacterTurn InitialTurn(float drawn) => InitialTurn(drawn, InitialFacings);
+
+    /// <inheritdoc cref="InitialTurn(float)"/>
+    public static CharacterTurn InitialTurn(float drawn, Sadk.Engine.Simulation.SimRandom facings)
     {
         var turn = CharacterTurn.At(drawn);
-        turn.Target = CharacterTurn.HexYaw((int)(InitialFacings.Next() % 6));
+        turn.Target = CharacterTurn.HexYaw((int)(facings.Next() % 6));
         turn.Snap = true;
         return turn;
     }
@@ -976,13 +997,18 @@ public sealed class CharacterEvasion
     /// The radius of a figure (<c>CCharacter::Init</c> S 00690760: the bounding sphere of its first mesh; a carrier drawn as
     /// the pack animal, <c>CharacterCarrier::IsDonkey</c> S 006c8d60, times the double 0.66 at S 007f98e8).
     /// </summary>
-    public static float RadiusOf(float meshRadius, bool donkey) => donkey ? (float)(meshRadius * 0.66) : meshRadius;
+    public static float RadiusOf(float meshRadius, bool donkey) => RadiusOf(meshRadius, donkey ? CoreGameOxClass.Share : 1.0);
+
+    /// <summary>
+    /// The radius of a figure whose class counts a share of its mesh's radius (<see cref="CharacterClass.RadiusShare"/>).
+    /// </summary>
+    public static float RadiusOf(float meshRadius, double share) => share == 1.0 ? meshRadius : (float)(meshRadius * share);
 
     float RadiusOf(CharacterRecord? record)
     {
         if (record?.Visual?.Look is not { } look || look.Levels.Length == 0) return 0f;
         if (!radii.TryGetValue(look, out float r)) radii[look] = r = BoundingRadius(look.Levels[0].Positions, look.Scale);
-        return RadiusOf(r, record.Spec.Family == CharacterFamily.Ox);
+        return RadiusOf(r, record.Visual?.Class?.RadiusShare ?? 1.0);
     }
 
     // settler_config.xml <Characters evadeRadiusScale evadeStart> (S 008816e4, S 008816e8, read at S 00695130); without the

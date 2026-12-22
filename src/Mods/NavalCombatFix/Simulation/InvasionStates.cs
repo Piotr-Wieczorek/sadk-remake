@@ -36,6 +36,9 @@ public static class InvasionStates
     /// <summary>Won: the survivors board again, then the game's colony founding.</summary>
     public static readonly ModState Reboard = new("navalcombatfix.invasion.reboard");
 
+    /// <summary>The states in the order of an invasion (the numbers' order before 0.4).</summary>
+    internal static IReadOnlyList<int> InOrder => All;
+
     static readonly int[] All = [SailHome, Unload, Load, Ready, Board, Land, Battle, Reboard];
 
     /// <summary>

@@ -1,22 +1,25 @@
 using Godot;
 using Core.Game.Village;
-using Sadk.Engine.Content;
+using Sadk.Engine.Mods;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
 
 /// <summary>
-/// The components' panel sections in a building's info box (docs/remake/mods.md §14.2), a remake addition to the original's
-/// boxes: a box element with the slot <c>&lt;ComponentSections template="componentSection"/&gt;</c> (core.game's patch of
-/// <c>menuingame.xml</c>, <c>src/Base/core.game/patches/component-sections.xml</c>, which also puts the template into
-/// <c>templates.xml</c>) grows by the sections of the selected building (<see cref="InfoBoxPart.Sections"/>) below its own
-/// members. Each section is its title and its rows: a text, a label with <c>value/maximum</c> and a bar, a good's picture
-/// with its count, a button that sends the component's command (<see cref="ComponentAction"/>). The template gives the
-/// margins, the line heights and the elements (fonts, the bar, the good picture, the button); a mod restyles them by
-/// patching the template. A box without sections is built as before.
+/// The components' panel sections of one holder (docs/remake/mods.md §14.2, docs/remake/mod-api.md §5.6), a remake addition to
+/// the original's boxes and panels: an element with the slot <c>&lt;ComponentSections template="componentSection"/&gt;</c>
+/// (core.game's patches of <c>menuingame.xml</c>: the info boxes, <c>src/Base/core.game/patches/component-sections.xml</c>,
+/// which also puts the template into <c>templates.xml</c>; the player's panel and the world's beside the quest log,
+/// <c>component-panels.xml</c>) grows by the holder's sections below its own members. Each section is its title and its rows,
+/// each row drawn by the kind of its record type (<see cref="ComponentRows"/>): the base game's a text, a label with
+/// <c>value/maximum</c> and a bar, a good's picture with its count, a button that sends the component's command
+/// (<see cref="ComponentAction"/> for the holder shown). The template gives the margins, the line heights and the elements
+/// (fonts, the bar, the good picture, the button); a mod restyles them by patching the template. An element without sections
+/// is built as before.
 /// </summary>
-sealed class ComponentSectionsView
+public sealed class ComponentSectionsView
 {
     /// <summary>
     /// The slot's element name in a box's element.
@@ -24,10 +27,15 @@ sealed class ComponentSectionsView
     public const string Slot = "ComponentSections";
 
     readonly UiElement slot;
-    readonly List<(ComponentRow Row, Label? Value, Control? Widget, Label? Text)> rows = new();
+    readonly List<Action<ComponentRow>?> rows = new();
     readonly List<Label> titles = new();
 
     ComponentSectionsView(UiElement slot) => this.slot = slot;
+
+    /// <summary>
+    /// The rows built.
+    /// </summary>
+    public int Rows => rows.Count;
 
     /// <summary>
     /// The slot of a box's element (merged with its template), null when the box has none.
@@ -45,40 +53,50 @@ sealed class ComponentSectionsView
         foreach (var s in sections)
         {
             h.Add(s.Component);
+            h.Add(s.Title.Length > 0);
             foreach (var r in s.Rows) h.Add(r.GetType());
         }
         return h.ToHashCode() | 1;
     }
 
     /// <summary>
+    /// The row kinds of the registry in place (<see cref="ComponentRows.Registry"/> of the current scope).
+    /// </summary>
+    public static IReadOnlyList<RegistryEntry<ComponentRowKind>> Kinds => RegistrySet.Current.Get(ComponentRows.Registry).Entries;
+
+    /// <summary>
     /// The height the sections add to the box.
     /// </summary>
-    public static float Height(UiElement slot, IReadOnlyList<ComponentSection> sections)
+    public static float Height(UiElement slot, IReadOnlyList<ComponentSection> sections) => Height(slot, sections, Kinds);
+
+    /// <summary>
+    /// The height the sections add, their rows drawn by <paramref name="kinds"/>.
+    /// </summary>
+    public static float Height(UiElement slot, IReadOnlyList<ComponentSection> sections, IReadOnlyList<RegistryEntry<ComponentRowKind>> kinds)
     {
         if (sections.Count == 0) return 0f;
         float h = slot.Float("top", 0f) + slot.Float("bottom", 0f);
         foreach (var s in sections)
         {
             if (s.Title.Length > 0) h += slot.Float("titleHeight", 22f);
-            foreach (var r in s.Rows) h += RowHeight(slot, r);
+            foreach (var r in s.Rows) h += RowHeight(slot, r, kinds);
         }
         return h;
     }
 
-    static float RowHeight(UiElement slot, ComponentRow row) => row switch
-    {
-        ComponentButton => slot.Float("buttonHeight", 26f),
-        ComponentGood => slot.Float("goodHeight", 30f),
-        _ => slot.Float("rowHeight", 22f),
-    };
+    static float RowHeight(UiElement slot, ComponentRow row, IReadOnlyList<RegistryEntry<ComponentRowKind>> kinds) =>
+        ComponentRows.KindOf(kinds, row.GetType())?.Height(slot, row) ?? slot.Float("rowHeight", 22f);
 
     /// <summary>
     /// Builds the sections under <paramref name="body"/> from <paramref name="top"/> (the box's own height) down, in a box of
-    /// <paramref name="size"/>; a button sends its action for the building <paramref name="entity"/> gives (the selected one) through <paramref name="send"/>.
+    /// <paramref name="size"/>; a row sends its component's action for the holder <paramref name="holder"/> gives (the one shown
+    /// when it is pressed) through <paramref name="send"/>; <paramref name="goodPicture"/> gives a good's picture.
     /// </summary>
-    public static ComponentSectionsView Build(InfoBoxView view, UiBuilder ui, UiElement slot, Control body, IReadOnlyList<ComponentSection> sections,
-                                              float top, Vector2 size, Func<EntityId> entity, Action<IGameCommand> send)
+    public static ComponentSectionsView Build(UiBuilder ui, UiElement slot, Control body, IReadOnlyList<ComponentSection> sections, float top,
+                                              Vector2 size, Func<ComponentHolder> holder, Func<RegistryEntry, Texture2D?> goodPicture,
+                                              Action<IGameCommand> send)
     {
+        var kinds = Kinds;
         var v = new ComponentSectionsView(slot);
         float left = slot.Float("left", 20f), right = slot.Float("right", 20f);
         float width = size.X - left - right;
@@ -88,82 +106,38 @@ sealed class ComponentSectionsView
             if (s.Title.Length > 0)
             {
                 float th = slot.Float("titleHeight", 22f);
-                var title = v.Label(body, "title", left, y, width, th, HorizontalAlignment.Left);
+                var title = new ComponentRowPlace
+                {
+                    Ui = ui, Slot = slot, Body = body, Size = size, Rect = new Rect2(left, y, width, th), Section = s, Holder = holder,
+                    GoodPicture = goodPicture, Send = _ => { },
+                }.Label("title", 0, width, HorizontalAlignment.Left);
                 title.Text = s.Title;
                 v.titles.Add(title);
                 y += th;
             }
+            var section = s;
             foreach (var row in s.Rows)
             {
-                float h = RowHeight(slot, row);
-                switch (row)
+                var kind = ComponentRows.KindOf(kinds, row.GetType());
+                float h = kind?.Height(slot, row) ?? slot.Float("rowHeight", 22f);
+                var place = new ComponentRowPlace
                 {
-                    case ComponentText:
-                        v.rows.Add((row, null, null, v.Label(body, "text", left, y, width, h, HorizontalAlignment.Left)));
-                        break;
-                    case ComponentBar:
-                    {
-                        var bar = (UiProgress)ui.Build(slot.Child("bar"), body, size, "progressbar");
-                        bar.Position = new Vector2(left + width - bar.Size.X, y + (h - bar.Size.Y) / 2f);
-                        float labels = width - bar.Size.X - slot.Float("gap", 6f);
-                        var text = v.Label(body, "text", left, y, labels, h, HorizontalAlignment.Left);
-                        var value = v.Label(body, "value", left, y, labels, h, HorizontalAlignment.Right);
-                        v.rows.Add((row, value, bar, text));
-                        break;
-                    }
-                    case ComponentGood:
-                    {
-                        var e = slot.Child("good");
-                        var r = e.Rect(size, ui.Screen);
-                        var picture = new TextureRect
-                        {
-                            Name = "good", MouseFilter = Control.MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Size = r.Size, Position = new Vector2(left, y + (h - r.Size.Y) / 2f),
-                        };
-                        body.AddChild(picture);
-                        float x = left + r.Size.X + slot.Float("gap", 6f);
-                        var value = v.Label(body, "value", x, y, width - (x - left), h, HorizontalAlignment.Left);
-                        v.rows.Add((row, value, picture, null));
-                        break;
-                    }
-                    case ComponentButton:
-                    {
-                        var section = s;
-                        var button = (UiButton)ui.Build(slot.Child("button"), body, size, "button");
-                        button.Position = new Vector2(left + (width - button.Size.X) / 2f, y + (h - button.Size.Y) / 2f);
-                        button.MouseFilter = Control.MouseFilterEnum.Stop;
-                        int action = ((ComponentButton)row).Action;
-                        button.Pressed += () => send(new ComponentAction(entity().Value, section.Component, action));
-                        v.rows.Add((row, null, button, button.Label));
-                        break;
-                    }
-                    default:
-                        v.rows.Add((row, null, null, null));
-                        break;
-                }
+                    Ui = ui, Slot = slot, Body = body, Size = size, Rect = new Rect2(left, y, width, h), Section = section, Holder = holder,
+                    GoodPicture = goodPicture, Send = action => send(ComponentAction.Of(holder(), section.Component, action)),
+                };
+                var write = kind?.Build(place, row);
+                write?.Invoke(row);
+                v.rows.Add(write);
                 y += h;
             }
         }
-        v.Refresh(view, sections);
         return v;
-    }
-
-    Label Label(Control body, string element, float x, float y, float width, float height, HorizontalAlignment align)
-    {
-        var label = new Label
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center,
-            Position = new Vector2(x, y), Size = new Vector2(width, height), ClipText = true,
-        };
-        UiFonts.StyleLayout(label, slot.Child(element).Child("text").Attr("font"));
-        body.AddChild(label);
-        return label;
     }
 
     /// <summary>
     /// Writes the rows from the sections of this frame (of the shape the view was built with).
     /// </summary>
-    public void Refresh(InfoBoxView view, IReadOnlyList<ComponentSection> sections)
+    public void Refresh(IReadOnlyList<ComponentSection> sections)
     {
         int i = 0, t = 0;
         foreach (var s in sections)
@@ -172,26 +146,7 @@ sealed class ComponentSectionsView
             foreach (var row in s.Rows)
             {
                 if (i >= rows.Count) return;
-                var (_, value, widget, text) = rows[i++];
-                switch (row)
-                {
-                    case ComponentText r:
-                        if (text is not null) text.Text = r.Text;
-                        break;
-                    case ComponentBar r:
-                        if (text is not null) text.Text = r.Label;
-                        if (value is not null) value.Text = $"{r.Value}/{r.Maximum}";
-                        if (widget is UiProgress bar) bar.Value = r.Maximum > 0 ? (float)r.Value / r.Maximum : 0f;
-                        break;
-                    case ComponentGood r:
-                        if (value is not null) value.Text = r.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        if (widget is TextureRect picture && r.Good.Definition is GoodDef good)
-                            picture.Texture = view.Picture(view.Goods.Of(good.Name));
-                        break;
-                    case ComponentButton r:
-                        if (text is not null) text.Text = r.Text;
-                        break;
-                }
+                rows[i++]?.Invoke(row);
             }
         }
     }

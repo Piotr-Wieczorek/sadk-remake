@@ -237,8 +237,9 @@ public static class WorldPicks
     public static EntityId Route(MapObjectPickList.Entry? hit) => hit is { Kind: MapObjectPickList.BuoyKind } h ? h.Id : EntityId.None;
 
     /// <summary>
-    /// <c>ShipMgr::PickShip</c> S 00697db0 through <c>ScreenPickHelper::PickLogicShip</c> S 0068ca90: of every ship the manager
-    /// draws (in its order, visible or not), the one whose bounding sphere the ray enters nearest (<see cref="SphereEntry"/>, at
+    /// <c>ShipMgr::PickShip</c> S 00697db0 through <c>ScreenPickHelper::PickLogicShip</c> S 0068ca90: of every figure whose class
+    /// picks it by its hull (<see cref="CharacterPick.Hull"/>: the base game's ships) the layer draws (in its order, visible or
+    /// not), the one whose bounding sphere the ray enters nearest (<see cref="SphereEntry"/>, at
     /// 0 or beyond and strictly nearer than the best so far) and whose model the ray meets (<see cref="MeshHit"/>); its logic
     /// ship, none when no ship is hit.
     /// </summary>
@@ -248,7 +249,7 @@ public static class WorldPicks
         EntityId hit = EntityId.None;
         foreach (var r in layer.Records)
         {
-            if (r.Spec.Family != CharacterFamily.Ship || r.Visual is not { } visual || visual.Look.Levels.Length == 0) continue;
+            if (r.Visual is not { Class.Pick: CharacterPick.Hull } visual || visual.Look.Levels.Length == 0) continue;
             if (feed?.GroundOf(r.Id) is not { } ground) continue;
             var look = visual.Look;
             float t = SphereEntry(origin, dir, ground, look);

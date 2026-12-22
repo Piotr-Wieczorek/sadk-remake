@@ -17,7 +17,6 @@ namespace Sadk.Tests.MapEditor;
 /// Copy mode's copies (<see cref="MapCopy"/>, <see cref="PasteOptions"/>; docs/remake/map-editor.md §4.3, Copy): the capture, the
 /// paste through the set-up mode with its undo, the turns on the lattice, the original's presets and copy buffer read as data.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class ShapingCopyTests
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -178,7 +177,7 @@ public sealed class ShapingCopyTests
     public void ReplacingReachesTheMapsEdge()
     {
         if (!MatchKit.Available) return;
-        using var kind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var kind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -271,7 +270,7 @@ public sealed class ShapingCopyTests
     public void ACopyCarriesAmbientSoundsAndCaves()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);

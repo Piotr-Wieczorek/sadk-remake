@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A computer seat's difficulty, a remake addition (the maintainer's decision of 2026-12-21; Core.Game.Rendering.FreeGame.
+     AiDifficulties): a row of the free game and of a room says who sits there in its kind combo (PlayerType: the player, a
+     computer, closed, in a room also open and a named human), its tribe in PlayerTribe, and for a computer its difficulty in
+     PlayerDifficulty: the computer levels the data offers (core.game's !core.game.ai.easy, .medium, .hard, then a mod's), then every AI
+     profile that is no level and that the data offers (a mod's). The original's kind combo lists the three levels itself (the free
+     game's S 005e8820, the room's S 004550f0) and has no such list. The combo stands under the tribe, at y 41 of the row
+     (PlayerType at 3, PlayerTribe at 22: the same step of 19, the same template, each layout's own combo kind), where the
+     original's row draws its avatar (the remake draws none); a human's or a closed row hides it and its place stays empty, so the
+     rows' controls stand alike. The slot column follows below it (patches/slot-settings.xml). Its tip is the original's lobby
+     text !AI Difficulty. -->
+<Patches>
+  <Patch file="game/ui/layout/menufreegame.xml">
+    <Add xpath="/*/PlayerSetupTemplate">
+      <PlayerDifficulty controltype="comboboxnew" template="MatchmakingCombobox">
+        <deployment alignx="center" aligny="top" offset="0 41" size="106 18" />
+        <item checkbutton="false" />
+        <button>
+          <tip description="!AI Difficulty"/>
+        </button>
+      </PlayerDifficulty>
+    </Add>
+  </Patch>
+  <Patch file="lobby/ui/layout/lobbySetupGameDialog.xml">
+    <Add xpath="/*/PlayerSetupTemplate">
+      <PlayerDifficulty controltype="DropDownMenu" template="MatchmakingCombobox">
+        <deployment alignx="center" aligny="top" offset="0 41" size="106 18" />
+        <item checkbutton="false">
+          <focus canReceiveFocus="true" />
+        </item>
+        <tip description="!AI Difficulty" />
+      </PlayerDifficulty>
+    </Add>
+  </Patch>
+</Patches>

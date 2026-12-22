@@ -34,6 +34,7 @@ public sealed record UpgradeChanged(EntityId Id, float RemainingA, float Remaini
 /// block reason of <c>NVillage::Upgrade::GetBlockReason</c> S 005670c0 for a building, read without changing anything.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IUpgradeQueries
 {
     /// <summary>

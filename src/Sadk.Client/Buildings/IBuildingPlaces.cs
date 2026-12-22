@@ -59,4 +59,12 @@ public interface IBuildingPlaces
     /// for no such building or pick mesh.
     /// </summary>
     bool Contains(long id, Vector3 point);
+
+    /// <summary>
+    /// Plays a clip of the building's type by its name (<see cref="BuildingClip"/>): a door clip on the door's slot from now,
+    /// any other as the work slot's one-shot for <paramref name="duration"/> seconds at <paramref name="speed"/> times the
+    /// global speed (<c>Building::PlayOneShotAnimation</c> S 006aa6f0, which the original calls with its <c>Working</c>
+    /// clip). False for no such building, a building that goes or a type without that clip.
+    /// </summary>
+    bool PlayClip(long id, string clip, float duration, float speed = 1) => false;
 }

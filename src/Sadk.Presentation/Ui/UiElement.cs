@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Godot;
 
@@ -19,13 +20,33 @@ public sealed class UiTemplates
 
     readonly XElement? root;
 
+    // the elements made for XML elements (Element), weak by the XML element: the memo keeps no document alive
+    readonly ConditionalWeakTable<XElement, UiElement> elements = new();
+
     /// <param name="templates">the document <c>templates.xml</c>, or null</param>
     public UiTemplates(XDocument? templates) => root = templates?.Root;
 
     /// <summary>
-    /// The element with its templates applied.
+    /// The document <c>templates.xml</c>, or null.
     /// </summary>
-    public UiElement Element(XElement e) => new(e.Name.LocalName, Layers(e, 0).ToArray(), this);
+    internal XDocument? Document => root?.Document;
+
+    /// <summary>
+    /// The element with its templates applied. The same <see cref="UiElement"/> comes back for the same XML element while the
+    /// documents it was read from are unchanged, and it keeps its members (<see cref="UiElement.Child"/>) and created children
+    /// (<see cref="UiElement.Created"/>) the same way: a box built again reads its layout without merging it again. What makes
+    /// them anew: a change to the element's document or to <c>templates.xml</c> (any <c>XObject.Changed</c>, as code that edits
+    /// a loaded layout makes), and other documents (a new mod set merges and patches its own, whose elements are other keys).
+    /// The memo holds the XML elements weakly: it keeps no document alive, an unloaded mod's neither. An element outside a
+    /// document (one code made) is read anew each time.
+    /// </summary>
+    public UiElement Element(XElement e)
+    {
+        if (elements.TryGetValue(e, out var known) && known.Current) return known;
+        var made = new UiElement(e.Name.LocalName, Layers(e, 0).ToArray(), this);
+        if (made.Kept) elements.AddOrUpdate(e, made);
+        return made;
+    }
 
     /// <summary>
     /// The top-level element of <c>templates.xml</c> named <paramref name="name"/> with its templates applied, or null when the
@@ -60,6 +81,24 @@ public sealed class UiTemplates
 }
 
 /// <summary>
+/// The count of a layout document's changes, raised by its <c>XObject.Changed</c>: what a kept <see cref="UiElement"/> was read
+/// at. Weak by the document: a document that goes takes its count along.
+/// </summary>
+internal sealed class LayoutStamp
+{
+    static readonly ConditionalWeakTable<XDocument, LayoutStamp> stamps = new();
+
+    internal int Changes;
+
+    internal static LayoutStamp Of(XDocument document) => stamps.GetValue(document, static d =>
+    {
+        var stamp = new LayoutStamp();
+        d.Changed += (_, _) => stamp.Changes++;
+        return stamp;
+    });
+}
+
+/// <summary>
 /// One widget's element of a layout with its templates applied (<see cref="UiTemplates"/>): the layers in loading order, an
 /// attribute as the last layer that sets it gives it, the named members (<see cref="Child"/>), the children that create widgets
 /// (<see cref="Created"/>), the place (<see cref="Rect"/>) and the text (<see cref="Text"/>).
@@ -69,13 +108,58 @@ public sealed class UiElement
 {
     readonly XElement[] layers;
     readonly UiTemplates templates;
+    // the documents the layers and the templates were read from, each with its change count then; null when a layer is outside a
+    // document: then nothing is kept
+    readonly (LayoutStamp Stamp, int Changes)[]? read;
+    // the members asked for (Child), the created children (Created) and the elements laid over this one (Then), kept while the
+    // documents are unchanged
+    Dictionary<string, UiElement>? members;
+    Dictionary<UiElement, UiElement>? thens;
+    UiElement[]? created;
 
     internal UiElement(string name, XElement[] layers, UiTemplates templates)
     {
         Name = name;
         this.layers = layers;
         this.templates = templates;
+        read = ReadFrom(layers, templates.Document);
     }
+
+    // a layer's document per layer (a document twice is checked twice: a few layers), then templates.xml
+    static (LayoutStamp, int)[]? ReadFrom(XElement[] layers, XDocument? templates)
+    {
+        var read = new (LayoutStamp Stamp, int Changes)[layers.Length + (templates is null ? 0 : 1)];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            if (layers[i].Document is not { } d) return null;
+            var stamp = LayoutStamp.Of(d);
+            read[i] = (stamp, stamp.Changes);
+        }
+        if (templates is not null)
+        {
+            var stamp = LayoutStamp.Of(templates);
+            read[^1] = (stamp, stamp.Changes);
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// Whether the documents this element was read from are unchanged since (<see cref="UiTemplates.Element"/>): its members and
+    /// created children are then the ones read before.
+    /// </summary>
+    internal bool Current
+    {
+        get
+        {
+            if (read is null) return false;
+            foreach (var (stamp, changes) in read)
+                if (stamp.Changes != changes) return false;
+            return true;
+        }
+    }
+
+    // whether this element keeps what it reads (every layer in a document)
+    internal bool Kept => read is not null;
 
     /// <summary>
     /// The element's name (the widget's name when the element gives none).
@@ -113,16 +197,37 @@ public sealed class UiElement
     public Vector2? Pair(string name) => UiLayout.Numbers(Attr(name)) is { Length: 2 } n ? new Vector2(n[0], n[1]) : null;
 
     /// <summary>
-    /// The member named so (a fixed child the widget's class loads by name), merged over every layer.
+    /// The member named so (a fixed child the widget's class loads by name), merged over every layer; the same one again while
+    /// the documents are unchanged (<see cref="UiTemplates.Element"/>).
     /// </summary>
-    public UiElement Child(string name) => templates.Merge(name, layers);
+    public UiElement Child(string name)
+    {
+        if (!Current) return templates.Merge(name, layers);
+        lock (this)
+        {
+            members ??= new Dictionary<string, UiElement>(StringComparer.Ordinal);
+            if (!members.TryGetValue(name, out var member)) members[name] = member = templates.Merge(name, layers);
+            return member;
+        }
+    }
 
     /// <summary>
     /// This element's layers, then <paramref name="over"/>'s, under <paramref name="over"/>'s name: a member that its box loads
     /// from a shared element first (the barracks box's <c>buttons</c> and <c>containers</c>, <c>InfoBoxCasern::BindChildControls</c>
-    /// S 0063a8c0) and then from its own.
+    /// S 0063a8c0) and then from its own; the same one again for the same two while their documents are unchanged
+    /// (<see cref="UiTemplates.Element"/>).
     /// </summary>
-    public UiElement Then(UiElement over) => new(over.Name, layers.Concat(over.layers).ToArray(), templates);
+    public UiElement Then(UiElement over)
+    {
+        if (!Current || !over.Current) return new(over.Name, [.. layers, .. over.layers], templates);
+        lock (this)
+        {
+            thens ??= new Dictionary<UiElement, UiElement>();
+            if (!thens.TryGetValue(over, out var both) || !both.Current)
+                thens[over] = both = new(over.Name, [.. layers, .. over.layers], templates);
+            return both;
+        }
+    }
 
     /// <summary>
     /// The control type, null for a member.
@@ -135,11 +240,19 @@ public sealed class UiElement
     /// </summary>
     public IEnumerable<UiElement> Created()
     {
+        if (!Current) return MakeCreated();
+        lock (this) return created ??= MakeCreated();
+    }
+
+    UiElement[] MakeCreated()
+    {
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var made = new List<UiElement>();
         foreach (var l in layers)
             foreach (var c in l.Elements())
                 if ((string?)c.Attribute("controltype") is { Length: > 0 } && seen.Add(c.Name.LocalName))
-                    yield return Child(c.Name.LocalName);
+                    made.Add(Child(c.Name.LocalName));
+        return made.ToArray();
     }
 
     /// <summary>

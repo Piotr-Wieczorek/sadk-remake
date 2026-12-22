@@ -136,12 +136,20 @@ public static class UiLayout
     }
 
     /// <summary>
-    /// The numbers of an attribute, split at blanks; a token that is no number is left out.
+    /// The numbers of an attribute, split at blanks; a token that is no number is left out. Only the array returned is made:
+    /// the tokens are read as spans (a box's build reads thousands of attributes).
     /// </summary>
-    public static float[] Numbers(string? text) =>
-        (text ?? "").Split(Blanks, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN)
-            .Where(v => !float.IsNaN(v)).ToArray();
+    public static float[] Numbers(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        // a token and a blank at least per number
+        int most = text.Length / 2 + 1;
+        Span<float> found = most <= 64 ? stackalloc float[most] : new float[most];
+        int at = 0, count = 0;
+        while (NextToken(text, ref at, out var token))
+            if (float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && !float.IsNaN(v)) found[count++] = v;
+        return found[..count].ToArray();
+    }
 
     /// <summary>
     /// The blanks an attribute's numbers and words are split at.

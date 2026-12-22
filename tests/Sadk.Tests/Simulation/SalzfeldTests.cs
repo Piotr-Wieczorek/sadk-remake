@@ -28,15 +28,13 @@ namespace Sadk.Tests.Simulation;
 /// finishes the cycle in step with the uninterrupted match; the computer player's site test; and the base game without the
 /// mod: nothing recorded, no job written or hashed. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class SalzfeldTests
 {
     const string Map = "MP_2P_ladybird_isle";
     const string Key = "salzfeld.saltworks";
     const string LandlockedKey = "salzfeld.saltworksLandlocked";
 
-    static string GameMods([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Sadk.Game", "mods"));
+    static string GameMods() => Path.Combine(TestPaths.Repository, "src", "Sadk.Game", "mods");
 
     static VirtualFileSystem Install(string conversion)
     {
@@ -383,11 +381,9 @@ public sealed class SalzfeldTests
     /// The coded form of the Salt Works' job (<c>SalzfeldSource/SaltWork.cs</c>, a <see cref="StepBehaviour"/> named
     /// <c>salzfeld.saltWork</c>), beside this file and not part of the test assembly.
     /// </summary>
-    static string SaltWorkSource([CallerFilePath] string here = "") =>
-        Path.Combine(Path.GetDirectoryName(here)!, "SalzfeldSource", "SaltWork.cs");
+    static string SaltWorkSource() => Path.Combine(TestPaths.Repository, "tests", "Sadk.Tests", "Simulation", "SalzfeldSource", "SaltWork.cs");
 
-    static string ShippedSource([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src", "Mods", "Salzfeld", "Salzfeld.cs"));
+    static string ShippedSource() => Path.Combine(TestPaths.Repository, "src", "Mods", "Salzfeld", "Salzfeld.cs");
 
     /// <summary>
     /// The Salzfeld as a source mod (mods.md §7.5) with the job as code: the shipped package, <c>SaltWork.cs</c> and the
@@ -465,7 +461,6 @@ public sealed class SalzfeldTests
         var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(bytes, set.Registry));
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("work job"));
         Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
-        Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
         var lw = (Worker)loaded.System<SettlerSystem>().ById(c.Worker.Id)!;
         var lj = lw.StepJob!;
         Assert.Equal((job.Behaviour, job.InOtherwise, job.Step, job.Phase, job.Timer, job.Done, job.Cost),
@@ -495,7 +490,6 @@ public sealed class SalzfeldTests
     /// The computer player's site test (<c>SearchConstructionPlace.FitsCellFlags</c> S 0052eab0, which both its candidate scan
     /// and its re-check before placing ask) refuses a site whose flags fit but whose rules refuse, as the place command does.
     /// </summary>
-    [Heavy]
     [Fact]
     public void TheComputerPlayersSiteTestAsksThePlacementRules()
     {

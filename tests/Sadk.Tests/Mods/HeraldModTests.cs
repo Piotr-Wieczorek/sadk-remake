@@ -17,7 +17,6 @@ namespace Sadk.Tests.Mods;
 /// match plays on as the saved one does. A good naming a class no mod registers stops the load.
 /// Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class HeraldModTests : IDisposable
 {
     readonly ModTestKit kit = new();
@@ -114,6 +113,12 @@ public sealed class HeraldModTests : IDisposable
         Assert.Equal("Herald", again.GetType().Name);
         Assert.Equal(Calls(herald), Calls(again));
         Assert.Equal(herald.GetType().GetField("Target")!.GetValue(herald), again.GetType().GetField("Target")!.GetValue(again));
+        // a save of 0.3, where the states were numbered from 0x100: he walks on
+        int walking = herald.State;
+        herald.State = 0x100;
+        var before04 = World.Load(set.Simulation!, registry, SaveGame.Parse(world.Save(world.CurrentClock), registry));
+        herald.State = walking;
+        Assert.Equal(walking, before04.System<SettlerSystem>().ById(herald.Id)!.State);
         for (int t = 0; t < 300; t++)
         {
             Tick(world);

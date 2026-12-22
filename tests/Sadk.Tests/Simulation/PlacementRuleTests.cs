@@ -119,6 +119,9 @@ public sealed class PlacementRuleTests
     [Fact]
     public void BuildModeAsksTheRulesThroughThePlacementView()
     {
+        // the menu's tabs come from the placement classes' looks (core.game.plotLooks), which core.game registers: run alone,
+        // no other test has registered them
+        Renderer.BaseSelection.Ensure();
         var world = Build(distance: 3);
         var view = world.View<IBuildingPlacementQueries>()!;
         var saltworks = Def(world, "saltworks");
@@ -199,7 +202,8 @@ public sealed class PlacementRuleTests
         Assert.Contains(lone.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.WrapsNothing") && e.Contains("nothing is registered"));
     }
 
-    // a mod's rule under the base name replaces core.game's, and the match records it with the named implementations
+    // a mod's rule under the base name replaces core.game's, and the match records it with the named implementations; the
+    // names core.game alone registers stay out of the record
     [Fact]
     public void AModsRuleReplacesTheBaseOneAndIsRecorded()
     {
@@ -207,7 +211,7 @@ public sealed class PlacementRuleTests
         Assert.Empty(c.Diagnostics.Errors);
         Assert.True(c.Named.TryGet<IPlacementRule>(PlacementRules.Registry, NearWater.Name, out var rule));
         Assert.IsType<SimTestTypes.EverywhereNearWater>(rule);
-        Assert.Contains(("placement:placement.nearWater", $"test:{typeof(SimTestTypes.EverywhereNearWater).FullName}"), c.Named.Record!);
-        Assert.Contains(c.Named.Record!, p => p.Name == "workBehaviour:work.mining");
+        Assert.Equal(new[] { ("placement:placement.nearWater", $"test:{typeof(SimTestTypes.EverywhereNearWater).FullName}") }, c.Named.Record!);
+        Assert.True(c.Named.Contains("workBehaviour", "work.mining"));
     }
 }

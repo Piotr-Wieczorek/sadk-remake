@@ -10,7 +10,6 @@ namespace Sadk.Tests.Mods;
 /// tribe, goods and buildings by XML; a mod's XML errors and its unknown placement rules stop the load naming the mod,
 /// file, line and building.
 /// </summary>
-[Collection("harmony")]
 public sealed class XmlDefinitionModTests : IDisposable
 {
     readonly ModTestKit kit = new();

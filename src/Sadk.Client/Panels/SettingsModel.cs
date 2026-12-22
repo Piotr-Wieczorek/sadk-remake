@@ -223,18 +223,12 @@ public sealed record PlayerSettingsQuestion(int Local) : IWorldQuery<PlayerSetti
 
 /// <summary>
 /// The diplomacy view of the settings panel's military tab (<c>nMenu::MilitaryPanel</c>, the rows <c>player0..5</c> of
-/// <c>contPlayers</c>; ingame-ui.md §3.8.2): which slot a row shows, its name, its relation and the relation's text and colour
-/// (<c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0, run for the six rows every frame by <c>MilitaryPanel::Update</c>
+/// <c>contPlayers</c> and core.game's <c>player6</c>, <c>player7</c>; ingame-ui.md §3.8.2): which slot a row shows, its name, its relation and the relation's text and colour
+/// (<c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0, run for the rows shown every frame by <c>MilitaryPanel::Update</c>
 /// S 00641a60).
 /// </summary>
 public static class DiplomacyRules
 {
-    /// <summary>
-    /// The rows: row <c>i</c> shows the player slot <c>i</c> (<c>MilitaryPanel::LoadFromXml</c> S 00641d00 binds
-    /// <c>player0..5</c>; there is no paging).
-    /// </summary>
-    public static int Rows => 6;
-
     /// <summary>
     /// The relation texts (literals of S 00641ab0, translated; the layout's <c>textFriendly</c> and <c>textInWar</c>, which
     /// <c>OnXmlLoaded</c> S 00621480 reads, are never shown).
@@ -274,11 +268,12 @@ public static class DiplomacyRules
         p.Active && IsShownInPlayerLists(p, mapType) && p.Kind != SlotKind.Closed && p.Index >= 0 && local.HasSpotted(p.Index);
 
     /// <summary>
-    /// The row's relation: <c>Player::IsEnemyOf</c> S 005be280 of the shown player towards the viewing one (another index and
-    /// another team, or no team): the viewer's own row is friendly.
+    /// The row's relation: <c>Player::IsEnemyOf</c> S 005be280 of the shown player towards the viewing one, as the player's own
+    /// answer gives it (<see cref="IPlayerView.IsEnemyOf"/>: <c>players.hostility</c>, the original's team formula in the base
+    /// game: another index and another team, or no team); the viewer's own row is friendly.
     /// </summary>
     [ReadsWorld]
-    public static bool IsEnemy(IPlayerView p, IPlayerView local) => p.Index != local.Index && (p.Team != local.Team || p.Team == -1);
+    public static bool IsEnemy(IPlayerView p, IPlayerView local) => p.Index != local.Index && p.IsEnemyOf(local.Index);
 
     /// <summary>
     /// <c>Player_GetDisplayName</c> S 00645da0: on a map of type 1 or 0x65 the name is a text key and is translated; offline,
@@ -307,9 +302,10 @@ public static class DiplomacyRules
         p.Active && IsShownInPlayerLists(p, mapType) && p.Kind != SlotKind.Closed && p.Index >= 0 && local.HasSpotted(p.Index);
 
     /// <summary>
-    /// <see cref="IsEnemy(IPlayerView, IPlayerView)"/> of two players' rows in the roster.
+    /// <see cref="IsEnemy(IPlayerView, IPlayerView)"/> of two players' rows in the roster: the shown row's enemies as the tick
+    /// answered them (<see cref="PlayerRow.IsEnemyOf"/>).
     /// </summary>
-    public static bool IsEnemy(in PlayerRow p, in PlayerRow local) => p.Index != local.Index && (p.Team != local.Team || p.Team == -1);
+    public static bool IsEnemy(in PlayerRow p, in PlayerRow local) => p.Index != local.Index && p.IsEnemyOf(local.Index);
 
     /// <summary>
     /// <see cref="DisplayName(IPlayerView, int, int, bool)"/> of a player's row in the roster.

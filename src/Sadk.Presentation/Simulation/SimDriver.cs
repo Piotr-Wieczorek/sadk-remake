@@ -118,9 +118,25 @@ public sealed partial class SimDriver : Node
     bool hold;
 
     /// <summary>
-    /// The host it advances; none: the driver idles.
+    /// The host it advances; none: the driver idles. The driver's code sets it (the match's session); a match part has the
+    /// context's <c>IMatchHost</c>.
     /// </summary>
     public ISimHost? Host { get; set; }
+
+    /// <summary>
+    /// The milliseconds the host's ticks took on the thread that ran them, summed (0 without a host): the frame statistics'.
+    /// </summary>
+    public double TickTotalMs => Host?.TickTotalMs ?? 0;
+
+    /// <summary>
+    /// The milliseconds the host's read model publications took, summed (0 without a host): the frame statistics'.
+    /// </summary>
+    public double PublishTotalMs => Host?.PublishTotalMs ?? 0;
+
+    /// <summary>
+    /// The hand-overs of the host's simulation thread (<see cref="SimHost.Handovers"/>), null without a host that runs one.
+    /// </summary>
+    public HandoverCounts? Handovers => (Host as SimHost)?.Handovers;
 
     /// <summary>
     /// Each published tick record, in order, after the frame's advance.

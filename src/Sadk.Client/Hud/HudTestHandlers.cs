@@ -38,7 +38,8 @@ public sealed class HudTestHandlers
             case 3: s.ClickBuildingRow(p.Row); break;
         }
         GD.Print($"core.game.statistics.click: list {p.List} row {p.Row}: inventory curves {string.Join(",", s.InventoryGoods.Select(g => g.Key))}; "
-            + $"switches {string.Join("", Enumerable.Range(0, 8).Select(i => s.CurveEnabled(i) ? '1' : '0'))}; {(s.Visible ? "open" : "closing")}");
+            + $"switches {string.Join("", Enumerable.Range(0, s.Curves.Count).Select(i => s.CurveEnabled(i) ? '1' : '0'))}; "
+            + $"rows {s.PlayerCardsShown.Shown}, {s.PlayerCardsShown.Fits} in view from {s.PlayerCardsShown.First}; {(s.Visible ? "open" : "closing")}");
     }
 
     [Handler("core.game.messages.goto")]

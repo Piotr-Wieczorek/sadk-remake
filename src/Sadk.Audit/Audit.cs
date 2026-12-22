@@ -61,7 +61,7 @@ public sealed partial class Audit
         foreach (var p in ws.Projects)
         {
             var dir = Path.Combine(ws.Root, p.RelativeDirectory);
-            foreach (var t in p.Compilation.SyntaxTrees)
+            foreach (var t in p.SourceTrees)
             {
                 var rel = Path.GetRelativePath(dir, t.FilePath).Replace('\\', '/');
                 string area;
@@ -76,6 +76,9 @@ public sealed partial class Audit
                 }
                 files[t.FilePath] = (p, area, ws.Relative(t.FilePath));
             }
+            // what the read model's generator wrote: a place in the project's own area (never walked for findings)
+            foreach (var t in p.Compilation.SyntaxTrees.Where(t => !Path.IsPathRooted(t.FilePath)))
+                files[t.FilePath] = (p, p.Role == ProjectRole.Mod ? p.Name : ShortName(p.Name), $"{p.RelativeDirectory}/(generated)/{Path.GetFileName(t.FilePath)}");
         }
     }
 
@@ -93,7 +96,7 @@ public sealed partial class Audit
         var work = new List<(AuditProject Project, SyntaxTree Tree)>();
         foreach (var p in ws.Projects)
         {
-            work.AddRange(p.Compilation.SyntaxTrees.Select(t => (p, t)));
+            work.AddRange(p.SourceTrees.Select(t => (p, t)));
         }
         var errors = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) }, item =>
@@ -118,7 +121,7 @@ public sealed partial class Audit
         Declarations();
         FinishStaticRules();
         FinishEvents();
-        var projects = ws.Projects.Select(p => new ProjectSummary(p.Name, p.Role, p.Compilation.SyntaxTrees.Length,
+        var projects = ws.Projects.Select(p => new ProjectSummary(p.Name, p.Role, p.SourceTrees.Count(),
                                                                   errors.GetValueOrDefault(p.Name, -1))).ToList();
         var ordered = findings.OrderBy(f => f.Category).ThenBy(f => f.Area, StringComparer.Ordinal)
                               .ThenBy(f => f.File, StringComparer.Ordinal).ThenBy(f => f.Line)
@@ -186,7 +189,8 @@ public sealed partial class Audit
     /// </summary>
     (string File, int Line, string Area) Place(ISymbol symbol)
     {
-        var sources = symbol.Locations.Where(l => l.IsInSource).ToList();
+        // a repository file before a generated part (a change stream's members and event)
+        var sources = symbol.Locations.Where(l => l.IsInSource).OrderBy(l => Path.IsPathRooted(l.SourceTree!.FilePath) ? 0 : 1).ToList();
         // a partial type: the part in the file named after it
         var loc = sources.FirstOrDefault(l => symbol is INamedTypeSymbol && Path.GetFileNameWithoutExtension(l.SourceTree!.FilePath) == symbol.Name)
                   ?? sources.First();

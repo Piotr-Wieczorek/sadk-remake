@@ -6,7 +6,7 @@ namespace Sadk.Session;
 
 /// <summary>
 /// The standing queries one part of the interface keeps for what it shows now (docs/remake/sim-boundary.md §4.4): a question is
-/// watched (<see cref="ISimHost.Watch"/>) the first time it is asked and answered with every frame from then on; when what the part
+/// watched (<see cref="IMatchHost.Watch"/>) the first time it is asked and answered with every frame from then on; when what the part
 /// shows changes (another selection), <see cref="Reset"/> drops them. A question is keyed by the delegate that makes it from its
 /// owner (a static lambda or method: the compiler keeps one instance), so asking again each frame makes nothing and allocates
 /// nothing. The answer is the shown frame's, of its tick. A question the simulation's thread has not answered yet (it was watched
@@ -17,14 +17,14 @@ namespace Sadk.Session;
 [ModApi]
 public sealed class StandingAnswers : IDisposable
 {
-    readonly Func<ISimHost?> host;
+    readonly Func<IMatchHost?> host;
     readonly Func<IWorldView> world;
     readonly Dictionary<object, StandingQuery> watched = new(ReferenceEqualityComparer.Instance);
-    ISimHost? watchedOn;
+    IMatchHost? watchedOn;
 
     /// <param name="host">the host whose thread answers, null without one</param>
     /// <param name="world">the world a question is answered against without a host</param>
-    public StandingAnswers(Func<ISimHost?> host, Func<IWorldView> world)
+    public StandingAnswers(Func<IMatchHost?> host, Func<IWorldView> world)
     {
         this.host = host;
         this.world = world;
@@ -33,7 +33,7 @@ public sealed class StandingAnswers : IDisposable
     /// <summary>
     /// The host that answers now, null without one.
     /// </summary>
-    public ISimHost? Host => host();
+    public IMatchHost? Host => host();
 
     /// <summary>
     /// The questions watched now.
@@ -89,7 +89,7 @@ public sealed class StandingAnswers : IDisposable
 public sealed class WatchedAnswer<TQuery, TResult> : IDisposable where TQuery : class, IWorldQuery<TResult>, IEquatable<TQuery>
 {
     StandingQuery<TResult>? standing;
-    ISimHost? watchedOn;
+    IMatchHost? watchedOn;
     TQuery? atOnce;
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed class WatchedAnswer<TQuery, TResult> : IDisposable where TQuery : 
     /// The answer of <paramref name="question"/> (watched when it differs from the question watched now), or the last answer
     /// read while it has none yet.
     /// </summary>
-    public TResult Answer(ISimHost? host, IWorldView world, TQuery question)
+    public TResult Answer(IMatchHost? host, IWorldView world, TQuery question)
     {
         TryAnswer(host, world, question, out _);
         return Last;
@@ -116,7 +116,7 @@ public sealed class WatchedAnswer<TQuery, TResult> : IDisposable where TQuery : 
     /// The answer of <paramref name="question"/> (watched when it differs from the question watched now); false while the
     /// simulation's thread has not answered it yet.
     /// </summary>
-    public bool TryAnswer(ISimHost? host, IWorldView world, TQuery question, out TResult answer)
+    public bool TryAnswer(IMatchHost? host, IWorldView world, TQuery question, out TResult answer)
     {
         if (host is null)
         {
@@ -164,7 +164,7 @@ static class AtOnce
 
 /// <summary>
 /// A one-shot question asked again whenever its terms change (a planner step, a placement check, a search): answered by the thread
-/// that holds the world between two ticks and handed over with a later frame (<see cref="ISimHost.Ask"/>); until then the last
+/// that holds the world between two ticks and handed over with a later frame (<see cref="IMatchHost.Ask"/>); until then the last
 /// answer stands (<see cref="Last"/>: the interface shows the last answer, not nothing). Without a host the question is answered at
 /// once. Main thread.
 /// </summary>
@@ -197,7 +197,7 @@ public sealed class AskedAnswer<TQuery, TResult> where TQuery : class, IWorldQue
     /// Asks <paramref name="question"/> unless it equals the question asked last; returns whether its answer is there now
     /// (<see cref="Current"/>).
     /// </summary>
-    public bool Ask(ISimHost? host, IWorldView world, TQuery question)
+    public bool Ask(IMatchHost? host, IWorldView world, TQuery question)
     {
         if (Question is not null && question.Equals(Question)) return Take();
         Question = question;
@@ -239,7 +239,7 @@ public sealed class AskedAnswer<TQuery, TResult> where TQuery : class, IWorldQue
 
 /// <summary>
 /// The questions of one part of the interface that are asked once and whose answers it acts on (a click's rule check, what a
-/// panel shows when it opens): each is answered by the simulation's thread between two ticks (<see cref="ISimHost.Ask"/>) and its
+/// panel shows when it opens): each is answered by the simulation's thread between two ticks (<see cref="IMatchHost.Ask"/>) and its
 /// continuation runs on the main thread when the answer is handed over, with the next frame (<see cref="Take"/>), in the order
 /// the questions were asked. Where no simulation thread runs, or without a host, a question is answered at once and its
 /// continuation runs before <see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/> returns. Main thread.
@@ -247,7 +247,7 @@ public sealed class AskedAnswer<TQuery, TResult> where TQuery : class, IWorldQue
 [ModApi(Since = "0.3")]
 public sealed class Questions
 {
-    readonly Func<ISimHost?> host;
+    readonly Func<IMatchHost?> host;
     readonly Func<IWorldView> world;
     readonly Queue<Pending> pending = new();
     bool taking;
@@ -269,7 +269,7 @@ public sealed class Questions
 
     /// <param name="host">the host whose thread answers, null without one</param>
     /// <param name="world">the world a question is answered against without a host</param>
-    public Questions(Func<ISimHost?> host, Func<IWorldView> world)
+    public Questions(Func<IMatchHost?> host, Func<IWorldView> world)
     {
         this.host = host;
         this.world = world;

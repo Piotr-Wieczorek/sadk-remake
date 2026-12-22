@@ -22,7 +22,9 @@ public sealed class AiTaskTests
     static SimulationCatalog Catalog => MatchKit.Catalog(SimulationSource.Of("test", typeof(AiTaskLog), typeof(LoggingAiTask),
         typeof(CountedMilitary), typeof(EagerTowerUpgrades), typeof(SkippedLockSmith), typeof(NotedAttackStep), typeof(AfterAttackTask)));
 
-    static (World World, Sadk.Engine.Registry.Registry Registry)? Match(params SlotUse[] tasks)
+    static (World World, Sadk.Engine.Registry.Registry Registry)? Match(params SlotUse[] tasks) => Match(Catalog, tasks);
+
+    static (World World, Sadk.Engine.Registry.Registry Registry)? Match(SimulationCatalog catalog, params SlotUse[] tasks)
     {
         if (MatchKit.RegistryWith(r =>
             {
@@ -30,11 +32,11 @@ public sealed class AiTaskTests
                     foreach (var t in tasks) e.As<AiProfileDef>().Tasks.Add(t);
             }) is not { } registry) return null;
         var problems = new Diagnostics();
-        SlotUses.Check(registry, Catalog.Named, problems);
-        AiTaskNames.Check(registry, Catalog.Named, problems);
+        SlotUses.Check(registry, catalog.Named, problems);
+        AiTaskNames.Check(registry, catalog.Named, problems);
         Assert.False(problems.HasErrors, string.Join("\n", problems.Errors));
         var map = MatchMaps.Load(MatchKit.Vfs, registry, Map);
-        var world = new World(Catalog, MatchKit.Setup(map), new WorldInputs(registry, map.Map));
+        var world = new World(catalog, MatchKit.Setup(map), new WorldInputs(registry, map.Map));
         Assert.NotNull(world.ComputerPlayer(1));
         return (world, registry);
     }
@@ -95,6 +97,40 @@ public sealed class AiTaskTests
                 Assert.True(registered.Contains(step), step);
                 Assert.Equal(task, AiTaskNames.StepOwner(step));
             }
+    }
+
+    /// <summary>
+    /// With the base game's tasks and steps alone a computer player runs their work directly (<c>AiPlayer.RunBaseAlone</c>); a
+    /// mod's layer of one step makes it run every task through the schedule, and the layer gets every call (one per AI tick of
+    /// the player). Over the layer the match ticks as on the direct path: every part of the state hash (the match's mods aside)
+    /// and the random draws equal at every 25th tick.
+    /// </summary>
+    [Fact]
+    public void TheBaseTasksRunDirectlyAndAModsLayerIsAskedEveryTick()
+    {
+        if (Match(MatchKit.Catalog()) is not var (plain, _)) return;
+        if (Match(MatchKit.Catalog(SimulationSource.Of("test", typeof(CountingValidatorStep)))) is not var (counted, _)) return;
+        var direct = plain.ComputerPlayer(1)!;
+        var layered = counted.ComputerPlayer(1)!;
+        Assert.True(direct.TasksRunAlone);
+        Assert.False(layered.TasksRunAlone);
+        Assert.True(counted.Named.TryGet<IAiTask>(AiTaskNames.Registry, AiTaskNames.CellValidator, out var step));
+        var layer = Assert.IsType<CountingValidatorStep>(step);
+        int expected = 0;
+        for (int tick = 0; tick < 1500; tick++)
+        {
+            if (layered.Active && layered.Cells.All.Count > 0) expected++;
+            Run(plain, 1);
+            Run(counted, 1);
+            if (tick % 25 == 0)
+            {
+                Assert.Equal(plain.ComputeStateHashes(), counted.ComputeStateHashes());
+                Assert.Equal(plain.Random.Draws, counted.Random.Draws);
+            }
+        }
+        Assert.True(expected > 1000);
+        Assert.Equal(expected, layer.Runs);
+        Assert.Equal(plain.ComputeStateHashes(), counted.ComputeStateHashes());
     }
 
     /// <summary>

@@ -21,7 +21,6 @@ public class ChestTests
         Environment.GetEnvironmentVariable("SADK_ORIGINAL_SAVES") is { Length: > 0 } named ? named
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_saves_original");
 
-    [Heavy]
     [Theory]
     [InlineData("MPSaveTest-Start.aav", 4, 0)]
     [InlineData("MPSaveTest-Built.aav", 4, 0)]

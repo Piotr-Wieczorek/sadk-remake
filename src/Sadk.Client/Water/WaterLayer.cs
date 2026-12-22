@@ -48,6 +48,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     ReflectionVariants variants = ReflectionVariants.None;
     bool readsMirror;
     List<Aabb> mirrorBoxes = new();
+    // each terrain block's place in mirrorBoxes, −1 for none (RequestMirror)
+    int[] mirrorAt = Array.Empty<int>();
+    // a frame's height changes (MapChanged): the blocks they laid again, and one change's
+    readonly List<int> laidAgain = new(), overlapping = new();
     readonly List<string> report = new();
     // the water's meshes by region with the blocks they were made of, and the shore fade's overlay
     readonly Dictionary<int, (List<WaterRect> Rects, MeshInstance3D Node)> regions = new();
@@ -156,20 +160,18 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     }
 
     // where the mirror picture is read: the blocks at or below the water level, up to the water's height
-    void RequestMirror(MapData map)
+    void RequestMirror(MapData map, List<int>? laidAgain = null)
     {
         var g = map.Geometry;
-        float y = g.WaterY;
-        // refilled in place after every height change: the mirror holds the list and is told it changed (Set)
-        mirrorBoxes.Clear();
         var blocks = map.Blocks;
-        for (int i = 0; i < blocks.Count; i++)
+        // the list is the mirror's (it is told it changed, Set): after height changes the boxes of the blocks they laid again
+        // (laidAgain; the others kept their bounds) are written in their places, unless one of them came to lie at or below
+        // the sea level or left it: then, and at the start, every block's box in block order
+        if (laidAgain is null || mirrorAt.Length != blocks.Count
+            || !WaterMesher.MirrorBoxesChanged(blocks, g.SeaLevel, g.WaterY, laidAgain, mirrorBoxes, mirrorAt))
         {
-            var b = blocks[i];
-            if (b.LowestHeight > g.SeaLevel) continue;
-            var end = b.Bounds.End;
-            end.Y = MathF.Max(end.Y, y);
-            mirrorBoxes.Add(new Aabb(b.Bounds.Position, end - b.Bounds.Position));
+            if (mirrorAt.Length != blocks.Count) mirrorAt = new int[blocks.Count];
+            WaterMesher.MirrorBoxes(blocks, g.SeaLevel, g.WaterY, mirrorBoxes, mirrorAt);
         }
         if (!readsMirror || renderer is null) return;
         if (mirrorBoxes.Count > 0) renderer.Mirror.Set(this, mirrorBoxes);
@@ -177,9 +179,11 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     }
 
     /// <summary>
-    /// Heights changed: the overlay's rows and the blocks the changes touch (their regions' meshes made again where blocks
-    /// came or went), the mirror request, and the skirt where the change reaches the map's edge. Only what the rectangles
-    /// touch is computed, so a building's levelling costs the main thread a fraction of a millisecond.
+    /// Heights changed: the overlay's texels and the blocks the changes touch (their regions' meshes made again where blocks
+    /// came or went), the mirror request's boxes of the terrain blocks they laid again, and the skirt where the change reaches
+    /// the map's edge. Only what the rectangles touch is computed (every changed height lies in one: the shown map's
+    /// <see cref="MapData.HeightsChanged"/> rectangle), so a building's levelling costs the main thread a fraction of a
+    /// millisecond.
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
@@ -188,9 +192,12 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         if (heights.Count == 0) return;
         var g = map.Geometry;
         var m = g.Map;
-        // the skirt's one height reads the edge cells' sample vertices only (S 006a79c0): recomputed, the skirt made again when
-        // it moved
-        if (skirt is not null && skirtMaterial is not null && WaterMesher.MinEdgeHeight(g) != skirt.EdgeHeight)
+        // the skirt's one height reads the edge cells' sample vertices only (S 006a79c0): recomputed when a change reaches
+        // them, the skirt made again when it moved
+        bool edge = false;
+        foreach (var c in heights)
+            edge |= c.Rect.X0 <= 2 || c.Rect.Y0 <= 0 || c.Rect.X1 >= 4 * (m.Width - 1) || c.Rect.Y1 >= 4 * (m.Height - 1);
+        if (edge && skirt is not null && skirtMaterial is not null && WaterMesher.MinEdgeHeight(g) != skirt.EdgeHeight)
         {
             var next = BorderSkirt.Build(map, skirtMaterial);
             skirt.AddSibling(next);
@@ -201,18 +208,24 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         int tw = 2 * m.Width + 1;
         var (columns, rows) = WaterMesher.BlockCount(g);
         var touched = new SortedSet<int>();
+        laidAgain.Clear();
         foreach (var c in heights)
         {
-            // the overlay's rows: the cells whose sample vertices lie in the rectangle
+            // the overlay's texels: those of the cells whose sample vertices lie in the rectangle
             int ry0 = Math.Max(0, c.Rect.Y0 / 4), ry1 = Math.Min(m.Height - 1, (c.Rect.Y1 + 3) / 4);
-            WaterMesher.ElevationOverlay(g, overlayBlue, ry0, ry1);
-            for (int i = ry0 * tw; i < (ry1 + 1) * tw; i++)
-            {
-                byte blue = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
-                if (overlayBytes[4 * i + 2] == blue) continue;
-                overlayBytes[4 * i + 2] = blue;
-                overlay?.Mark(i % tw, i / tw, i % tw, i / tw);
-            }
+            var (t0, t1) = WaterMesher.OverlayColumns(g, c.Rect.X0, c.Rect.X1);
+            WaterMesher.ElevationOverlay(g, overlayBlue, ry0, ry1, t0, t1);
+            for (int ty = ry0; ty <= ry1; ty++)
+                for (int i = ty * tw + t0; i <= ty * tw + t1; i++)
+                {
+                    byte blue = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
+                    if (overlayBytes[4 * i + 2] == blue) continue;
+                    overlayBytes[4 * i + 2] = blue;
+                    overlay?.Mark(i % tw, i / tw, i % tw, i / tw);
+                }
+            // the terrain blocks the change laid again (MapData.HeightsChanged), for the mirror request
+            MapData.BlocksOverlapping(m.Width, m.Height, m.VertexWidth, m.VertexHeight, c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1, overlapping);
+            laidAgain.AddRange(overlapping);
             // the blocks whose vertices the rectangle touches
             for (int by = Math.Max(0, c.Rect.Y0 / MapGeometry.BlockVertexSteps - 1); by <= Math.Min(rows - 1, c.Rect.Y1 / MapGeometry.BlockVertexSteps + 1); by++)
                 for (int bx = Math.Max(0, c.Rect.X0 / MapGeometry.BlockVertexSteps - 1); bx <= Math.Min(columns - 1, c.Rect.X1 / MapGeometry.BlockVertexSteps + 1); bx++)
@@ -240,15 +253,19 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             for (int by = ry * side; by < Math.Min(rows, (ry + 1) * side); by++)
                 for (int bx = rx * side; bx < Math.Min(columns, (rx + 1) * side); bx++)
                     if (blockRects[by * columns + bx] is { } rect) want.Add(rect);
-            if (regions.Remove(region, out var have)) have.Node.QueueFree();
+            if (regions.Remove(region, out var have))
+            {
+                have.Node.QueueFree();
+                BlockCount -= have.Rects.Count;
+            }
             if (want.Count == 0) continue;
             var node = Mesh($"Region{region}", want, g.WaterY, material);
             root.AddChild(node);
             regions[region] = (want, node);
+            BlockCount += want.Count;
         }
-        BlockCount = regions.Values.Sum(r => r.Rects.Count);
         RegionCount = regions.Count;
-        RequestMirror(map);
+        RequestMirror(map, laidAgain);
     }
 
     /// <summary>
@@ -306,6 +323,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         shoreJobField = null;
         shorePending.Clear();
         mirrorBoxes = new List<Aabb>();
+        mirrorAt = Array.Empty<int>();
         renderer = null;
     }
 

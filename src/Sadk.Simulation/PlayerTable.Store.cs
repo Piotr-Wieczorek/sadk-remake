@@ -40,6 +40,7 @@ public sealed partial class PlayerTable : ISaveSection
     {
         r.Section("PlayerSystem", 0);
         foreach (var p in players) p.ResetForLoad();
+        locks?.ResetForLoad();
         Neutral.ResetForLoad();
         bool neutralInitialized = r.Bool();
         for (int n = 0; n < SlotCount; n++)
@@ -57,8 +58,8 @@ public sealed partial class PlayerTable : ISaveSection
     /// <summary>
     /// The players a new game announces in its <see cref="WorldBuildPhase.NewGame"/> phase, which a load skips: every active
     /// player in slot order with its loaded name, kind, tribe, colour and team (<see cref="PlayerAdded"/>). The per-player
-    /// caches the original rebuilds after a load (the building counts at the player's update phase 1, the lock maps by the map
-    /// script's <c>onLoaded</c>, players-victory.md §7) are not kept by the remake's player. Then each active player's loaded
+    /// state the original rebuilds after a load (the building counts at the player's update phase 1, the lock maps by the map
+    /// script's <c>onLoaded</c>, players-victory.md §7) the remake's player loads from its tail. Then each active player's loaded
     /// message list (<see cref="MessagesLoaded"/>, sim-boundary.md §9), from which the presentation restores its list.
     /// </summary>
     public void PostLoad(SaveLoad load)

@@ -162,7 +162,7 @@ public sealed class ItemBatch
         buffer[o + 4] = b.X.Y; buffer[o + 5] = b.Y.Y; buffer[o + 6] = b.Z.Y; buffer[o + 7] = t.Origin.Y;
         buffer[o + 8] = b.X.Z; buffer[o + 9] = b.Y.Z; buffer[o + 10] = b.Z.Z; buffer[o + 11] = t.Origin.Z;
         if (blocksOf is not null && blocks.Add(blocksOf(t.Origin))) FogStale = true;
-        var w = t * Visual.Bounds;
+        var w = WorldBoxes.Transformed(t, Visual.Bounds);
         box = hasBox ? box.Merge(w) : w;
         hasBox = true;
     }

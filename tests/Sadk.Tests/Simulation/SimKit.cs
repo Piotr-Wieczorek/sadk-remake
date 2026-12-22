@@ -36,7 +36,17 @@ static class SimKit
 
     public static SimulationSource Test => SimulationSource.Of("test", typeof(Note), typeof(Recorder), typeof(Wide), typeof(Later));
 
-    public static SimulationCatalog Catalog(params SimulationSource[] sources)
+    /// <summary>
+    /// The catalog of <paramref name="sources"/> at their settings' defaults, built without an error. core.game's own, alone and
+    /// with <see cref="Test"/>, is built once for the process and shared: a catalog does not change once it is built (the game
+    /// runs every match of a mod set on one), and building it costs more than the world a small test makes of it.
+    /// </summary>
+    public static SimulationCatalog Catalog(params SimulationSource[] sources) =>
+        sources is [{ Owner: "core.game", BuiltIn: true }] ? CoreGameCatalog.Value
+        : sources is [{ Owner: "core.game", BuiltIn: true }, var test] && test.Types is { } types && types.SequenceEqual(Test.Types!) ? WithTest.Value
+        : Checked(sources);
+
+    static SimulationCatalog Checked(params SimulationSource[] sources)
     {
         var c = Build(sources);
         Assert.Empty(c.Diagnostics.Errors);
@@ -50,7 +60,8 @@ static class SimKit
         IReadOnlyList<(string Id, string Version)>? matchSet = null, IReadOnlyList<(string Id, string Hash)>? contentHashes = null) =>
         SimulationCatalog.Build(sources.ToList(), settings, matchSet, contentHashes);
 
-    static readonly Lazy<SimulationCatalog> CoreGameCatalog = new(() => Catalog(CoreGame));
+    static readonly Lazy<SimulationCatalog> CoreGameCatalog = new(() => Checked(CoreGame));
+    static readonly Lazy<SimulationCatalog> WithTest = new(() => Checked(CoreGame, Test));
 
     /// <summary>
     /// The work behaviour core.game alone gives a building type (<see cref="Core.Game.Work.IWorkBehaviour"/>), for the kernels'

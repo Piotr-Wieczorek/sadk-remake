@@ -81,4 +81,18 @@ public sealed class AiFlagSearch : IFloodFillPredicate
         Found = f;
         return true;
     }
+
+    /// <summary>
+    /// The search as a value-type predicate (<see cref="FloodFill.Run{TPredicate}"/>): its two tests called directly, not through
+    /// the interface, in the computer players' street search (<see cref="ComputerPlayerSystem.FindStreetFlag"/>), which runs a
+    /// flood fill for one of every player's flags each street tick.
+    /// </summary>
+    public readonly struct Direct(AiFlagSearch search) : IFloodFillPredicate
+    {
+        /// <inheritdoc/>
+        public bool CanExpand(GridCell from, GridCell to) => search.CanExpand(from, to);
+
+        /// <inheritdoc/>
+        public bool Visit(GridCell cell) => search.Visit(cell);
+    }
 }

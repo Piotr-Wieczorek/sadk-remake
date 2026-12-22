@@ -187,9 +187,10 @@ public sealed class MinimapPixels
     public static uint MaskPixel(bool explored) => explored ? 0u : 0xff000000u;
 
     /// <summary>
-    /// Overlay 0 over a rectangle of cells (<see cref="TerritoryPixel"/>).
+    /// Overlay 0 over a rectangle of cells (<see cref="TerritoryPixel"/>), a cell's exploration as <paramref name="explored"/>
+    /// answers it (the map's exploration source).
     /// </summary>
-    public void PaintTerritory(GridRect cells, IMapView map, int local, Func<int, uint> playerArgb)
+    public void PaintTerritory(GridRect cells, IMapView map, Func<int, int, bool> explored, Func<int, uint> playerArgb)
     {
         var (c0, c1, r0, r1) = PixelsOf(cells, OverlaySize);
         var territory = map.Territory;
@@ -202,7 +203,7 @@ public sealed class MinimapPixels
                 int x = CellX(col, OverlaySize, MapWidth);
                 int i = y * MapWidth + x;
                 if (i >= territory.Length || i >= states.Length) continue;
-                Put(Territory, (row * OverlaySize + col) * 4, TerritoryPixel(territory[i], states[i], map.IsExplored(new MapPos(x, y), local), playerArgb));
+                Put(Territory, (row * OverlaySize + col) * 4, TerritoryPixel(territory[i], states[i], explored(x, y), playerArgb));
             }
         }
     }

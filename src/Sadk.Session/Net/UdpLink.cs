@@ -44,13 +44,22 @@ public sealed record UdpPeerInfo(uint Id, IPEndPoint Remote, LinkPath Path, IRea
 /// so they keep the one order a stream gave them; <see cref="NetChannel.File"/> has a reliable-ordered channel of its own (a
 /// transfer never holds the lockstep back), <see cref="NetChannel.Redundant"/> an unreliable one. A frame is a kind byte, the
 /// session channel, the sender's and the receiver's net ids, then the message.
+/// <para>
+/// A connection request carries the key, the way the client came, whether it comes back to a slot, its own network addresses and the
+/// match it names (<see cref="Match"/>, 16 bytes; a request without them names none). The host's greeting is the client's net id, its
+/// address as the host sees it and the host's match. A connection that comes back to a slot (a player's return, a new host's try)
+/// is taken only when it names the host's match, and its greeting is taken only when it names the client's: a host of another match
+/// at the address is no host of this one (docs/remake/multiplayer.md §5 "The way back").
+/// </para>
 /// </summary>
-public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
+public sealed class UdpLink : IRejoinLink, IHostLink, IListeningLink, INodeOwner
 {
     internal const byte ChannelCount = 3;
     const byte SessionLane = 0, FileLane = 1, RedundantLane = 2;
     const byte DataFrame = 0, HelloFrame = 1;
     const int HeaderBytes = 1 + 2 + 4 + 4;
+    // a greeting before the host's match: the kind, the client's id, its address and port as the host sees them
+    const int GreetingBytes = 1 + 4 + 4 + 2;
 
     readonly ConcurrentQueue<NetLinkEvent> inbox = new();
     readonly object sync = new();
@@ -63,12 +72,25 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
     volatile uint localId;
     volatile bool disposed, closed;
     IPEndPoint? outside;
+    Guid match;
 
-    sealed class Client(NetPeer peer, uint id, UdpHello hello)
+    sealed class Client(NetPeer peer, uint id, UdpHello hello) : IDeliveryReceipt
     {
         public readonly NetPeer Peer = peer;
         public readonly uint Id = id;
         public readonly UdpHello Hello = hello;
+
+        int unacknowledged;
+
+        /// <summary>
+        /// The session frames sent to this player that it has not acknowledged yet (LiteNetLib's delivery event; the library's
+        /// own queue count drops a frame once it went out the first time, before it arrived).
+        /// </summary>
+        public int Unacknowledged => Volatile.Read(ref unacknowledged);
+
+        public void Sent() => Interlocked.Increment(ref unacknowledged);
+
+        public void Delivered() => Interlocked.Decrement(ref unacknowledged);
     }
 
     readonly Func<IPEndPoint, bool>? acceptRemote;
@@ -94,8 +116,21 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
 
     /// <summary>
     /// A host on an open node (a client's node whose host is gone, when it becomes the successor); the link owns the node.
+    /// <paramref name="hello"/>: what the node's client said of itself, said again when the host gives way (<see cref="BecomeClient"/>).
     /// </summary>
-    public static UdpLink HostOn(UdpNode node, Func<IPEndPoint, bool>? acceptRemote = null) => new(node, isHost: true, ownsNode: true, null, acceptRemote);
+    public static UdpLink HostOn(UdpNode node, Func<IPEndPoint, bool>? acceptRemote = null, UdpHello? hello = null) =>
+        new(node, isHost: true, ownsNode: true, hello, acceptRemote);
+
+    /// <summary>
+    /// The match whose ways back this link carries (<see cref="IRejoinLink.Match"/>, <see cref="IHostLink.Match"/>): a host takes back
+    /// and answers only the connections that name it, a client takes only a host's greeting that names it when it comes back to a
+    /// slot. <see cref="Guid.Empty"/>: not bound.
+    /// </summary>
+    public Guid Match
+    {
+        get { lock (sync) return match; }
+        set { lock (sync) match = value; }
+    }
 
     /// <summary>
     /// A client on a new node on a free port, connecting to <paramref name="host"/> at once; <see cref="LocalId"/> is set
@@ -180,10 +215,80 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
 
     IPEndPoint? target;
     LinkPath targetPath;
+    bool targetRejoin;
 
     public void Rejoin(IPEndPoint host, LinkPath path) => ConnectTo(host, path, rejoin: true);
 
-    public INetLink BecomeHost() => HostOn(Detach());
+    public INetLink BecomeHost()
+    {
+        var bound = Match;
+        var host = HostOn(Detach(), hello: hello);
+        host.Match = bound;
+        return host;
+    }
+
+    public IRejoinLink BecomeClient()
+    {
+        if (!IsHost) throw new InvalidOperationException("only a host gives way");
+        Client[] gone;
+        NetPeer[] probing;
+        lock (sync)
+        {
+            gone = clients.Values.ToArray();
+            clients.Clear();
+            probing = probes.Keys.ToArray();
+            probes.Clear();
+        }
+        // the players hear first whom to follow, then that this host is no more: each keeps its connection until it acknowledged
+        // the host's last frames (a frame lost on the way is sent again meanwhile), or until the library's timeout would end it
+        foreach (var c in gone) DisconnectWhenAcknowledged(c, TimeSpan.FromMilliseconds(node.Options.DisconnectTimeoutMs));
+        foreach (var p in probing) node.Manager.DisconnectPeerForce(p);
+        disposed = true;
+        if (node.Owner == this) node.Owner = null;
+        var client = ClientOn(node, hello);
+        client.Match = Match;
+        return client;
+    }
+
+    // a host's probes by their peer: the address tried and the match the try named
+    readonly Dictionary<NetPeer, (IPEndPoint To, Guid Match)> probes = new();
+
+    public void Probe(IPEndPoint host, LinkPath path)
+    {
+        if (!IsHost || disposed) return;
+        Guid bound;
+        lock (sync)
+        {
+            if (probes.Values.Any(p => p.To.Equals(host))) return;
+            bound = match;
+        }
+        var peer = node.Manager.Connect(host, ConnectData(path, rejoin: true));
+        if (peer is null) return;
+        lock (sync) probes[peer] = (host, bound);
+        node.Manager.TriggerUpdate();
+    }
+
+    // the bytes of a match on the wire: its 16 GUID bytes
+    const int MatchBytes = 16;
+
+    // what a connection request says: the key, the way it came, whether it comes back to a slot, the addresses in its own networks,
+    // the match it names
+    NetDataWriter ConnectData(LinkPath path, bool rejoin)
+    {
+        var w = new NetDataWriter();
+        w.Put(UdpNode.ConnectionKey);
+        w.Put((byte)path);
+        w.Put(rejoin);
+        var locals = hello.LocalEndPoints ?? Array.Empty<IPEndPoint>();
+        w.Put((byte)Math.Min(locals.Count, 8));
+        foreach (var ep in locals.Take(8))
+        {
+            w.Put(ep.Address.MapToIPv4().GetAddressBytes());
+            w.Put((ushort)ep.Port);
+        }
+        w.Put(Match.ToByteArray());
+        return w;
+    }
 
     void ConnectTo(IPEndPoint host, LinkPath? path, bool rejoin)
     {
@@ -192,6 +297,7 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         {
             target = host;
             targetPath = path ?? hello.Path;
+            targetRejoin = rejoin;
         }
         NetPeer? old;
         lock (sync)
@@ -202,18 +308,7 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         }
         if (old is not null) node.Manager.DisconnectPeerForce(old);
         localId = NetIds.None;
-        var w = new NetDataWriter();
-        w.Put(UdpNode.ConnectionKey);
-        w.Put((byte)(path ?? hello.Path));
-        w.Put(rejoin);
-        var locals = hello.LocalEndPoints ?? Array.Empty<IPEndPoint>();
-        w.Put((byte)Math.Min(locals.Count, 8));
-        foreach (var ep in locals.Take(8))
-        {
-            w.Put(ep.Address.MapToIPv4().GetAddressBytes());
-            w.Put((ushort)ep.Port);
-        }
-        var peer = node.Manager.Connect(host, w);
+        var peer = node.Manager.Connect(host, ConnectData(path ?? hello.Path, rejoin));
         lock (sync) server = peer;
     }
 
@@ -226,7 +321,7 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         {
             NetPeer? s;
             lock (sync) s = server;
-            if (s is not null && localId != NetIds.None) Write(s, channel, localId, to, data);
+            if (s is not null && localId != NetIds.None) Write(s, null, channel, localId, to, data);
             return;
         }
         Route(NetIds.Host, to, channel, data, except: null);
@@ -241,10 +336,11 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
             else if (clients.TryGetValue(to, out var c)) targets = new[] { c };
             else targets = Array.Empty<Client>();
         }
-        foreach (var c in targets) Write(c.Peer, channel, from, to, data);
+        foreach (var c in targets) Write(c.Peer, c, channel, from, to, data);
     }
 
-    void Write(NetPeer peer, NetChannel channel, uint from, uint to, ReadOnlySpan<byte> data)
+    // a frame to a peer; one on the session lane to a player (receipt) is counted until the player acknowledges it
+    void Write(NetPeer peer, Client? receipt, NetChannel channel, uint from, uint to, ReadOnlySpan<byte> data)
     {
         var frame = new byte[HeaderBytes + data.Length];
         frame[0] = DataFrame;
@@ -257,10 +353,26 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         if (method == DeliveryMethod.Unreliable && frame.Length > peer.GetMaxSinglePacketSize(DeliveryMethod.Unreliable)) return;
         try
         {
-            peer.Send(frame, lane, method);
+            if (receipt is not null && lane == SessionLane) SendCounted(receipt, frame);
+            else peer.Send(frame, lane, method);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ObjectDisposedException) { return; }
         node.Manager.TriggerUpdate();
+    }
+
+    // a session frame to a player, counted until it is acknowledged (Client.Unacknowledged)
+    static void SendCounted(Client receipt, byte[] frame)
+    {
+        receipt.Sent();
+        try
+        {
+            receipt.Peer.SendWithDeliveryEvent(frame, SessionLane, DeliveryMethod.ReliableOrdered, receipt);
+        }
+        catch
+        {
+            receipt.Delivered();
+            throw;
+        }
     }
 
     static (byte Lane, DeliveryMethod Method) LaneOf(NetChannel channel) => channel switch
@@ -281,21 +393,25 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         }
         Client? c;
         lock (sync) clients.TryGetValue(user, out c);
-        if (c is not null) DisconnectWhenSent(c.Peer);
+        if (c is not null) DisconnectWhenAcknowledged(c, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>
-    /// Drops a connection once what was sent on it arrived (a kick's reason goes before the connection ends, as a stream
-    /// delivers it), or after a second at most. The wait runs on a thread of its own, not the thread pool's: a busy pool
+    /// Drops a player's connection once the player acknowledged every session frame sent to it (<see cref="Client.Unacknowledged"/>:
+    /// a kick's reason, or the <see cref="NetEventIds.HostMoves"/> of a host that gives way, goes before the connection ends, as a
+    /// stream delivers it; a frame lost on its way is sent again meanwhile), when the connection ended, or after
+    /// <paramref name="most"/> (a kick: a second, so that the host's own report of it comes soon; a host that gives way: the
+    /// library's timeout, which would end a silent connection by then). The wait runs on a thread of its own, not the thread pool's: a busy pool
     /// (a match's loads, a test run) would hold the kick back for seconds, and with it the host's own report of it. Kicks
     /// are rare, so a short-lived thread each costs nothing.
     /// </summary>
-    void DisconnectWhenSent(NetPeer peer)
+    void DisconnectWhenAcknowledged(Client c, TimeSpan most)
     {
+        var peer = c.Peer;
         new Thread(() =>
         {
-            for (int i = 0; i < 100 && peer.ConnectionState == ConnectionState.Connected && peer.GetPacketsCountInReliableQueue(SessionLane, true) > 0; i++)
-                Thread.Sleep(10);
+            var until = DateTime.UtcNow + most;
+            while (DateTime.UtcNow < until && peer.ConnectionState == ConnectionState.Connected && c.Unacknowledged > 0) Thread.Sleep(10);
             node.Manager.DisconnectPeer(peer);
         })
         { IsBackground = true, Name = "UdpLink kick" }.Start();
@@ -326,6 +442,7 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
     {
         if (!IsHost || disposed) { request.Reject(); return; }
         UdpHello h;
+        Guid named;
         try
         {
             var r = request.Data;
@@ -341,6 +458,13 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
                 locals.Add(new IPEndPoint(new IPAddress(ip), r.GetUShort()));
             }
             h = new UdpHello(path, rejoin, locals);
+            named = Guid.Empty;
+            if (r.AvailableBytes >= MatchBytes)
+            {
+                var bytes = new byte[MatchBytes];
+                r.GetBytes(bytes, MatchBytes);
+                named = new Guid(bytes);
+            }
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidOperationException)
         {
@@ -348,6 +472,8 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
             return;
         }
         if (closed && !h.Rejoin) { request.Reject(); return; }
+        // a way back to a slot of another match (a player of it, a host of it trying the earlier ones): this host is none of its
+        if (h.Rejoin && named != Match) { request.Reject(); return; }
         if (acceptRemote is { } accept && !accept(request.RemoteEndPoint)) { request.Reject(); return; }
         // the library raises the connection inside Accept, on this thread: what the client said waits for it by its address
         lock (sync) awaiting[new IPEndPoint(request.RemoteEndPoint.Address, request.RemoteEndPoint.Port)] = h;
@@ -369,13 +495,14 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
             peer.Tag = c;
             clients[c.Id] = c;
         }
-        // the greeting first on the ordered lane: the client's id and its address as the host sees it
-        var frame = new byte[1 + 4 + 4 + 2];
+        // the greeting first on the ordered lane: the client's id, its address as the host sees it, the host's match
+        var frame = new byte[GreetingBytes + MatchBytes];
         frame[0] = HelloFrame;
         BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(1), c.Id);
         peer.Address.MapToIPv4().GetAddressBytes().CopyTo(frame, 5);
         BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(9), (ushort)peer.Port);
-        peer.Send(frame, SessionLane, DeliveryMethod.ReliableOrdered);
+        Match.TryWriteBytes(frame.AsSpan(GreetingBytes));
+        SendCounted(c, frame);
         node.Manager.TriggerUpdate();
         inbox.Enqueue(new NetLinkEvent(NetLinkEventKind.Connected, c.Id));
     }
@@ -396,6 +523,8 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
             Client? gone = null;
             lock (sync)
             {
+                // a probe that was not answered reports nothing
+                if (probes.Remove(peer)) return;
                 awaiting.Remove(new IPEndPoint(peer.Address, peer.Port));
                 if (peer.Tag is Client c && clients.TryGetValue(c.Id, out var known) && known.Peer == peer)
                 {
@@ -421,10 +550,35 @@ public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
         if (frame.IsEmpty) return;
         if (frame[0] == HelloFrame)
         {
-            if (IsHost || frame.Length < 11) return;
+            // the match the greeting names: none in one that ends before it (a host of an earlier protocol)
+            var named = frame.Length >= GreetingBytes + MatchBytes ? new Guid(frame.Slice(GreetingBytes, MatchBytes)) : Guid.Empty;
+            if (IsHost)
+            {
+                // a probe's answer: a host of the match the try named, that takes players back, is there; one of another match is
+                // none (a late one, after the probe was given up or this host gave way, finds no probe)
+                (IPEndPoint To, Guid Match) tried;
+                lock (sync)
+                    if (!probes.Remove(peer, out tried)) return;
+                node.Manager.DisconnectPeer(peer);
+                if (frame.Length < GreetingBytes || named != tried.Match) return;
+                if (!disposed) inbox.Enqueue(new NetLinkEvent(NetLinkEventKind.HostFound, NetIds.None, Reason: tried.To.ToString()));
+                return;
+            }
+            if (frame.Length < GreetingBytes) return;
             lock (sync)
             {
                 if (server != peer) return;
+                if (targetRejoin && named != match)
+                {
+                    // a way back reached a host of another match at the address: the try ends as at a host that refused it
+                    server = null;
+                    outside = null;
+                    localId = NetIds.None;
+                    node.Manager.DisconnectPeer(peer);
+                    if (!disposed)
+                        inbox.Enqueue(new NetLinkEvent(NetLinkEventKind.Disconnected, NetIds.Host, Reason: $"the host at {target} serves another match"));
+                    return;
+                }
                 outside = new IPEndPoint(new IPAddress(frame.Slice(5, 4)), BinaryPrimitives.ReadUInt16LittleEndian(frame[9..]));
             }
             localId = BinaryPrimitives.ReadUInt32LittleEndian(frame[1..]);

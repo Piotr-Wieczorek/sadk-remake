@@ -167,8 +167,9 @@ sealed class TerritoryGrid() : MapSpanGrid<int>(MapLayer.Territory)
 /// <summary>
 /// Collects a record's grid patches (<see cref="PublishedGrid"/>) from its <see cref="MapChanged"/> events and the grids' own
 /// dirty tracking, in rented buffers it returns two collections later (the records' lifetime). On the thread that holds the world.
+/// The tick driver's wiring (docs/remake/mod-api.md §5.2): reachable, not on the supported surface; the presentation reads the
+/// grids through the mirror (<c>MatchContext.Grids</c>).
 /// </summary>
-[ModApi]
 public sealed class GridPatcher
 {
     readonly Dictionary<MapLayer, PublishedGrid> grids = new();

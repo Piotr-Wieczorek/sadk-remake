@@ -73,6 +73,28 @@ public sealed class AudioTests
         return (new SoundSystem(library, output, AudioKit.Rules, new Random(1)), output);
     }
 
+    [Fact]
+    public void PlayingMusicAndAmbienceMakeNoGarbageBetweenChannelChanges()
+    {
+        var (sys, _) = System(Rec(1, "theme", SoundType.Music), Rec(2, "wind", SoundType.Ambient));
+        sys.PlayMusicGroup(1);
+        sys.Emitters.Add(2, Vector3.Zero);
+        var mixer = new MixerChannels<object>(32, _ => { });
+        mixer.Open(new object());
+        void Frame()
+        {
+            sys.Update(0.01f);
+            mixer.FreeEnded();
+        }
+        for (int i = 0; i < 20; i++) Frame();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) Frame();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Single(sys.Music.Channels);
+        Assert.Single(sys.Emitters.Channels);
+        Assert.Equal(0, bytes);
+    }
+
     // ── settings and buses ──
 
     [Fact]
@@ -83,6 +105,20 @@ public sealed class AudioTests
         Assert.Equal((1f, 0.3f, 1f, 1f, 1f, 1f, true), (s.Master, s.Music, s.Effects, s.Ambience, s.Interface, s.Voice, s.MuteInBackground));
         var schema = SettingsSchema.Of<AudioSettings>();
         Assert.All(schema.Settings.Where(x => x.Type == typeof(float)), x => Assert.Equal((0d, 1d), (x.Min, x.Max)));
+    }
+
+    [Fact]
+    public void AModsRouteTakesATypeToItsBusWhileItIsRegistered()
+    {
+        using var scope = new Sadk.Engine.Mods.RegistrySet("test");
+        using var used = Sadk.Engine.Mods.RegistrySet.Use(scope);
+        var mod = scope.For("mymod");
+        using (mod.Register(AudioBuses.Routes, nameof(SoundType.Gui), "MyMod.Interface"))
+        {
+            Assert.Equal("MyMod.Interface", AudioBuses.OfType(SoundType.Gui));
+            Assert.Equal(AudioBuses.Effects, AudioBuses.OfType(SoundType.Sound));
+        }
+        Assert.Equal(AudioBuses.Interface, AudioBuses.OfType(SoundType.Gui));
     }
 
     [Fact]

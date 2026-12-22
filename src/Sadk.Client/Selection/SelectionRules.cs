@@ -1,5 +1,7 @@
+using Core.Game.ReadModel.Queries;
 using Sadk.Engine;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Simulation.ReadModel;
 
@@ -106,14 +108,14 @@ public static class SelectionRules
     public static SelectionTarget Pick(IWorldView world, int local, MapPos cell, WorldHits hits, Func<EntityId, bool>? drawn = null)
     {
         if (world.Map is not { } map || !map.InMap(cell)) return SelectionTarget.None;
-        var flag = map.ObjectAt(cell, CellLayer.Flag);
+        var flag = map.ObjectAt(cell, EntityKind.Flag);
         if (flag.IsValid && world.TryGet<IFlagView>(flag, out var f) && f.Owner == local) return new(GameSelection.Flag, flag);
         if (hits.Building.IsValid) return new(GameSelection.Building, hits.Building);
         var building = BuildingAtOrAdjacent(world, cell);
         if (building.IsValid && (drawn?.Invoke(building) ?? true)) return new(GameSelection.Building, building);
         if (hits.Ship.IsValid && world.TryGet<IShipView>(hits.Ship, out _)) return new(GameSelection.Ship, hits.Ship);
         if (hits.Route.IsValid && world.TryGet<IShipRouteView>(hits.Route, out _)) return new(GameSelection.ShipRoute, hits.Route);
-        var street = map.ObjectAt(cell, CellLayer.Street);
+        var street = map.ObjectAt(cell, EntityKind.Street);
         if (street.IsValid && world.View<IStreetNetView>()?.Street(street) is { } s && s.Owner == local)
             return new(GameSelection.Street, street);
         return SelectionTarget.None;
@@ -168,13 +170,13 @@ public static class SelectionRules
     {
         if (world.Map is not { } map || !map.InMap(cell)) return EntityId.None;
         uint bits = map.GridStates[cell.Y * map.Width + cell.X];
-        if ((bits & GridBits.Blocked) != 0) return map.ObjectAt(cell, CellLayer.Building);
+        if ((bits & GridBits.Blocked) != 0) return map.ObjectAt(cell, EntityKind.Building);
         if ((bits & GridBits.Building) == 0) return EntityId.None;
         for (int dir = 0; dir < 3; dir++)
         {
             var n = HexGrid.Step(cell, dir);
             if (!map.InMap(n) || (map.GridStates[n.Y * map.Width + n.X] & GridBits.Blocked) == 0) continue;
-            var id = map.ObjectAt(n, CellLayer.Building);
+            var id = map.ObjectAt(n, EntityKind.Building);
             if (id.IsValid && world.TryGet<IBuildingView>(id, out var b) && b.Type?.Definition is BuildingDef def
                 && BuildMode.PlotLooks.For(null).PickedFromExtent(def.Size))
                 return id;
@@ -252,12 +254,13 @@ public static class SelectionRules
     }
 
     /// <summary>
-    /// <c>Player::IsEnemyOf</c> S 005be280 of the local player towards <paramref name="owner"/> (another index and another team,
-    /// or no team); false when either is no player of the table.
+    /// <c>Player::IsEnemyOf</c> S 005be280 of the local player towards <paramref name="owner"/>, as the world answers it
+    /// (<see cref="IPlayerView.IsEnemyOf"/>: <c>players.hostility</c>, the original's team formula in the base game: another index
+    /// and another team, or no team); false when either is no player of the table.
     /// </summary>
     public static bool IsEnemy(IWorldView world, int local, int owner) =>
-        PlayerTable.IsSlot(local) && PlayerTable.IsSlot(owner) && world.View<IPlayersView>() is { } players
-        && Panels.DiplomacyRules.IsEnemy(players.PlayerOf(owner), players.PlayerOf(local));
+        PlayerTable.IsSlot(local) && PlayerTable.IsSlot(owner) && local != owner && world.View<IPlayersView>() is { } players
+        && players.PlayerOf(local).IsEnemyOf(owner);
 
     /// <summary>
     /// The fight a building is the target of (<c>Military+0x70</c>) when it is active (<c>Fight::IsActive</c> S 00571090), else
@@ -320,9 +323,13 @@ public static class SelectionRules
     /// building its production switch, its upgrade and its military's wanted soldier kind (<c>Military+0x68</c>).
     /// <para>
     /// A remake addition for mods (mods.md §14): the original offers the upgrade (action 5) only on a territory building's
-    /// menu, the only types its data gives an <c>upgrade</c>. Any other finished building of the local player whose type has
-    /// one (a mod's, as the archery mod's watchtower) gets it on the first free button of its menu, with the same block
-    /// reasons (<c>Upgrade::GetBlockReason</c> S 005670c0) and command (0x2000F); the base game's menus do not change.
+    /// menu, the only types its data gives an <c>upgrade</c>. Any other finished building of the local player that has an
+    /// upgrade target gets it on the first free button of its menu, with the same block reasons
+    /// (<c>Upgrade::GetBlockReason</c> S 005670c0) and command (0x2000F); the base game's menus do not change. The target is
+    /// the rule <c>village.upgradeTarget</c>'s answer through the read model (<see cref="UpgradeTargetOf"/>), as the block
+    /// reason and the command take it: a type's own <c>upgrade</c> (the archery mod's watchtower) or a mod's layer's target
+    /// for a building whose type has none. A territory building keeps the upgrade on its second button whatever the rule
+    /// answers; without a target its block reason is 1 and the button is disabled, as at the end of the original's chain.
     /// </para>
     /// </summary>
     public static string?[] ActionsFor(string? kind, MenuSelection selection)
@@ -332,18 +339,20 @@ public static class SelectionRules
         if (selection.Target.Kind == GameSelection.Building && w.TryGet<IBuildingView>(selection.Target.Id, out var t)) target = t;
         int soldierKind = target is not null && w.TryGet<IMilitaryBuildingView>(selection.Target.Id, out var m) ? m.SoldierKind : 0;
         var actions = Actions(kind, selection.CellInMap(selection.Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false, soldierKind);
-        if (target is not null && OffersUpgrade(kind, actions, target)) PutInFirstFree(actions, GameActions.BuildingUpgrade);
+        if (target is not null && OffersUpgrade(kind, actions, selection.Answer(static s => new UpgradeTargetOf(s.Target.Id))))
+            PutInFirstFree(actions, GameActions.BuildingUpgrade);
         return actions;
     }
 
     /// <summary>
     /// Whether a building's menu gets the upgrade beside the original's: a menu of the local player's own building (one that
-    /// offers its destruction first; an enemy's attack or fight menu does not) other than the construction box, whose type
-    /// has an upgrade.
+    /// offers its destruction first; an enemy's attack or fight menu does not) other than the construction box, which has an
+    /// upgrade target (<paramref name="upgradeTarget"/>: the read model's <see cref="UpgradeTargetOf"/>, the rule
+    /// <c>village.upgradeTarget</c>).
     /// </summary>
-    public static bool OffersUpgrade(string? kind, string?[] actions, IBuildingView building) =>
+    public static bool OffersUpgrade(string? kind, string?[] actions, RegistryEntry? upgradeTarget) =>
         kind != SelectionKind.Construction && actions.Length > 0 && actions[0] == GameActions.BuildingDestroy
-        && building.Type?.Definition is BuildingDef { Military.Upgrade: { IsResolved: true } };
+        && upgradeTarget?.Definition is BuildingDef;
 
     static void PutInFirstFree(string?[] actions, string action)
     {

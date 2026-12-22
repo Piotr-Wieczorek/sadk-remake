@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -110,9 +111,13 @@ public abstract class AiTask : StackedPiece<AiTask, IAiTask>, IAiTask
 [SlotImplementation(AiTaskNames.Arrangement)]
 public sealed class ArrangementTask : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Arrangement)) c.Player.NeedsArrangement.Update();
+        if (AiPlayer.Due(t, p.Periods.Arrangement)) p.NeedsArrangement.Update();
     }
 }
 
@@ -122,9 +127,13 @@ public sealed class ArrangementTask : AiTask
 [SlotImplementation(AiTaskNames.Selection)]
 public sealed class SelectionTask : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Selection)) c.Player.NeedsConstruction.SelectConstruction();
+        if (AiPlayer.Due(t, p.Periods.Selection)) p.NeedsConstruction.SelectConstruction();
     }
 }
 
@@ -171,7 +180,11 @@ public sealed class ConstructionTask : AiTask
 [SlotImplementation(AiTaskNames.Destruction)]
 public sealed class DestructionTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Destruction.Update(c.Tick);
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t) => p.Destruction.Update(t);
 }
 
 /// <summary>
@@ -180,9 +193,13 @@ public sealed class DestructionTask : AiTask
 [SlotImplementation(AiTaskNames.NeedCreation)]
 public sealed class NeedCreationTask : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.NeedCreation)) c.Player.NeedCreation.Update();
+        if (AiPlayer.Due(t, p.Periods.NeedCreation)) p.NeedCreation.Update();
     }
 }
 
@@ -201,9 +218,13 @@ public sealed class EconomyTask : AiTask
 [SlotImplementation(AiTaskNames.Conquered)]
 public sealed class ConqueredTask : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Conquered)) c.Player.Conquered.Rebuild(c.Player.Cells);
+        if (AiPlayer.Due(t, p.Periods.Conquered)) p.Conquered.Rebuild(p.Cells);
     }
 }
 
@@ -214,8 +235,12 @@ public sealed class ConqueredTask : AiTask
 [SlotImplementation(AiTaskNames.Sacrifices)]
 public sealed class SacrificesTask : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Player.SacrificesEnabled && c.Every(c.Player.Periods.Sacrifices)) c.Player.SacrificeManager.Update();
+        if (p.SacrificesEnabled && AiPlayer.Due(t, p.Periods.Sacrifices)) p.SacrificeManager.Update();
     }
 }

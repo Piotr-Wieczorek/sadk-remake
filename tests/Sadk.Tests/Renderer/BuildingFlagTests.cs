@@ -11,20 +11,20 @@ namespace Sadk.Tests.Renderer;
 /// The military flags' providers (<see cref="BuildingFlags"/>): a mod's provider gives a type without soldiers its flag and
 /// the state it shows, asked before the original's rule; taken away, the original's rule alone decides again.
 /// </summary>
-[Collection("harmony")]
 public sealed class BuildingFlagTests
 {
     sealed class EveryWatchtower : IMilitaryFlagProvider
     {
         public bool HasFlag(BuildingDef type) => type.Entry?.Key == "watchTowerBav";
 
-        public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) => new(true, 0, true, false, 0);
+        public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) => new(true, 0, 1, false, 0);
     }
 
     [Fact]
     public void AProviderGivesAWatchtowerTheBowFlagUntilItIsTakenAway()
     {
         if (!MatchKit.Available) return;
+        using var scope = new TestScope();
         var map = MatchKit.Map("MP_2P_steinfjord");
         var world = MatchKit.Build(map, MatchKit.Setup(map) with { GodPlayers = new[] { 0 } });
         var watchtower = world.Registry!.Building("watchTowerBav");
@@ -42,7 +42,7 @@ public sealed class BuildingFlagTests
         {
             Assert.True(BuildingFlags.HasFlag(watchtower));
             var flag = BuildingFlags.FlagOf(watchtower, towerInputs)!;
-            Assert.Equal(12, BuildingRules.FlagMesh(flag));
+            Assert.Equal(12, BuildingRules.FlagMesh(flag, TestPaths.BaseBuildingLooks));
             // the original's flags stay its own
             Assert.NotNull(BuildingRules.FlagOf(castle.Definition, castleInputs));
             Assert.Equal(BuildingRules.FlagOf(castle.Definition, castleInputs), BuildingFlags.FlagOf(castle.Definition, castleInputs));

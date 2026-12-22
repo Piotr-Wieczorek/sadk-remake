@@ -21,8 +21,8 @@ namespace Core.Game.Settlers;
 /// </para>
 /// <para>
 /// The village, the street net, the transport and the military plug in through the interfaces of
-/// <c>SettlerServices.cs</c> and <c>SettlerJobs.cs</c>: the first system in tick order that implements one serves it
-/// (<c>SettlerSystem.Services.cs</c>). The presentation's views and motion samples are in <c>SettlerSystem.Output.cs</c>.
+/// <c>SettlerServices.cs</c> and <c>SettlerJobs.cs</c>, each a named service the settlers ask the world for once at the start
+/// (<see cref="World.Service{T}"/>, <c>SettlerSystem.Services.cs</c>). The presentation's views and motion samples are in <c>SettlerSystem.Output.cs</c>.
 /// </para>
 /// </summary>
 [ModApi]

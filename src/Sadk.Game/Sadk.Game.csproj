@@ -26,8 +26,9 @@
     <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
     <ProjectReference Include="../Sadk.MainMenu/Sadk.MainMenu.csproj" />
     <ProjectReference Include="../Sadk.MapEditor/Sadk.MapEditor.csproj" />
-    <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder, never
-         referenced by its code -->
+    <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder (each imports
+         the SDK's Mod.props, src/Sdk/Mod.props; a mod of data alone is a project with ModHasCode false), never referenced
+         by its code -->
     <ProjectReference Include="../Mods/NavalCombatFix/Simulation/NavalCombatFix.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/NavalCombatFix/Client/NavalCombatFix.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/BuilderProfession/BuilderProfession.csproj" ReferenceOutputAssembly="false" />
@@ -52,10 +53,7 @@
     <ProjectReference Include="../Mods/Hill/HillMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/FirstPerson/Client/FirstPersonMod.Client.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../Mods/SadkMcp/SadkMcp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
-  <!-- and the ones without code (salzfeld): their folders copied into the mods/ folder -->
-  <Import Project="../Mods/DataMods.targets" />
   <!-- never part of the game's own code: the finished builds (tools/export-game.sh), which carry the SDK's example sources,
        and the game folder's mods/, where built mods land and where a source mod's .cs files, or a mod project someone
        keeps there, would otherwise compile into the game (with the project's obj/: "duplicate attribute" errors) -->
@@ -94,8 +92,9 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <!-- the game's analyzers (SADK1003 over a mod's simulation code; the open-by-default rule checks only a project that sets
-         SadkOpenByDefault, and this project's Godot reference keeps SADK1003 off here) -->
+    <!-- the game's analyzers (SADK1003 over a mod's simulation code, the hot-path rules SADK1004 to SADK1012; the
+         open-by-default rule checks only a project that sets SadkOpenByDefault, and this project's Godot reference keeps
+         SADK1003 off here) -->
     <ProjectReference Include="../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

@@ -402,7 +402,7 @@ public sealed class ObjectBatch
             maxScale = MathF.Max(maxScale, scale);
             rangesDirty = true;
         }
-        var b = t * meshBounds;
+        var b = WorldBoxes.Transformed(t, meshBounds);
         if (hasBox && box.Encloses(b)) return;
         box = hasBox ? box.Merge(b) : b;
         hasBox = true;

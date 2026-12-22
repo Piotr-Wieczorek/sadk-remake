@@ -1,9 +1,18 @@
 <!-- The computer levels the match setups offer (Sadk.Engine.Content.AiLevels, AiProfileDef.Level and LevelText): the
      original's rule as data, so a mod adds, renames, reorders or withdraws a level. Game_CreatePlayersFromDescriptor
      S 005abb60 activates a computer of level 0, 1, 2 with the profile 1, 2, 3 (ai.lua's ai_weak, ai_normal, ai_strong); the
-     free game's type combo (S 005e8820) shows them as !CPU Easy, !CPU Medium, !CPU Hard. -->
+     free game's type combo (S 005e8820) shows them as !CPU Easy, !CPU Medium, !CPU Hard ("KI (leicht)" .. "KI (schwierig)").
+     The remake's rows name the computer in the type combo (!core.game.ai: "AI", "KI") and its level in the difficulty list,
+     by core.game's own texts !core.game.ai.easy, .medium, .hard ("Easy", "Medium", "Hard"; "Leicht", "Mittel", "Schwierig";
+     the maintainer's words, 2026-12-21): the original's tables have no such plain texts.
+     The campaign's three profiles are no choice of a set-up (AiProfileDef.Offered): each is started by one campaign map's
+     script alone (logic.ai_enable: ai_c2_catapult in C02, ai_c5_pirates in C05, ai_c6_severin in C06), which still starts
+     it; the set-ups' difficulty list (the levels, then every other profile the data offers) leaves them out. -->
 <Defs>
-  <Update kind="aiProfile" key="ai_weak" Level="0" LevelText="!CPU Easy"/>
-  <Update kind="aiProfile" key="ai_normal" Level="1" LevelText="!CPU Medium"/>
-  <Update kind="aiProfile" key="ai_strong" Level="2" LevelText="!CPU Hard"/>
+  <Update kind="aiProfile" key="ai_weak" Level="0" LevelText="!core.game.ai.easy"/>
+  <Update kind="aiProfile" key="ai_normal" Level="1" LevelText="!core.game.ai.medium"/>
+  <Update kind="aiProfile" key="ai_strong" Level="2" LevelText="!core.game.ai.hard"/>
+  <Update kind="aiProfile" key="ai_c2_catapult" Offered="false"/>
+  <Update kind="aiProfile" key="ai_c5_pirates" Offered="false"/>
+  <Update kind="aiProfile" key="ai_c6_severin" Offered="false"/>
 </Defs>

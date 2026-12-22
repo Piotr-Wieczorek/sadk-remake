@@ -7,6 +7,7 @@ using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Session;
 using Core.Game.Rendering.Selection;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.BuildMode;
 
@@ -76,8 +77,9 @@ public sealed partial class BuildController : Node
     public const string MenuAction = "core.game.buildmenu";
 
     /// <summary>
-    /// <c>btInfoMap2</c>: the productivity overlays on or off (the overlay panel's layer 0). The original's hotkey <c>e</c> turns
-    /// the camera in the remake's keys, so this action has no default key (rebindable).
+    /// <c>btInfoMap2</c>: the productivity overlays on or off (the overlay panel's layer 0), the original's hotkey <c>e</c>
+    /// (rebindable). The match camera turns with Insert and Delete as the original's; the free camera's E (the engine's
+    /// <c>engine.camera.turn_right</c>) is left to this action in a match.
     /// </summary>
     public const string ProductivityAction = "core.game.infomap.productivity";
 
@@ -105,7 +107,7 @@ public sealed partial class BuildController : Node
     {
         (InfoMapAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Space } }),
         (MenuAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.B } }),
-        (ProductivityAction, Array.Empty<InputEvent>()),
+        (ProductivityAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.E } }),
         (MilitaryAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.M } }),
         (ActionKey(1), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key1 } }),
         (ActionKey(2), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key2 } }),
@@ -134,7 +136,8 @@ public sealed partial class BuildController : Node
     readonly MapRenderer renderer = null!;
     readonly CurrentMatch match = null!;
     readonly IntentEmitter intents = null!;
-    readonly ISimHost host = null!;
+    readonly IMatchHost host = null!;
+    readonly PlayerRoster? players;
     readonly Action<string> hotkeyClick = null!;
     readonly Func<MapPos, uint> flags = null!;
     readonly int local;
@@ -154,7 +157,7 @@ public sealed partial class BuildController : Node
     /// <param name="hotkeyClick">clicks a HUD button of the frame for its hotkey (<c>HandleHotkey</c> S 0049ffc0) while it is shown</param>
     /// <param name="flagsOverride">a flags source instead of the world's grid (the debug rule), or null</param>
     /// <param name="players">the match's roster (the local player's tribe for the rich tips), or null</param>
-    public BuildController(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, ISimHost host, int local,
+    public BuildController(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, IMatchHost host, int local,
                            Panels.IconConfig iconConfig, Action<string> hotkeyClick, Func<MapPos, uint>? flagsOverride = null,
                            PlayerRoster? players = null)
     {
@@ -165,6 +168,7 @@ public sealed partial class BuildController : Node
         this.intents = intents;
         this.host = host;
         this.local = local;
+        this.players = players;
         this.hotkeyClick = hotkeyClick;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
         // the mod set's decisions of the box and the actions (selection.box, selection.actions), fetched once
@@ -210,7 +214,7 @@ public sealed partial class BuildController : Node
     /// The build mode of a match: the world's construction flags for the local player, or the debug rule when the game was
     /// started with <see cref="DebugBuildFlags.Option"/>.
     /// </summary>
-    public static BuildController ForMatch(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, ISimHost host, int local,
+    public static BuildController ForMatch(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, IMatchHost host, int local,
                                            Panels.IconConfig iconConfig, Action<string> hotkeyClick, PlayerRoster? players = null, MapFacts? map = null)
     {
         Func<MapPos, uint>? debug = null;
@@ -257,6 +261,21 @@ public sealed partial class BuildController : Node
     /// The info box shown (not the build menu).
     /// </summary>
     public InfoBoxView Box => SelectionUi.Box;
+
+    /// <summary>
+    /// The match's host (the world's questions of the interface's checks).
+    /// </summary>
+    internal IMatchHost Host => host;
+
+    /// <summary>
+    /// The local player's index.
+    /// </summary>
+    internal int Local => local;
+
+    /// <summary>
+    /// The local player's tribe, null without a roster.
+    /// </summary>
+    internal TribeDef? LocalTribe => players?.TribeOf(local);
 
     /// <summary>
     /// The action panel.
@@ -414,7 +433,7 @@ public sealed partial class BuildController : Node
     public override void _UnhandledInput(InputEvent e)
     {
         // the hotkeys click their HUD buttons while they are shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
-        if (e.IsActionPressed(InfoMapAction))
+        if (e.IsActionPressed(InputActions.Name(InfoMapAction)))
         {
             GetViewport().SetInputAsHandled();
             if (!match.TakesKey(InfoMapAction)) return;
@@ -422,14 +441,14 @@ public sealed partial class BuildController : Node
             intents.Emit(InfoMapAction);
             return;
         }
-        if (e.IsActionPressed(MenuAction))
+        if (e.IsActionPressed(InputActions.Name(MenuAction)))
         {
             GetViewport().SetInputAsHandled();
             if (match.TakesKey(MenuAction)) intents.Emit(MenuAction);
             return;
         }
         foreach (var (action, button) in new[] { (ProductivityAction, "btInfoMap2"), (MilitaryAction, "btInfoMap3") })
-            if (e.IsActionPressed(action))
+            if (e.IsActionPressed(InputActions.Name(action)))
             {
                 GetViewport().SetInputAsHandled();
                 if (!match.TakesKey(action)) return;
@@ -438,7 +457,7 @@ public sealed partial class BuildController : Node
                 return;
             }
         for (int b = 1; b <= ActionHotkeys; b++)
-            if (e.IsActionPressed(ActionKey(b)))
+            if (e.IsActionPressed(InputActions.Name(ActionKey(b))))
             {
                 GetViewport().SetInputAsHandled();
                 if (!match.TakesKey(ActionKey(b))) return;
@@ -447,7 +466,7 @@ public sealed partial class BuildController : Node
                 intents.Emit("core.game.action", ("button", b));
                 return;
             }
-        if (e.IsActionPressed("ui_cancel") && selection.Mode == 2)
+        if (e.IsActionPressed(InputActions.Name("ui_cancel")) && selection.Mode == 2)
         {
             GetViewport().SetInputAsHandled();
             Placement.Reset();
@@ -455,7 +474,7 @@ public sealed partial class BuildController : Node
         }
         // Esc in street placement cancels it [the remake's own: the original's Esc reaches only a visible box's close button,
         // and street placement shows none]
-        if (e.IsActionPressed("ui_cancel") && selection.Mode == 3)
+        if (e.IsActionPressed(InputActions.Name("ui_cancel")) && selection.Mode == 3)
         {
             GetViewport().SetInputAsHandled();
             selection.Cancel(silent: false);

@@ -8,7 +8,7 @@ extends EditorExportPlugin
 ##   files the game compiles when they load, to be read and changed, "for ease of use and for learning", the maintainer,
 ##   2026-10-28), each replacing a built copy of its id; every assembly a mod's mod.xml names must be there (a mod without its
 ##   code does not load: "cannot load its code: bin/<Mod>.dll not found in the mod", the maintainer's tester, 2026-12-11);
-## - sdk/: README.md, definitions.md, Mod.props, the example mod, Godot's source generator and the read model's, which the game also runs over
+## - sdk/: README.md, surface.md, definitions.md, Mod.props, api/ (modapi.txt, breaking.md, migrating-0.4.md), the example mod, Godot's source generator and the read model's, which the game also runs over
 ##   source mods' client parts (docs/remake/mods.md §7.1); and the documentation of the packages the SDK references from data_
 ##   (Godot, Harmony), next to their dlls;
 ## - LICENSE.txt, the remake's licence, and licenses/: THIRD-PARTY-NOTICES.md (what the game includes by others, under which
@@ -38,8 +38,9 @@ const SOURCE_MODS: Array[String] = [
 
 ## Mods an older export shipped that are gone or part of the engine now: the base game was a pair of mods before it moved into
 ## the engine (2026-10-22), refined a shipped mod until its fixes became core.game's (0.3), the map viewer a tool until the map
-## editor took its layers over (0.3); an old tools.mapviewer kept running from an export updated in place (2026-12-11).
-const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer"]
+## editor took its layers over (0.3), sadk-mcp a shipped mod until 0.4; an old tools.mapviewer kept running from an export
+## updated in place (2026-12-11).
+const RETIRED_MODS: Array[String] = ["core.game", "core.mainmenu", "core.mapeditor", "refined", "tools.mapviewer", "sadk-mcp"]
 
 var _path := ""
 var _macos := false
@@ -122,7 +123,7 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var sdk := target.path_join("sdk")
 	var source := repo.path_join("src/Sdk")
 	DirAccess.make_dir_recursive_absolute(sdk.path_join("analyzers"))
-	for file in ["Mod.props", "README.md", "definitions.md"]:
+	for file in ["Mod.props", "README.md", "surface.md", "definitions.md"]:
 		if DirAccess.copy_absolute(source.path_join(file), sdk.path_join(file)) != OK:
 			problems.append("sdk/%s could not be copied" % file)
 	_copy(source.path_join("example"), sdk.path_join("example"), ["bin", "obj"])

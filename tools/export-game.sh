@@ -13,8 +13,8 @@
 # (Boot.GameFolder); its SDK is checked only on a Mac (Mod.props finds the assemblies inside the bundle there).
 # Nothing else in the output folder is touched, so a game folder's settings.xml stays (the mod profiles live in the user folder).
 #
-# The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
-# the working tree is shared with Windows, which keeps its own build folders there. Needs the Godot 4.7.2 .NET editor ($GODOT) and its
+# The export runs from a scratch copy of the files git tracks, with their uncommitted changes (in ~/.cache, or $SCRATCH), so an
+# export made here holds what the release workflow makes of a clean checkout: nothing git ignores is in it. Needs the Godot 4.7.2 .NET editor ($GODOT) and its
 # export templates, and for macOS rcodesign (apple-codesign 0.29, github.com/indygreg/apple-platform-rs: $RCODESIGN, on the PATH
 # or ~/tools/rcodesign/rcodesign).
 set -euo pipefail
@@ -37,15 +37,23 @@ rm -rf "$scratch"
 mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
 cp "$repo/Directory.Build.props" "$repo/LICENSE" "$repo/THIRD-PARTY-NOTICES.md" "$scratch/"
-(cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux --exclude=release-macos \
-    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles --exclude=src/Sadk.Game/sdk \
-    --exclude=settings.xml \
-    src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.ReadModel.Generator src/Sadk.Slots.Generator src/Sadk.Analyzers src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert \
-    src/Sadk.Presentation \
-    src/Sadk.Client src/Sadk.MainMenu src/Sadk.MapEditor src/Sadk.Game src/Base src/Mods src/Sdk \
-    tests/TestMods/DemoMod tests/TestMods/CombatDemoMod) \
-  | tar -x -C "$scratch"
+# the files git tracks, as they are in the working tree: what the release workflow has from its clean checkout. A file git
+# ignores (the handbook's pictures, which show the original's art; a development run's settings.xml, mods/, base/) stays out,
+# and a new file that is not added yet is named, since the export is made without it
+sources=(src/Sadk.Formats src/Sadk.Lua src/Sadk.Net src/Sadk.ReadModel.Generator src/Sadk.Slots.Generator src/Sadk.Analyzers src/Sadk.Engine
+  src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation src/Sadk.Client src/Sadk.MainMenu src/Sadk.MapEditor src/Sadk.Game
+  src/Base src/Mods src/Sdk tests/TestMods/DemoMod tests/TestMods/CombatDemoMod)
+git -C "$repo" rev-parse --git-dir > /dev/null || { echo "the export takes the files git tracks: $repo is no git checkout" >&2; exit 2; }
+untracked=$(git -C "$repo" ls-files --others --exclude-standard -- "${sources[@]}")
+[ -z "$untracked" ] || printf 'not in the export, since git does not track it (git add it first):\n%s\n' "$untracked" >&2
+(cd "$repo" && git ls-files -z -- "${sources[@]}" | while IFS= read -r -d '' f; do [ ! -e "$f" ] || printf '%s\0' "$f"; done \
+  | tar -c --null --no-recursion --files-from=-) | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
+# DEBUG_SYMBOLS=1: the assemblies' portable PDBs exported beside them in the data_ folder (the presets leave them out), for a
+# trace or a profiler that names files and lines (docs/development.md "Allocation bench"); the build itself is the same
+if [ "${DEBUG_SYMBOLS:-0}" = 1 ]; then
+  sed -i 's|^dotnet/include_debug_symbols=false$|dotnet/include_debug_symbols=true|' "$game/export_presets.cfg"
+fi
 # the first editor run imports the project and builds the C# solution (the mods come with it)
 "$godot" --headless --editor --path "$game" --quit > "$scratch/editor.log" 2>&1
 
@@ -75,7 +83,7 @@ for platform in "$@"; do
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay (GameFolders.RetiredMods: mods an
   # older export shipped that are gone or part of the engine now)
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"
-  for mod in "$stage"/mods/*/ core.game core.mainmenu core.mapeditor refined tools.mapviewer; do rm -rf "$target/mods/$(basename "$mod")"; done
+  for mod in "$stage"/mods/*/ core.game core.mainmenu core.mapeditor refined tools.mapviewer sadk-mcp; do rm -rf "$target/mods/$(basename "$mod")"; done
   cp -r "$stage"/* "$target/"
   # the SDK as a mod author's editor sees it (tools/check-sdk.sh); SKIP_SDK_CHECK=1 leaves it out
   checked="sdk not checked"

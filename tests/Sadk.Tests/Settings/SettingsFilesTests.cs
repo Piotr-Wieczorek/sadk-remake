@@ -10,9 +10,10 @@ namespace Sadk.Tests.Settings;
 /// <summary>
 /// The two files settings are kept in, byte for byte: the game folder's <c>settings.xml</c> with every engine section's setting
 /// away from its default, and a mod profile with a value of every setting the base game and the shipped mods with settings
-/// declare. Each is written, read and written again to the same bytes, and the bytes (length and SHA-256) are the kept file
-/// <c>Settings/files.txt</c>: a change of how settings are declared or checked leaves both files as they are. Run with
-/// <c>SADK_SETTINGS_FILES=&lt;file&gt;</c> it writes the lines to that file.
+/// declare. Each is written, read and written again to the same bytes, and the bytes (length and SHA-256, with the line ends
+/// as LF: the files have the system's, CRLF on Windows) are the kept file <c>Settings/files.txt</c>: a change of how settings
+/// are declared or checked leaves both files as they are. Run with <c>SADK_SETTINGS_FILES=&lt;file&gt;</c> it writes the lines
+/// to that file.
 /// </summary>
 public sealed class SettingsFilesTests : IDisposable
 {
@@ -28,7 +29,13 @@ public sealed class SettingsFilesTests : IDisposable
 
     public void Dispose() => Directory.Delete(dir, recursive: true);
 
-    static string Hash(byte[] bytes) => $"{bytes.Length} {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))}";
+    // the bytes with LF line ends: the files are written with the system's (XDocument.Save, Environment.NewLine), CRLF on Windows
+    // as every release wrote them there, LF elsewhere; the kept hashes are of the LF form
+    static string Hash(byte[] bytes)
+    {
+        var lf = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n"));
+        return $"{lf.Length} {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(lf))}";
+    }
 
     // a valid value other than the default: the other bool, the next enum value or choice, the other end of the range
     static object Changed(Type type, object @default, double min, double max, IReadOnlyList<string>? choices)

@@ -15,7 +15,15 @@ namespace Core.Game.AI;
 /// <param name="LevelProfile">the key of the profile the level plays (<see cref="AiLevels.ProfileId"/>: the original's rule,
 /// S 005abb60, over the levels the profiles offer); empty when the registry has none</param>
 [ModApi(Since = "0.4")]
-public readonly record struct AiProfileQuery(int Slot, int Level, int Tribe, int MapType, string LevelProfile);
+public readonly record struct AiProfileQuery(int Slot, int Level, int Tribe, int MapType, string LevelProfile)
+{
+    /// <summary>
+    /// The key of the profile the match set-up chose for the slot (core.game's slot setting <c>core.game.aiProfile</c>,
+    /// <see cref="ComputerPlayerSystem.ChosenProfiles"/>: the free game's or a room's row); empty when it chose none, the default.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string Chosen { get; init; } = "";
+}
 
 /// <summary>
 /// <c>ai.profile</c>: which AI profile a computer player plays (mod-surface.md A3). The original chooses by the slot's level
@@ -25,17 +33,21 @@ public readonly record struct AiProfileQuery(int Slot, int Level, int Tribe, int
 /// warning of the world's build. Asked once per computer player as it starts; a pure function of its query. A map script that
 /// enables a computer player names its profile itself (<c>logic.ai_enable</c>) and is not asked.
 /// <para>
-/// A choice per slot is a slot setting of the layer (docs/remake/mods.md §6.2, the slot scope: the set-up's value per slot,
-/// carried to a room's guests, in the identity and the checksum where it is not the default):
+/// The base game's rule plays the profile the set-up chose for the slot (<see cref="AiProfileQuery.Chosen"/>, core.game's slot
+/// setting <c>core.game.aiProfile</c>), else the level's. A mod's layer decides by the query, or by a slot setting of its own
+/// (docs/remake/mods.md §6.2, the slot scope: the set-up's value per slot, carried to a room's guests, in the identity and the
+/// checksum where it is not the default):
 /// </para>
 /// <code><![CDATA[
 /// [SlotImplementation]
-/// public sealed class ChosenProfile(IAiProfileRule below) : AiProfileLayer(below)
+/// public sealed class PharaohsBuild(IAiProfileRule below) : AiProfileLayer(below)
 /// {
-///     [SlotSetting("profile", Default = "", Description = "The AI profile a computer slot plays (empty: its level's)")]
-///     public IReadOnlyList<string> Chosen { get; set; } = Array.Empty<string>();
+///     [SlotSetting("builders", Default = false, ComputerOnly = true, Description = "Egyptian computers build first")]
+///     public IReadOnlyList<bool> Builders { get; set; } = Array.Empty<bool>();
 ///
-///     public override string Profile(in AiProfileQuery q) => Chosen[q.Slot] is { Length: > 0 } key ? key : base.Profile(q);
+///     // what the set-up chose stays; else an Egyptian computer of a slot with the switch on plays the mod's profile
+///     public override string Profile(in AiProfileQuery q) =>
+///         q.Chosen.Length == 0 && Builders[q.Slot] && q.Tribe == EgyptianTribe ? "pharaohs.builder" : base.Profile(q);
 /// }
 /// ]]></code>
 /// </summary>
@@ -50,35 +62,52 @@ public interface IAiProfileRule
 }
 
 /// <summary>
-/// core.game's <c>ai.profile</c> (<see cref="IAiProfileRule"/>): the level's profile (S 005abb60).
+/// core.game's <c>ai.profile</c> (<see cref="IAiProfileRule"/>): the profile the set-up chose for the slot
+/// (<see cref="AiProfileQuery.Chosen"/>), else the level's (S 005abb60). The choice is a remake addition: the original plays the
+/// level's always.
 /// </summary>
 [ModApi(Since = "0.4")]
 [SlotImplementation]
 public class CoreGameAiProfile : IAiProfileRule
 {
     /// <summary>
-    /// The level's profile.
+    /// The chosen profile, else the level's.
     /// </summary>
-    public virtual string Profile(in AiProfileQuery q) => q.LevelProfile;
+    public virtual string Profile(in AiProfileQuery q) => q.Chosen is { Length: > 0 } chosen ? chosen : q.LevelProfile;
 }
 
 public sealed partial class ComputerPlayerSystem
 {
     /// <summary>
-    /// The id of the AI profile the computer player of <paramref name="slot"/> plays at <paramref name="level"/>: the level's
-    /// (<see cref="AiLevels.ProfileId"/>, S 005abb60), or while a mod layers <c>ai.profile</c> (<see cref="IAiProfileRule"/>) its
-    /// answer, resolved by its key; a key no profile has plays the level's profile, and <paramref name="warn"/> hears of it.
+    /// <c>core.game.aiProfile</c>: the AI profile the match set-up chose for each slot, by slot index, as the key of an
+    /// <c>aiProfile</c> entry; empty, the default: none, the slot's level chooses (<see cref="ProfileFor"/>, <see cref="CoreGameAiProfile"/>).
+    /// The set-ups set it with a computer seat's difficulty (core.game's <c>AiDifficulties</c>; unlisted, so it stands in no slot
+    /// column): a level clears it, a profile that is no level and that the data offers (<see cref="AiProfileDef.Offered"/>, titled
+    /// by <see cref="AiProfileDef.Title"/>) sets it. A room carries the values to its guests, a save and a log keep them with the
+    /// set-up, and a world plays a stored value as it is, an unoffered profile too (a replay plays as recorded). A remake
+    /// addition (mod-surface.md A3): the original plays the level's profile always (S 005abb60).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [SlotSetting("aiProfile", Default = "", Entries = BaseKinds.AiProfile, ComputerOnly = true, Unlisted = true, Description = "AI profile")]
+    public IReadOnlyList<string> ChosenProfiles { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The id of the AI profile the computer player of <paramref name="slot"/> plays at <paramref name="level"/>: the profile the
+    /// set-up chose for the slot (<see cref="ChosenProfiles"/>), else the level's (<see cref="AiLevels.ProfileId"/>, S 005abb60), or
+    /// while a mod layers <c>ai.profile</c> (<see cref="IAiProfileRule"/>) its answer, resolved by its key; a key no profile has
+    /// plays the level's profile, and <paramref name="warn"/> hears of it.
     /// </summary>
     [ModApi(Since = "0.4")]
     public int ProfileFor(int slot, int level, Action<string>? warn = null)
     {
         var registry = World.Registry;
         int byLevel = registry is null ? 1 : AiLevels.ProfileId(registry, level);
+        string chosen = (uint)slot < (uint)ChosenProfiles.Count ? ChosenProfiles[slot] : "";
         var rule = World.Rules.Slot<IAiProfileRule>();
-        if (rule.IsBase || registry is null || !registry.TryGetKind(BaseKinds.AiProfile, out _)) return byLevel;
+        if (rule.IsBase && chosen.Length == 0 || registry is null || !registry.TryGetKind(BaseKinds.AiProfile, out _)) return byLevel;
         string levelKey = registry.TryGetById(BaseKinds.AiProfile, byLevel, out var levelEntry) ? levelEntry.Key : "";
         int tribe = PlayerTable.IsSlot(slot) && Players[slot].Tribe is { } t ? t.Id : -1;
-        string key = rule.Top.Profile(new AiProfileQuery(slot, level, tribe, Map.Info.MapType, levelKey));
+        string key = rule.Top.Profile(new AiProfileQuery(slot, level, tribe, Map.Info.MapType, levelKey) { Chosen = chosen });
         if (key == levelKey) return byLevel;
         if (registry.TryGet(BaseKinds.AiProfile, key, out var entry) && entry.Definition is AiProfileDef) return entry.Id;
         warn?.Invoke($"the computer player of slot {slot} was to play the AI profile '{key}', which no mod defines: it plays its level's ({levelKey})");

@@ -18,7 +18,6 @@ namespace Sadk.Tests.Mods;
 /// before the flag's, its look of the mine class and its layer of <c>selection.actions</c> take effect, and unloaded, the base
 /// game's are back and the mod unloads clean. The registries are process-wide, so the test runs alone (the harmony collection).
 /// </summary>
-[Collection("harmony")]
 public sealed class LookModTests : IDisposable
 {
     readonly ModTestKit kit = new();

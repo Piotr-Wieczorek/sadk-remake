@@ -168,20 +168,21 @@ public sealed partial class Building : MapEntity, IBuildingView
     bool IBuildingView.Upgrading => Upgrade.Active;
 
     /// <summary>
-    /// The render inputs announced last (<see cref="VillageSystem.AnnounceRenderInputs"/>), to announce only what changed:
-    /// presentation bookkeeping, neither saved nor hashed, so a loaded building announces its own again.
+    /// The render inputs the stream announced last (<see cref="VillageSystem.AnnounceRenderInputs"/>, docs/remake/mod-api.md
+    /// §5.3), to announce only what changed: presentation bookkeeping, neither saved nor hashed, so a loaded building announces
+    /// its own again; a new building's (<c>default</c>) holds the start, <see cref="BuildingRenderInputs.None"/>.
     /// </summary>
-    internal BuildingRenderInputs AnnouncedInputs { get; set; } = BuildingRenderInputs.None;
+    internal Sadk.Engine.Simulation.ReadModel.StreamSlot<BuildingRenderInputs> InputsSlot;
 
     /// <summary>
-    /// The site stock announced last (<see cref="SiteStockChanged"/>), bookkeeping as <see cref="AnnouncedInputs"/>.
+    /// The site stock announced last (<see cref="SiteStockChanged"/>), bookkeeping as <see cref="InputsSlot"/>.
     /// </summary>
     internal (RegistryEntry Good, int Count)[] AnnouncedSiteStock { get; set; } = [];
 
     /// <summary>
     /// The building waits in the village's marked list for the next announcement (<see cref="VillageSystem.MarkRenderInputs"/>),
     /// and it is compared after every tick (a site under construction, a headquarters): bookkeeping as
-    /// <see cref="AnnouncedInputs"/>.
+    /// <see cref="InputsSlot"/>.
     /// </summary>
     internal bool RenderMarked { get; set; }
 
@@ -217,7 +218,7 @@ public sealed partial class Building : MapEntity, IBuildingView
     {
         // the presentation makes the building again with its added event (a type change, a transfer, a load): its render
         // inputs and site stock are announced anew
-        AnnouncedInputs = BuildingRenderInputs.None;
+        InputsSlot = default;
         AnnouncedSiteStock = [];
         MarkRenderInputs();
         // a type change gives the workers another behaviour and production time

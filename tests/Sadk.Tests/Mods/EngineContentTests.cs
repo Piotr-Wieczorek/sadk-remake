@@ -12,7 +12,6 @@ namespace Sadk.Tests.Mods;
 /// to add a new tribe, you don't need the core.game mod per se"): a mod adds records without core.game, and core.game's
 /// own records come out as before.
 /// </summary>
-[Collection("harmony")]
 public sealed class EngineContentTests : IDisposable
 {
     readonly ModTestKit kit = new();

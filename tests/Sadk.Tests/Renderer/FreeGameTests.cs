@@ -38,7 +38,7 @@ public sealed class FreeGameTests
         {
             var s = setup.Slot(r);
             Assert.Equal(r, setup.StartOf(r));
-            Assert.Equal(r, s.Team);                                   // team = row index
+            Assert.Equal(r < Core.Game.Rendering.TeamEmblems.OriginalCount ? r : -1, s.Team);  // team = row index, none past the original's six rows
             Assert.Equal(Tribe("bavarians"), s.Tribe);                 // the combo's, or a computer's from the map (icicles: Bavarians)
             Assert.Equal(fromMap[r].Colour, s.Colour);                 // colours and levels stay the map's
             Assert.Equal(fromMap[r].AiLevel, s.AiLevel);
@@ -91,8 +91,12 @@ public sealed class FreeGameTests
     {
         if (!MatchKit.Available) return;
         var setup = OnMap("MP_4P_icicles");
-        // team: + 1, 6 becomes −1 (−1 .. 5)
-        for (int i = 0; i < 4; i++) setup.CycleTeam(2);
+        for (int r = 1; r < 4; r++) setup.SetType(r, 1);
+        // team: + 1, −1 once it reaches the rows that play (four: −1 .. 3, a team each)
+        Assert.Equal(4, setup.Occupied());
+        setup.CycleTeam(2);
+        Assert.Equal(3, setup.Slot(2).Team);
+        setup.CycleTeam(2);
         Assert.Equal(-1, setup.Slot(2).Team);
         setup.CycleTeam(2);
         Assert.Equal(0, setup.Slot(2).Team);
@@ -105,12 +109,14 @@ public sealed class FreeGameTests
         Assert.Equal(1, setup.StartOf(0));
         for (int i = 0; i < 3; i++) setup.CycleStart(0);
         Assert.Equal(0, setup.StartOf(0));
-        // type: 0 closes, 1..3 a computer of level 0..2; the start goes back to the row
+        // type: 0 closes, 1 a computer, whose difficulty is the row's own list; the start goes back to the row
         setup.CycleStart(3);
-        setup.SetType(3, 3);
-        Assert.Equal((SlotKind.Computer, 2, 3, 3), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.StartOf(3), setup.TypeEntry(3)));
         setup.SetType(3, 0);
-        Assert.Equal((SlotKind.Closed, 2, 0), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.TypeEntry(3)));
+        setup.SetType(3, 1);
+        setup.SetDifficulty(3, 2);
+        Assert.Equal((SlotKind.Computer, 2, 3, 1, 2), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.StartOf(3), setup.TypeEntry(3), setup.DifficultyEntry(3)));
+        setup.SetType(3, 0);
+        Assert.Equal((SlotKind.Closed, 2, 0, -1), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.TypeEntry(3), setup.DifficultyEntry(3)));
         setup.SetType(0, 0);                                           // row 0's first entry: the player
         Assert.Equal(SlotKind.LocalHuman, setup.Slot(0).Kind);
         // tribe: the entry's property name
@@ -150,7 +156,9 @@ public sealed class FreeGameTests
         if (!MatchKit.Available) return;
         var setup = OnMap("MP_4P_icicles");
         setup.SetType(1, 1);
-        setup.SetType(2, 2);
+        setup.SetDifficulty(1, 0);
+        setup.SetType(2, 1);
+        setup.SetDifficulty(2, 1);
         setup.SetType(3, 0);
         // rows 1 and 2 exchange their positions
         setup.CycleStart(1);
@@ -181,7 +189,8 @@ public sealed class FreeGameTests
     {
         if (!MatchKit.Available) return;
         var setup = OnMap("MP_4P_icicles");
-        setup.SetType(1, 3);
+        setup.SetType(1, 1);
+        setup.SetDifficulty(1, 2);
         setup.SetTribe(1, 2);
         setup.CycleTeam(1);
         setup.SetType(2, 0);
@@ -211,8 +220,62 @@ public sealed class FreeGameTests
         Assert.Equal(SlotKind.Closed, built.Slots[2].Kind);
     }
 
-    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    /// <summary>
+    /// The set-up's eight rows (core.game's <c>patches/free-game-rows.xml</c>, <see cref="FreeGameSetup.Rows"/>): a map offers the
+    /// rows of its start positions, two, six, seven or eight (MP_6P_ship_ahoi cut down or given two more); every row it offers can
+    /// be a computer that starts, a row past them is disabled and carries nothing into the match's set-up (a kind or a value set
+    /// on it); with eight the match's world is built with eight players and runs.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void AMapOffersTheRowsOfItsStartPositionsUpToEight(int starts)
+    {
+        if (!MatchKit.Available) return;
+        Assert.Equal(MatchSetup.SlotCount, FreeGameSetup.Rows);
+        Assert.Equal(FreeGameSetup.Rows, FreeGamePanel.RowNames.Count);
+        var map = MatchKit.Map("MP_6P_ship_ahoi");
+        var positions = map.Map.Info.StartPositions;
+        while (positions.Count > starts) positions.RemoveAt(positions.Count - 1);
+        // a seventh and eighth start beside the first and second
+        for (int i = 0; positions.Count < starts; i++) positions.Add(new Sadk.Formats.Map.Cell(positions[i].X + 6, positions[i].Y + 6));
+        var setup = new FreeGameSetup(MatchKit.Registry);
+        setup.SetMap(map.Ref.Path, map.Map);
+        Assert.Equal(Enumerable.Range(0, FreeGameSetup.Rows).Select(r => r < starts), Enumerable.Range(0, FreeGameSetup.Rows).Select(setup.InRange));
+        for (int r = 1; r < starts; r++) setup.SetType(r, 1);
+        // each row its own colour (the map's data may give two rows one)
+        for (int r = 0; r < starts; r++)
+            while (setup.Slot(r).Colour != r) setup.CycleColour(r);
+        // a row past the map's start positions takes no value and, made a computer's anyway, starts nobody
+        if (starts < FreeGameSetup.Rows)
+        {
+            setup.SetValue(starts, "core.game.aiProfile", "ai_strong");
+            Assert.Empty(setup.Slot(starts).Values);
+            setup.SetType(starts, 1);
+        }
+        Assert.True(setup.CanStart);
+        var slots = setup.Slots(activeOnly: true);
+        Assert.Equal(starts, slots.Count(s => s.Kind != SlotKind.Closed));
+        Assert.All(slots.Skip(starts), s => Assert.Equal(SlotKind.Closed, s.Kind));
+        Assert.All(slots.Skip(starts), s => Assert.Empty(s.Values));
+
+        // the start's intent builds that set-up
+        var p = IntentParams.Create<Core.Game.Rendering.MatchParams>(setup.ToIntent("core.mainmenu.main", activeOnly: true));
+        var built = MatchSetups.ForMap(map, MatchKit.Registry, p.Slots);
+        Assert.Equal(slots.Select(s => s.Kind), built.Slots.Select(s => s.Kind));
+        if (starts != FreeGameSetup.Rows) return;
+        // eight players: the world has them and runs
+        var world = MatchKit.Build(map, built);
+        Assert.Equal(8, Enumerable.Range(0, MatchSetup.SlotCount).Count(i => world.System<Core.Game.PlayerTable>()[i].Kind != SlotKind.Closed));
+        var host = MatchKit.Host(world);
+        int first = world.Tick;
+        host.Step(100);
+        Assert.Equal(first + 100, world.Tick);
+    }
+
+    static string Repo() => TestPaths.Repository;
 
     [Fact]
     public void TheStartResourcesOfferTheDiamondAsTheFourthLevel()
@@ -272,23 +335,25 @@ public sealed class FreeGameTests
     }
 
     /// <summary>
-    /// The remake's own: row 0's type offers the computer levels after the player; a computer plays the row, the match is
+    /// The remake's own: row 0's type offers the computer after the player; a computer plays the row, the match is
     /// watched as row 0's slot (its start position) with the map revealed whatever the fog option says, the option kept for
-    /// when the player takes the row back; another map keeps the choice.
+    /// when the player takes the row back; another map keeps the choice and its difficulty.
     /// </summary>
     [Fact]
     public void ARowZeroComputerIsWatchedWithTheMapRevealed()
     {
         if (!MatchKit.Available) return;
         var setup = OnMap("MP_4P_icicles");
-        Assert.Equal(["!CPU Easy", "!CPU Medium", "!CPU Hard"], setup.WatchEntries);
+        Assert.Equal([FreeGameSetup.AiEntry], setup.WatchEntries);
         Assert.False(setup.Watching);
+        Assert.False(setup.ShowsDifficulty(0));
         setup.FogOfWar = 0;
         setup.CycleStart(0);
         setup.CycleStart(0);
         setup.SetType(2, 0);                                           // row 2 closed: its start position is row 0's now
-        setup.SetType(0, 3);
-        Assert.Equal((SlotKind.Computer, 2, 3, true, true, 2), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0), setup.Watching, setup.RevealsMap, setup.StartOf(0)));
+        setup.SetType(0, 1);
+        setup.SetDifficulty(0, 2);
+        Assert.Equal((SlotKind.Computer, 2, 1, true, true, 2), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0), setup.Watching, setup.RevealsMap, setup.StartOf(0)));
         Assert.Equal(0, setup.FogOfWar);
         var intent = setup.ToIntent("core.mainmenu.main", activeOnly: true);
         Assert.Equal((2, true), (intent.Int("watch", -1), intent.Params["reveal"] is true));
@@ -298,7 +363,7 @@ public sealed class FreeGameTests
 
         var map = MatchKit.Map("MP_2P_steinfjord");
         setup.SetMap(map.Ref.Path, map.Map);
-        Assert.Equal((SlotKind.Computer, 2, 3), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0)));
+        Assert.Equal((SlotKind.Computer, 2, 1, 2), (setup.Slot(0).Kind, setup.Slot(0).AiLevel, setup.TypeEntry(0), setup.DifficultyEntry(0)));
 
         setup.SetType(0, 0);
         Assert.Equal((SlotKind.LocalHuman, 0, false, false), (setup.Slot(0).Kind, setup.TypeEntry(0), setup.Watching, setup.RevealsMap));

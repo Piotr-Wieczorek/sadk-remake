@@ -42,7 +42,6 @@ public sealed class MilitaryRegenerationTests(ITestOutputHelper output)
         return (world, life);
     }
 
-    [Heavy]
     [Fact]
     public void AModsLayerChangesThePeriodAndThePoints()
     {

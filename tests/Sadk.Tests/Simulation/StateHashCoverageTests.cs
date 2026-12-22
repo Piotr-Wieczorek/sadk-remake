@@ -56,10 +56,11 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^(Worker|Carrier|Constructor|Soldier|Building|Package|Ship)\.(RenderMarked|RenderWatched|InputsMarked|InputsWatched|WatchListed|CollectedIn|InputsCollectedIn)$"),
             "the marks of the render inputs and the collection they were taken in (presentation, sim-boundary.md \"The marks\")"),
         (new(@"^Building\.maxHitpoints$"), "the type's health, pinned between an upgrade's type change and its rescale (the original keeps it neither)"),
-        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample|LastInputs|PathCells|PathChangedSinceCollect)$"), "the motion output's (presentation)"),
+        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample|PathCells|PathWithoutCells\.Id|PathChangedSinceCollect)$"), "the motion output's (presentation)"),
         (new(@"^Ship\.LastSample$"), "the motion output's (presentation)"),
-        (new(@"^Building\.(AnnouncedInputs|AnnouncedSiteStock)$|^Package\.AnnouncedHolder$|^Ship\.AnnouncedInputs$|^ShipRoute\.AnnouncedServed$"),
+        (new(@"^Building\.AnnouncedSiteStock$|^Package\.AnnouncedHolder$|^ShipRoute\.AnnouncedServed$"),
             "the render inputs announced last (presentation)"),
+        (new(@"^(Worker|Carrier|Constructor|Soldier|Building|Ship)\.InputsSlot(\..*)?$"), "a change stream's last announced values (presentation, docs/remake/mod-api.md §5.3)"),
         (new(@"^Deposit\.(Announced|Watched)$|^Animal\.LastSample$"), "the growth course announced last and the motion output's (presentation)"),
         (new(@"\.Movement\.RenderDirty$"), "presentation; the load derives it from the interpolator"),
         (new(@"\.Movement\.LoadedWithoutTail$"), "a load-time marker: set by the load of one of the original's saves, cleared by its post-load before any tick"),
@@ -86,6 +87,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^AiPlayer\.Construction\.Streets\.(pathCells\[\]|plan\.)"), "the street construction's kept plan and path buffer: restarted before every use (AiStreetPlan.Restart; the original makes a new plan per call, S 005a9930), not saved"),
         (new(@"^AiPlayer\.Construction\.Building\.Search\.waterCost\.maxDepth$"), "the kept step cost's search depth, fixed when it is made"),
         (new(@"^AiPlayer\.NeedsArrangement\.(consumerSpans|holders)\[\]$"), "the need placement's kept buffers, cleared before every placement"),
+        (new(@"^AiPlayer\.schedule\.Alone$"), "the task schedule's cache, built from the profile and the slots' layers: whether the direct path runs"),
     };
 
     sealed class Probe(World world)
@@ -181,9 +183,12 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             return null;
         }
 
-        bool Moves(Func<object?> get, Action<object?> set, Type t, out bool threw)
+        // whether the hash moves with a field; a field it moved with on an earlier sample is not tried again (a try hashes the
+        // whole world twice)
+        bool Moves(string name, Func<object?> get, Action<object?> set, Type t, out bool threw)
         {
             threw = false;
+            if (Seen.GetValueOrDefault(name)) return true;
             var old = get();
             if (Changed(old, t) is not { } changed) return false;
             try
@@ -230,7 +235,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                 var value = f.GetValue(o);
                 if (Changed(value, ft) is not null || Nullable.GetUnderlyingType(ft) is not null)
                 {
-                    bool moved = Moves(() => f.GetValue(o), v => f.SetValue(o, v), ft, out bool threw);
+                    bool moved = Moves(name, () => f.GetValue(o), v => f.SetValue(o, v), ft, out bool threw);
                     if (threw) Throws.Add(name);
                     Note(name, moved);
                     continue;
@@ -251,7 +256,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                         for (int i = 0; i < Math.Min(a.Length, 4) && !moved; i++)
                         {
                             int k = i;
-                            moved = Moves(() => a.GetValue(k), v => a.SetValue(v, k), et, out bool threw);
+                            moved = Moves(name + "[]", () => a.GetValue(k), v => a.SetValue(v, k), et, out bool threw);
                             if (threw) Throws.Add(name + "[]");
                         }
                         Note(name + "[]", moved);
@@ -266,7 +271,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                     var et = ft.GetGenericArguments()[0];
                     if (Changed(l[0], et) is not null)
                     {
-                        bool moved = Moves(() => l[0], v => l[0] = v, et, out bool threw);
+                        bool moved = Moves(name + "[]", () => l[0], v => l[0] = v, et, out bool threw);
                         if (threw) Throws.Add(name + "[]");
                         Note(name + "[]", moved);
                         continue;
@@ -277,7 +282,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                     var key = d.Keys.Cast<object>().First();
                     if (Changed(d[key], kv[1]) is not null)
                     {
-                        bool moved = Moves(() => d[key], v => d[key] = v, kv[1], out bool threw);
+                        bool moved = Moves(name + "{}", () => d[key], v => d[key] = v, kv[1], out bool threw);
                         if (threw) Throws.Add(name + "{}");
                         Note(name + "{}", moved);
                     }

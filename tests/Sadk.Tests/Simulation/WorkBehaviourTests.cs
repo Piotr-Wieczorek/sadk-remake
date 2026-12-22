@@ -64,11 +64,12 @@ public sealed class WorkBehaviourTests
         Assert.True(village.TraitsOf(tower).Scholar);
         var mine = new BuildingDef { Name = "mine", Size = 8 };
         Assert.IsType<ProducingWork>(village.WorkOf(mine));
-        // a mod's names are recorded, every name with the mod that supplies it, and survive the identity's binary form
+        // a mod's names are recorded, every name with the mod that supplies it, and survive the identity's binary form; a name
+        // core.game alone registers is not recorded
         var record = c.Named.Record!;
         Assert.Contains(("workBehaviour:test.neverWorks", $"test:{typeof(NeverWorks).FullName}"), record);
         Assert.Contains(("workBehaviour:work.idling", $"test:{typeof(TestIdling).FullName}"), record);
-        Assert.Contains(("workBehaviour:work.mining", $"core.game:{typeof(MiningWork).FullName}"), record);
+        Assert.DoesNotContain(record, r => r.Name == "workBehaviour:work.mining");
         var identity = MatchIdentity.Of(c, null);
         var w = new SimBinaryWriter();
         identity.Write(w);

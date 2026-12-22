@@ -149,13 +149,13 @@ public sealed partial class NetSession
                     Stalled("!NetworkBasics/MessageHangingServerWaitingOnAllClients", Array.Empty<int>(), n);
                     return false;
                 }
-                var missing = new List<int>();
+                List<int>? missing = null;
                 for (int i = 0; i < description.Slots.Length; i++)
                 {
                     uint id = description.Slots[i].PlayerId;
-                    if (id != NetIds.None && !package.HasPlayer(id)) missing.Add(i);
+                    if (id != NetIds.None && !package.HasPlayer(id)) (missing ??= new()).Add(i);
                 }
-                if (missing.Count > 0)
+                if (missing is not null)
                 {
                     Stalled("!NetworkBasics/MessageHangingHostWaitingForUser", missing, n);
                     return false;
@@ -212,7 +212,7 @@ public sealed partial class NetSession
         {
             var package = toExecute.Find(tick.NetTick - 2);
             if (package is null) return;
-            var r = new SimBinaryReader(package.Events());
+            var r = package.OpenEvents();
             while (!r.AtEnd)
             {
                 NetEvent e;
@@ -364,10 +364,15 @@ public sealed partial class NetSession
         AddOutgoing(new UserChecksumEvent(tick, checksum.Value, options.Guid));
     }
 
+    // Under the session lock. Keep the package unchanged if encoding fails.
+    readonly SimBinaryWriter outgoingEvent = new();
+
     void AddOutgoing(NetEvent e)
     {
         StampSender(e);
-        outgoing.AddEvent(codec.Encode(e));
+        outgoingEvent.Clear();
+        codec.Write(outgoingEvent, e);
+        outgoing.AddEvent(outgoingEvent.Written);
     }
 
     /// <summary>
@@ -384,9 +389,8 @@ public sealed partial class NetSession
             return;
         }
         data = AdmitBlock(slot, data);
-        // the newest package of each slot: a resync's player sends from the one after it (docs/remake/multiplayer.md §5)
-        if (collected.AddReceived(data, from) && TickPackage.IsPackage(data, out int tick))
-            lastBlock[slot] = Math.Max(tick, lastBlock.GetValueOrDefault(slot, int.MinValue));
+        // whose blocks came under the net id: a player who comes back has its blocks under its new one (RebindBlocks)
+        if (collected.AddReceived(data, from)) blockSlots[from] = slot;
     }
 
     /// <summary>

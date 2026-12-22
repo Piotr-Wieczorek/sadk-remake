@@ -84,14 +84,35 @@ public sealed class MessageOverlay : Overlay
 }
 
 /// <summary>
-/// A box of the engine's own in the middle of the screen: a heading, a text and a row of buttons, in the game's dialog look.
+/// A box of the engine's own in the middle of the screen: a heading, a text and a row of buttons, in the game's dialog look. A
+/// text taller than most of the screen scrolls, so the buttons are always there.
 /// </summary>
 public sealed partial class EngineBox : CenterContainer
 {
     readonly Label text = new()
     {
-        AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(560, 0),
+        AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(TextWidth, 0),
     };
+
+    readonly ScrollContainer scroll = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+
+    // the text's width in pixels, and the share of the screen's height it takes before it scrolls
+    const float TextWidth = 560, TallestText = 0.65f;
+
+    public override void _Ready()
+    {
+        text.MinimumSizeChanged += Fit;
+        Resized += Fit;
+        Fit();
+    }
+
+    // the text's own height as long as the screen has room for it
+    void Fit()
+    {
+        var needs = text.GetCombinedMinimumSize();
+        bool scrolls = needs.Y > Size.Y * TallestText;
+        scroll.CustomMinimumSize = new Vector2(needs.X + (scrolls ? scroll.GetVScrollBar().GetCombinedMinimumSize().X : 0), scrolls ? Size.Y * TallestText : needs.Y);
+    }
 
     /// <summary>
     /// The row under the text.
@@ -106,7 +127,8 @@ public sealed partial class EngineBox : CenterContainer
         var column = new VBoxContainer { ThemeTypeVariation = ThemeVariations.ScreenColumn };
         if (title.Length > 0) column.AddChild(UiFonts.Style(new Label { Text = title, HorizontalAlignment = HorizontalAlignment.Center }, GaramondRole.Head));
         box.text.Text = text;
-        column.AddChild(box.text);
+        box.scroll.AddChild(box.text);
+        column.AddChild(box.scroll);
         column.AddChild(box.Buttons);
         panel.AddChild(column);
         box.AddChild(panel);

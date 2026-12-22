@@ -116,7 +116,6 @@ public sealed class SavedFieldsTests
         Assert.Equal(3, back.PerBuilding[new EntityId(77)]);
         Assert.Same(counter.Last, back.Last);
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
-        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("savedCounter"));
     }
 }

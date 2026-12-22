@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.AI;
 using Core.Game.Map;
 using Core.Game.Military;
@@ -62,7 +63,10 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 
     public VillageSystem Village => World.System<VillageSystem>();
 
-    public PlayerTable Players => World.System<PlayerTable>();
+    public PlayerTable Players => playerTable ??= World.System<PlayerTable>();
+
+    // held: the update asks it for every slot each tick (a world's systems are fixed)
+    PlayerTable? playerTable;
 
     public MilitaryConfigDef? MilitaryConfig => World.TryGetSystem<VillageSystem>(out var v) ? v.MilitaryConfig : null;
 
@@ -196,6 +200,8 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 /// The computer players' side of the harbours (<c>AIPlayers_NotifyHarborAdded</c> / <c>Removed</c>): the navy calls the first
 /// system in tick order that implements it when a flag is linked to its harbour and when that link goes.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("navy.ai")]
 public interface INavyAi
 {
     /// <summary>
@@ -211,8 +217,10 @@ public interface INavyAi
 
 /// <summary>
 /// The computer players' side of the village (<c>AIPlayers_NotifyBuildingAdded</c> / <c>Removed</c>): the village calls the
-/// first system in tick order that implements it at the end of a building's constructor and in its destructor.
+/// service <c>village.ai</c> at the end of a building's constructor and in its destructor.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("village.ai")]
 public interface IVillageAi
 {
     /// <summary>

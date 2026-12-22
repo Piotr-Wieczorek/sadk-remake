@@ -17,7 +17,7 @@ public sealed class WorldPointer
 {
     readonly Node owner;
     readonly MapRenderer renderer;
-    readonly ISimHost host;
+    readonly IMatchHost host;
     // the world's mod set, whose placement classes' looks (PlotLooks) give the cursor's icon
     readonly NamedImplementations? named;
     readonly WatchedAnswer<StreetCursor, StreetCursorAnswer> streetCursor = new();
@@ -36,12 +36,12 @@ public sealed class WorldPointer
     /// <param name="match">the game's current match (pause, cinematic screen)</param>
     /// <param name="local">the local player</param>
     /// <param name="flags">the local player's construction flags of a cell</param>
-    public WorldPointer(Node owner, MapRenderer renderer, ISimHost host, CurrentMatch match, int local, Func<MapPos, uint> flags)
+    public WorldPointer(Node owner, MapRenderer renderer, IMatchHost host, CurrentMatch match, int local, Func<MapPos, uint> flags)
     {
         this.owner = owner;
         this.renderer = renderer;
         this.host = host;
-        named = (host as SimHost)?.Named;
+        named = host.Named;
         this.match = match;
         this.local = local;
         this.flags = flags;
@@ -143,7 +143,8 @@ public sealed class WorldPointer
 
     /// <summary>
     /// The world hover tooltip's probe (<see cref="WorldTooltip"/>): <c>UpdateHoverTooltipIfCellVisible</c> S 005efd60: no
-    /// cinematic, the cursor cell in the map and explored by the local player; then the settler and the building the mouse ray
+    /// cinematic, the cursor cell in the map and explored by the local player (as the map's exploration source shows it,
+    /// <see cref="FogOfWar.IExplorationSource"/>); then the settler and the building the mouse ray
     /// hits and the cell's flag, building and sign (<see cref="HoverTipRules"/>).
     /// </summary>
     public HoverTip? Probe()
@@ -152,7 +153,7 @@ public sealed class WorldPointer
         // nMenu::Game::Update S 005efea0 returns before the tooltip while the game is paused: the tip stays as it was
         // [TODO] S 005efd60 / S 005efea0: the cursor's visibility, the local player's active flag, the system state 3, a focus
         // dialog updated this frame and menu screen slot 1 are not tested
-        if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !map.IsExplored(hovered, local))
+        if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !Explored(hovered))
         {
             hover.Dispose();
             return null;
@@ -172,6 +173,9 @@ public sealed class WorldPointer
     // whether the building layer draws a building, as the hover answer's pick asks it: one delegate for every frame (a lambda
     // over a local would make its closure where Probe begins)
     Func<EntityId, bool>? buildingDrawn;
+
+    // the local player's exploration as the map's exploration source shows it (every cell without one)
+    bool Explored(MapPos cell) => renderer.Services.Get<FogOfWar.IExplorationSource>()?.IsExplored(cell.X, cell.Y) ?? true;
 
     bool BuildingDrawn(EntityId id) => renderer.Services.Get<Buildings.IBuildingPlaces>()?.Node(id.Value) is not null;
 

@@ -49,9 +49,25 @@ static partial class ShaderSources
             var target = m.Groups[1].Value;
             var resolved = target.StartsWith("vfs://", StringComparison.Ordinal)
                 ? target["vfs://".Length..]
-                : Path.GetFullPath(Path.Combine("/", dir, target)).Replace('\\', '/').TrimStart('/');
+                : Normalize(dir + "/" + target);
             return Expand(resolved, seen);
         });
+    }
+
+    /// <summary>
+    /// A logical path with its <c>.</c> and <c>..</c> parts resolved, by text alone: a logical path is no path of the
+    /// machine's file system (on Windows a rooted path gets a drive letter).
+    /// </summary>
+    static string Normalize(string logical)
+    {
+        var parts = new List<string>();
+        foreach (var part in logical.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".") continue;
+            if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
+            parts.Add(part);
+        }
+        return string.Join('/', parts);
     }
 
     /// <summary>

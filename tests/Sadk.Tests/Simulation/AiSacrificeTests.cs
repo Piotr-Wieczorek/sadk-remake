@@ -27,10 +27,11 @@ public sealed class AiSacrificeTests
         public SacrificeDef Def(string key) => (SacrificeDef)World.Registry!.Get(BaseKinds.Sacrifice, key).Definition;
     }
 
-    static Setup? Open()
+    static Setup? Open(params Type[] mod)
     {
         if (!MatchKit.Available) return null;
-        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var catalog = mod.Length == 0 ? null : MatchKit.Catalog(SimulationSource.Of("test", mod));
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"), catalog: catalog);
         world.TakeEvents();
         var ai = world.ComputerPlayer(1);
         Assert.NotNull(ai);
@@ -202,6 +203,53 @@ public sealed class AiSacrificeTests
         var running = Assert.Single(s.Sacrifices.RunningOf(s.Ai.Slot));
         Assert.Equal(pause, running.Definition.Id);
         Assert.Equal(0, running.Target);
+    }
+
+    /// <summary>
+    /// <c>sacrifice.targets</c> layered by a mod (mod-surface.md A14): the base policy's candidates are the players the rule
+    /// allows (<see cref="AiSacrificeState.MayAimAt"/>), so the computer player aims where the start accepts. A rule that aims a
+    /// sacrifice for enemies at its owner makes the owner the one candidate and the start's target; a rule that allows nobody
+    /// leaves the sacrifice unusable (no player it may be aimed at) and draws no number for a target.
+    /// </summary>
+    [Fact]
+    public void AModsTargetRuleDecidesWhomTheComputerPlayerAimsAt()
+    {
+        if (Open(typeof(SimTestTypes.SacrificesAtTheOwner)) is not { } s) return;
+        Assert.NotNull(s.Sacrifices.TargetRule);
+        int pause = s.Id("sacrifice_workerPause");
+        var def = s.Def("sacrifice_workerPause");
+        Assert.Equal(SacrificeCategory.Economic, def.Category);
+        s.State.Refresh();
+        Assert.True(s.State.CanUse(pause));
+        Assert.True(s.State.MayAimAt(def, s.Ai.Slot));
+        Assert.False(s.State.MayAimAt(def, 0));
+        var candidates = new List<int>();
+        AiSacrificePolicy.OriginalTargetCandidates(s.State, def, candidates);
+        Assert.Equal(new[] { s.Ai.Slot }, candidates);
+        Order(s, pause);
+        s.State.Refresh();
+        s.Manager.StartReady();
+        Assert.Equal(VillageSacrifice.Running, s.Flame.Sacrifice.State);
+        Assert.Equal(s.Ai.Slot, Assert.Single(s.Sacrifices.RunningOf(s.Ai.Slot)).Target);
+
+        if (Open(typeof(SimTestTypes.NoSacrificeTargets)) is not { } none) return;
+        var noneDef = none.Def("sacrifice_workerPause");
+        none.State.Refresh();
+        Assert.False(none.State.HasTarget(noneDef));
+        Assert.False(none.State.CanUse(pause));
+        candidates.Clear();
+        AiSacrificePolicy.OriginalTargetCandidates(none.State, noneDef, candidates);
+        Assert.Empty(candidates);
+        long draws = none.World.Random.Draws;
+        Assert.Equal(-1, none.State.PickTarget(pause));
+        Assert.Equal(draws, none.World.Random.Draws);
+
+        // the base game alone: the enemy, as the original's
+        if (Open() is not { } plain) return;
+        plain.State.Refresh();
+        candidates.Clear();
+        AiSacrificePolicy.OriginalTargetCandidates(plain.State, plain.Def("sacrifice_workerPause"), candidates);
+        Assert.Equal(new[] { 0 }, candidates);
     }
 
     static void Order(Setup s, int id)

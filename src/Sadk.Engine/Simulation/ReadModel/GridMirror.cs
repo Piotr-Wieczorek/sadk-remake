@@ -20,6 +20,10 @@ namespace Sadk.Engine.Simulation.ReadModel;
 /// A plane of a per-player grid that is all zero when the copy is made (a slot no one plays, a player who has not explored)
 /// is not held: it reads as zeros, from one buffer the mirror shares, until the first patch for it makes it.
 /// </para>
+/// <para>
+/// The copy is made and patched by the tick driver alone, through the <see cref="GridMirrorControl"/> it holds (docs/remake/mod-api.md
+/// §5.2): a reader given the mirror reads it and cannot write it.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed class GridMirror : IMapView
@@ -62,7 +66,7 @@ public sealed class GridMirror : IMapView
     /// <summary>
     /// A copy of every grid of <paramref name="grids"/> as the live world holds it: on the thread that holds the world.
     /// </summary>
-    public GridMirror(IWorldView live, IEnumerable<PublishedGrid> grids)
+    internal GridMirror(IWorldView live, IEnumerable<PublishedGrid> grids)
     {
         if (live.Map is { } map)
         {
@@ -107,7 +111,7 @@ public sealed class GridMirror : IMapView
     /// Takes a record's patches, in their order: each rectangle's values into the copy. On the main thread, as it takes the
     /// records.
     /// </summary>
-    public void Apply(ReadOnlySpan<GridPatch> patches)
+    internal void Apply(ReadOnlySpan<GridPatch> patches)
     {
         foreach (var patch in patches)
         {
@@ -239,4 +243,28 @@ public sealed class GridMirror : IMapView
             kindObjects[kind.Name] = m = Find(MapLayer.ObjectsOf(kind)) is { Grid.ElementBytes: 8 } found ? found : null;
         return m is null ? EntityId.None : Of<EntityId>(m)[i];
     }
+}
+
+/// <summary>
+/// The writing side of a <see cref="GridMirror"/> (docs/remake/mod-api.md §5.2): the tick driver makes the copy through it and
+/// applies the records' grid patches to it; what it hands the presentation is <see cref="Mirror"/>, read only. The driver's
+/// wiring, as <see cref="ShownWorldControl"/>: reachable, not on the supported surface.
+/// </summary>
+public sealed class GridMirrorControl
+{
+    /// <summary>
+    /// A copy of every grid of <paramref name="grids"/> as the live world holds it (<see cref="GridMirror"/>): on the thread that
+    /// holds the world.
+    /// </summary>
+    public GridMirrorControl(IWorldView live, IEnumerable<PublishedGrid> grids) => Mirror = new GridMirror(live, grids);
+
+    /// <summary>
+    /// The copy, for its readers.
+    /// </summary>
+    public GridMirror Mirror { get; }
+
+    /// <summary>
+    /// Takes a record's patches into the copy, in their order: on the main thread, as it takes the records.
+    /// </summary>
+    public void Apply(ReadOnlySpan<GridPatch> patches) => Mirror.Apply(patches);
 }

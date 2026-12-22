@@ -6,9 +6,5 @@
     <RootNamespace>Hill</RootNamespace>
     <ModUsesGodot>false</ModUsesGodot>
   </PropertyGroup>
-  <Import Project="../Mod.props" />
-  <ItemGroup>
-    <!-- core.game's contracts and operations, built against core.game's simulation, which the game loads itself -->
-    <ProjectReference Include="../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
-  </ItemGroup>
+  <Import Project="../../Sdk/Mod.props" />
 </Project>

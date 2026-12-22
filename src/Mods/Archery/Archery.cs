@@ -221,3 +221,21 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
         w.Int32(Kills);
     }
 }
+
+/// <summary>
+/// The wounds of a save made before 0.4, which one system kept for all settlers (the section <c>archery.wounds</c>: the count,
+/// then each settler's id and damage).
+/// </summary>
+public sealed class WoundsBefore04 : ISaveUpgrade
+{
+    public void Upgrade(SaveLoad load)
+    {
+        if (load.Former("archery.wounds") is not { } r) return;
+        for (int n = r.Int32(); n > 0; n--)
+        {
+            var settler = new EntityId(r.Int64());
+            int taken = r.Int32();
+            if (load.World.Components.Ensure<Wounds>(settler, WoundsType.Name) is { } wounds) wounds.Taken = taken;
+        }
+    }
+}

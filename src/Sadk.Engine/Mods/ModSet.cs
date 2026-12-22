@@ -55,6 +55,13 @@ public sealed class ModHost
     public Action<ServiceContainer>? ProvideServices { get; init; }
 
     /// <summary>
+    /// The settings sections of the run (the game's <c>EngineOptions.Sections</c>), where a mod registers its own
+    /// (<see cref="ModContext.AddSettingsSection"/>) for the options to show and the settings file to keep; null in a run
+    /// without them (the mods' sections then stand in a registry of the set's own).
+    /// </summary>
+    public Settings.SettingsSections? SettingsSections { get; init; }
+
+    /// <summary>
     /// The game's texts (docs/remake/assets.md §8), handed to every mod's context; the host reads the tables again after
     /// the set is loaded or unloaded, since the mods' layers hold tables of their own.
     /// </summary>
@@ -274,7 +281,14 @@ public sealed partial class ModSet : IModObjects
     {
         this.host = host;
         Registries = host.Registries ?? RegistrySet.Current;
+        Sections = host.SettingsSections ?? new Settings.SettingsSections();
     }
+
+    /// <summary>
+    /// Where the set's mods register their settings sections (<see cref="ModContext.AddSettingsSection"/>): the host's
+    /// (<see cref="ModHost.SettingsSections"/>), else one of the set's own. A mod's sections go when the set is unloaded.
+    /// </summary>
+    public Settings.SettingsSections Sections { get; }
 
     /// <summary>
     /// The set's open registries (mods.md §14.5): what its mods registered by <c>ModContext.Register</c> and by attribute
@@ -353,6 +367,7 @@ public sealed partial class ModSet : IModObjects
                 Registries = Registries,
                 Services = Services,
                 MapScripts = MapScripts,
+                SettingsSections = Sections,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);

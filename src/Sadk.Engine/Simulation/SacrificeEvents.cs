@@ -125,11 +125,33 @@ public sealed record RunningSacrificeInfo(EntityId Id, EntityId Building, int Ow
     float Progress, int RemainingTicks);
 
 /// <summary>
+/// The four checks of a sacrifice building (quests-sacrifices-stats.md §3.2), each a rule of core.game
+/// (<see cref="ISacrificesView.RefusalText"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public enum SacrificeCheck : byte
+{
+    /// <summary><c>VillageSacrifice::CheckCanOrder</c> S 00561240, the rule <c>sacrifice.order</c>.</summary>
+    Order,
+
+    /// <summary><c>VillageSacrifice::CheckCanStart</c> S 00560f20, the rule <c>sacrifice.start</c>.</summary>
+    Start,
+
+    /// <summary><c>VillageSacrifice::GetAbortOrCancelBlockReason</c> S 00560ed0, the rule <c>sacrifice.abort</c>.</summary>
+    Abort,
+
+    /// <summary><c>VillageSacrifice::GetResearchState</c> S 005610c0, the rule <c>sacrifice.research</c>.</summary>
+    Research,
+}
+
+/// <summary>
 /// What the presentation and the panels read of the sacrifices (sim-boundary.md §6.1): the running sacrifices, the
 /// cool-downs and the research of a player, the modifier tables, and the state of a sacrifice building with the check codes
 /// of its buttons (quests-sacrifices-stats.md §3.2; ingame-ui.md §3.8.9). Valid between two advances of the tick driver.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(SacrificeState), typeof(SacrificeEffectApplied))]
+[ReadModel.Asked]
 public interface ISacrificesView
 {
     /// <summary>
@@ -203,6 +225,15 @@ public interface ISacrificesView
     /// 0 can be started.
     /// </summary>
     int ResearchState(EntityId building, RegistryEntry definition);
+
+    /// <summary>
+    /// The text key of a refusal of a mod's own (a code above 100) that the check's rule names (core.game's
+    /// <c>sacrifice.order</c>, <c>sacrifice.start</c>, <c>sacrifice.abort</c>, <c>sacrifice.research</c>): what the commands
+    /// refuse with (<see cref="CommandResult.Text"/>) and what the interface shows for the code. Null for the original's codes
+    /// (their texts are the layouts') and for a code the rule names no text for.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    string? RefusalText(SacrificeCheck check, int code) => null;
 
     /// <summary>
     /// The modifier table of a player (<c>SacrificeModifiers</c>, properties-data.md §3.9): <c>effective[type]</c> for the factor

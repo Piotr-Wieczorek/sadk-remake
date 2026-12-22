@@ -127,6 +127,12 @@ public sealed partial class VillageSystem
 
     internal int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
 
+    // the breeding test's fallback (ResourceSystem.BreedingAllowedAt): the animals of the type the building breeds (its
+    // producedSettler when that is an animal) with their home in its anchor's block; 0 when it breeds none
+    internal int BredInBlock(Building b) =>
+        ResourceSys is { } r && b.Definition.Production.ProducedSettler?.Entry is { Definition: AnimalDef } bred
+            ? r.AnimalsInBlock(b.Cell, bred) : 0;
+
     /// <summary>
     /// <c>NVillage::Production::ProducesGoods</c> S 00565550: product slot 0 is set and the type is not a catapult (whose slot 0
     /// is its ammunition).

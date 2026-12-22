@@ -27,7 +27,7 @@ internal sealed class BuildingFlag
             n.FlagMesh = n.FlagTexture = -1;
             return;
         }
-        int meshIndex = BuildingRules.FlagMesh(state), texIndex = BuildingRules.FlagTexture(state);
+        int meshIndex = BuildingRules.FlagMesh(state, visuals.Looks), texIndex = BuildingRules.FlagTexture(state);
         if (holder is null)
         {
             if (visual.FlagBone is { } bone && parts.Skeleton is { } sk)

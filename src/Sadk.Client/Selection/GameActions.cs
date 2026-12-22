@@ -122,6 +122,22 @@ public sealed record SelectionAction(string Name)
     /// </summary>
     public string? FailureText(IReadOnlyDictionary<string, string> failureTexts, int code) =>
         failureTexts.TryGetValue($"{Name}_{code}", out var t) ? t : null;
+
+    /// <summary>
+    /// The text key of a failure code the layout's texts lack (a code of a mod's own check, as a sacrifice rule's layer names
+    /// its text: <see cref="Sadk.Engine.Simulation.ISacrificesView.RefusalText"/>), asked with the availability on the thread
+    /// that holds the world; null for none. The button's tooltip takes the layout's text first (<see cref="FailureText"/>).
+    /// </summary>
+    [ReadsWorld]
+    [ModApi(Since = "0.4")]
+    public Func<MenuSelection, int, string?>? FailureOf { get; init; }
+
+    /// <summary>
+    /// <see cref="FailureOf"/> for the selection and an unavailable action's code.
+    /// </summary>
+    [ReadsWorld]
+    [ModApi(Since = "0.4")]
+    public string? FailureFor(MenuSelection selection, int code) => FailureOf?.Invoke(selection, code);
 }
 
 /// <summary>
@@ -293,9 +309,15 @@ public static class GameActions
         Action(SacrificeAbortResearch, 21, "!SACRIFICE ABORT RESEARCH", (7, 6), red: true, confirm: true) with
             { Availability = s => SacrificeAvailability(s, 21), Command = s => new AbortSacrificeResearch(s.Target.Id.Value) },
         Action(SacrificeStart, 22, "!SACRIFICE START", (8, 5), red: false, confirm: false) with
-            { Availability = s => SacrificeAvailability(s, 22), Run = StartSacrifice },
+            {
+                Availability = s => SacrificeAvailability(s, 22), Run = StartSacrifice,
+                FailureOf = static (s, _) => s.Answer(static s => new SacrificeActions(s.Target.Id)).StartText,
+            },
         Action(SacrificeAbortSacrifice, 23, "!SACRIFICE ABORT", (8, 6), red: true, confirm: true) with
-            { Availability = s => SacrificeAvailability(s, 23), Command = s => new AbortSacrifice(s.Target.Id.Value) },
+            {
+                Availability = s => SacrificeAvailability(s, 23), Command = s => new AbortSacrifice(s.Target.Id.Value),
+                FailureOf = static (s, _) => s.Answer(static s => new SacrificeActions(s.Target.Id)).AbortText,
+            },
         Action(ProductionPause, 24, "!PRODUCTION PAUSE", (6, 1), red: false, confirm: false) with { Command = s => new ToggleProduction(s.Target.Id.Value) },
         Action(ProductionResume, 25, "!PRODUCTION RESUME", (5, 1), red: false, confirm: false) with { Command = s => new ToggleProduction(s.Target.Id.Value) },
         // the catapult's pause and resume: their availability is not built (unavailable, code −1); ExecuteAction sends the
@@ -465,7 +487,9 @@ public static class GameActions
     /// <summary>
     /// <c>ActionButton::RefreshAvailability</c> S 00623da0 for the sacrifice actions (game-commands.md §5.1): 21 while the owner's
     /// research runs (S 005611b0; code 1 otherwise), 22 when <c>CheckCanStart</c> is 0 (its code otherwise), 23 when
-    /// <c>GetAbortOrCancelBlockReason</c> is 0 (its code otherwise).
+    /// <c>GetAbortOrCancelBlockReason</c> is 0 (its code otherwise). A code of a mod's layer has the text its rule names as
+    /// the failure text (<see cref="SelectionAction.FailureOf"/>, <see cref="SacrificeActionCodes.StartText"/>), the one the
+    /// command refuses with.
     /// </summary>
     static (bool Available, int Code) SacrificeAvailability(MenuSelection s, int action)
     {

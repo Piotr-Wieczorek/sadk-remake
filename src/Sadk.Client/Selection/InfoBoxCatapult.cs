@@ -152,6 +152,15 @@ public sealed class CatapultBoxPart : InfoBoxPart<CatapultShown>
     /// </summary>
     public EntityId PreviewTarget => previewTarget;
 
+    internal override bool ShowsAgain => Content is not null;
+
+    // no cached target: the layout's picture until the refresh draws the new one
+    internal override void Reopened()
+    {
+        previewTarget = EntityId.None;
+        if (targetPicture is not null && View?.Member("target") is UiNode { ShapeNode: { } shape }) InfoBoxView.SetShapeTexture(shape, targetPicture);
+    }
+
     // InfoBoxCatapult::Update S 006329f0
     public override void Refresh()
     {

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Settings;
 
 namespace Sadk.Presentation.Rendering;
 
@@ -171,7 +172,7 @@ public sealed partial class OrbitCamera : Node
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // a release the interface took (the focus moved on meanwhile) ends the hold as well
-        held.RemoveWhere(a => !Input.IsActionPressed(a));
+        held.RemoveWhere(static a => !Input.IsActionPressed(InputActions.Name(a)));
         var move = new Vector3(Axis(CameraActions.Left, CameraActions.Right), 0, Axis(CameraActions.Forward, CameraActions.Back));
         // turning right takes the eye round to the +x side, as the match camera's Delete does (CameraRules.TurnDelete: the yaw
         // to +1.5); turning left the other way, as its Insert
@@ -197,8 +198,8 @@ public sealed partial class OrbitCamera : Node
         if (Takes is { } takes && !takes(e)) return;
         foreach (var a in HoldActions)
         {
-            if (e.IsActionPressed(a)) held.Add(a);
-            else if (e.IsActionReleased(a)) held.Remove(a);
+            if (e.IsActionPressed(InputActions.Name(a))) held.Add(a);
+            else if (e.IsActionReleased(InputActions.Name(a))) held.Remove(a);
         }
         if (e is InputEventMouseMotion mm)
         {
@@ -209,8 +210,8 @@ public sealed partial class OrbitCamera : Node
                 Tilt(mm.Relative.Y * 0.006f);
             }
         }
-        else if (e.IsActionPressed(CameraActions.ZoomIn)) { Distance = MathF.Max(Distance * 0.88f, MinDistance); Apply(); }
-        else if (e.IsActionPressed(CameraActions.ZoomOut)) { Distance = MathF.Min(Distance * 1.12f, MaxDistance); Apply(); }
-        else if (e.IsActionPressed(CameraActions.ResetOrientation)) ResetOrientation();
+        else if (e.IsActionPressed(InputActions.Name(CameraActions.ZoomIn))) { Distance = MathF.Max(Distance * 0.88f, MinDistance); Apply(); }
+        else if (e.IsActionPressed(InputActions.Name(CameraActions.ZoomOut))) { Distance = MathF.Min(Distance * 1.12f, MaxDistance); Apply(); }
+        else if (e.IsActionPressed(InputActions.Name(CameraActions.ResetOrientation))) ResetOrientation();
     }
 }

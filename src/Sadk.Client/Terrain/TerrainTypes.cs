@@ -47,6 +47,10 @@ public sealed record TerrainType(int Id, string Name, string Solid, string Blend
 /// <see cref="Resolve"/>); the numbers are the drawing's own and are never stored. Two entries of one number or one name replace each
 /// other, the later kept.
 /// </para>
+/// <para>
+/// <c>&lt;Default type&gt;</c> names the type that draws a pattern whose type has no entry (a mod's texture whose look its mod
+/// does not give, a number the table lacks), reported once per pattern by the terrain; without it such a pattern is not drawn.
+/// </para>
 /// </summary>
 public sealed class TerrainTypes
 {
@@ -67,6 +71,11 @@ public sealed class TerrainTypes
     /// Entries that could not be read, each with the reason.
     /// </summary>
     public List<string> Problems { get; } = new();
+
+    /// <summary>
+    /// The type that draws a pattern whose type has no entry (<c>&lt;Default type&gt;</c>), or null.
+    /// </summary>
+    public TerrainType? Default { get; private set; }
 
     /// <summary>
     /// The table of a document; null gives an empty table with the problem named.
@@ -116,6 +125,12 @@ public sealed class TerrainTypes
             }
             t.Add(Entry(e, next++, name, named: true, t.Problems));
         }
+        if (doc.Root.Elements("Default").LastOrDefault() is { } d)
+        {
+            var type = (string?)d.Attribute("type") ?? "";
+            t.Default = t.NumberOf(type) is { } n ? t.byId.GetValueOrDefault(n) : null;
+            if (t.Default is null) t.Problems.Add($"{Path}: <Default type=\"{type}\"> names no type: a pattern without its type is not drawn");
+        }
         return t;
     }
 
@@ -132,9 +147,14 @@ public sealed class TerrainTypes
             (string?)e.Attribute("title"));
 
     /// <summary>
-    /// The entry of a type number, or null.
+    /// The entry that draws a type number: its own, else the default (<see cref="Default"/>), else null.
     /// </summary>
-    public TerrainType? Get(int type) => byId.TryGetValue(type, out var t) ? t : null;
+    public TerrainType? Get(int type) => byId.TryGetValue(type, out var t) ? t : Default;
+
+    /// <summary>
+    /// The table has an entry of the type number itself.
+    /// </summary>
+    public bool Has(int type) => byId.ContainsKey(type);
 
     /// <summary>
     /// The entry of a type's name, or null.
@@ -149,8 +169,8 @@ public sealed class TerrainTypes
 
     /// <summary>
     /// Gives every pattern that names its type (<see cref="TerrainPattern.TypeName"/>) that type's number in
-    /// <see cref="TerrainPattern.Type"/>, -1 (not drawn) when the table has no type of the name; returns the patterns' names whose
-    /// type is missing. The same table gives the same numbers, so a second call changes nothing.
+    /// <see cref="TerrainPattern.Type"/>, -1 (drawn with the default, <see cref="Get"/>) when the table has no type of the name;
+    /// returns the patterns' names whose type is missing. The same table gives the same numbers, so a second call changes nothing.
     /// </summary>
     public List<string> Resolve(IEnumerable<TerrainPattern> patterns)
     {

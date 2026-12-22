@@ -104,6 +104,7 @@ public static class RemovalSpill
     /// (<c>isFlagFullForGood</c>, <c>FlagPackageStacks::IsFullForGood</c> S 0066b6f0); what is not placed, of any good,
     /// stays in the map and is lost. Returns the packages placed.
     /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
     public static int Spill(SortedDictionary<RegistryEntry, int> goods, Func<RegistryEntry, bool> isFlagFullForGood, Action<RegistryEntry> placePackage)
     {
         int placed = 0;

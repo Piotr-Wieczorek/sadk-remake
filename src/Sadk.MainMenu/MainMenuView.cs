@@ -332,7 +332,7 @@ public partial class MainMenuView : Control, IPreparingView
         credits.Setup(creditsElement);
         credits.Visible = false;
 
-        var buildLine = new Label { Text = "!core.mainmenu.build", ThemeTypeVariation = MainMenuTheme.Build, MouseFilter = MouseFilterEnum.Ignore };
+        buildLine = new Label { Text = VersionLine(), AutoTranslateMode = AutoTranslateModeEnum.Disabled, ThemeTypeVariation = MainMenuTheme.Build, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(buildLine);
         buildLine.Position = new Vector2(16, 8);
 
@@ -493,6 +493,26 @@ public partial class MainMenuView : Control, IPreparingView
         return placed;
     }
 
+    Label? buildLine;
+
+    // which game this is: a release's version and commit (its build.json, offered by the host as GameBuild), else the version of
+    // a development build
+    string VersionLine()
+    {
+        var version = Sadk.Engine.Mods.EngineInfo.Version.ToString();
+        return ctx.Services.Get<Sadk.Engine.Updates.GameBuild>() is { } release
+            ? Sadk.Engine.Text.Locale.Format("!core.mainmenu.release", version, release.ShortCommit is { Length: > 0 } commit ? commit : release.Tag)
+            : Sadk.Engine.Text.Locale.Format("!core.mainmenu.build", version);
+    }
+
+    /// <summary>
+    /// A change of the language sets the version's line again, a text made of a key and values.
+    /// </summary>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationTranslationChanged && buildLine is not null) buildLine.Text = VersionLine();
+    }
+
     readonly Dictionary<(Texture2D, Rect2I), int> transparentRows = new();
 
     /// <summary>
@@ -504,7 +524,7 @@ public partial class MainMenuView : Control, IPreparingView
     {
         var rect = e.Rect(parent, screen);
         var shape = e.Child("shape");
-        if (rc.Texture(shape.Attr("texture")) is not { } texture || UiLayout.Numbers(shape.Attr("mapping")) is not { Length: 4 } m || m[3] <= 0)
+        if (shape.Attr("texture") is not { } name || rc.Texture(UiLayout.TexturePath(name)) is not { } texture || UiLayout.Numbers(shape.Attr("mapping")) is not { Length: 4 } m || m[3] <= 0)
             return rect.Position.Y;
         var mapping = new Rect2I((int)m[0], (int)m[1], (int)m[2], (int)m[3]);
         if (!transparentRows.TryGetValue((texture, mapping), out int rows))

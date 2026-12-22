@@ -244,6 +244,20 @@ public sealed class MapGeometry
     [ModApi]
     public float HeightAt(float x, float z) => Surface.HeightAt(x, z, HeightMode);
 
+    Func<float, float, float>? heightSampler;
+    Func<float, float, Vector3?>? planeNormalSampler;
+
+    /// <summary>
+    /// <see cref="HeightAt"/> as one delegate, made once: <c>g.HeightAt</c> passed where a <c>Func</c> is taken makes a new
+    /// delegate at every mention, and a street lay passes it per path point.
+    /// </summary>
+    public Func<float, float, float> HeightSampler => heightSampler ??= HeightAt;
+
+    /// <summary>
+    /// <see cref="PlaneNormalAt"/> as one delegate, made once (<see cref="HeightSampler"/>).
+    /// </summary>
+    public Func<float, float, Vector3?> PlaneNormalSampler => planeNormalSampler ??= PlaneNormalAt;
+
     /// <summary>
     /// The cell whose sample vertex is nearest to a Godot (x, z); null outside the map.
     /// </summary>

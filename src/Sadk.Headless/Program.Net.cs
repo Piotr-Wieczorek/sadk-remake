@@ -48,6 +48,8 @@ static partial class Program
             var wanted = fetch && retry.Needs is { } needs
                 ? RoomFetch.Wanted(needs, loaded.Vfs, new Sadk.Engine.Mods.InstalledMods(Catalog(opts), enabled, ""))
                 : Array.Empty<AssetRequest>();
+            // the fetch runs on the link the join ran on, a mod's of the loaded set included, so before the set goes
+            bool fetched = retry.Needs is not null && code != 0 && wanted.Count > 0 && round <= 3 && Fetch(opts, retry, wanted);
             loaded.Set.Unload();
             loaded.Vfs.Dispose();
             if (retry.Needs is null || code == 0) return code;
@@ -63,7 +65,7 @@ static partial class Program
                 }
                 return code;
             }
-            if (round > 3 || !Fetch(opts, retry, wanted)) return 1;
+            if (!fetched) return 1;
             room = RoomFetch.RoomModsOf(retry.Needs);
             mapName = MapOf(output, retry.Needs) ?? mapName;
             Console.WriteLine($"[join] joining again on {mapName} with the host's mods");
@@ -125,7 +127,21 @@ static partial class Program
     }
 
     /// <summary>
-    /// Fetches what a room needs from its host and keeps it (<see cref="RoomFetch"/>); false (after the reason is printed) when not all
+    /// The link a run's sessions go on (<c>--transport</c>): the UDP link (null name), the plain TCP link of the tests (<c>tcp</c>), or
+    /// a link of the registry by its name (<see cref="NetLinks"/>: <c>engine.udp</c>, <c>engine.tcp</c>, a mod's). Null kind and a
+    /// name: no such link.
+    /// </summary>
+    static (string? Name, bool Tcp, NetLinkKind? Kind) TransportOption(Dictionary<string, string> opts)
+    {
+        string? name = opts.GetValueOrDefault("transport") is { Length: > 0 } tn ? tn : null;
+        if (name is null || string.Equals(name, "udp", StringComparison.OrdinalIgnoreCase)) return (null, false, null);
+        if (string.Equals(name, "tcp", StringComparison.OrdinalIgnoreCase)) return (name, true, null);
+        return (name, false, NetLinks.For(name));
+    }
+
+    /// <summary>
+    /// Fetches what a room needs from its host and keeps it (<see cref="RoomFetch"/>), on the link the join ran on (docs/remake/multiplayer.md
+    /// §4): the lobby's ladder, the UDP link, the TCP link or a link of the registry; false (after the reason is printed) when not all
     /// of it came.
     /// </summary>
     static bool Fetch(Dictionary<string, string> opts, JoinRetry retry, IReadOnlyList<AssetRequest> wanted)
@@ -133,14 +149,19 @@ static partial class Program
         var network = new UdpNodeOptions { LossPercent = IntOption(opts, "loss", 0), LossSeed = IntOption(opts, "loss-seed", 0) };
         var address = NetAddress.Resolve(retry.Host);
         double wait = SecondsOption(opts, "wait", 60) ?? 60;
-        Console.WriteLine($"[join] fetching from the host: {string.Join(", ", wanted)}");
+        var (linkName, useTcp, namedLink) = TransportOption(opts);
+        Console.WriteLine($"[join] fetching from the host{(linkName is null ? "" : $" on {linkName}")}: {string.Join(", ", wanted)}");
         var clock = Stopwatch.StartNew();
-        // through the same ladder as the join
-        using var fetch = RendezvousOption(opts) is { } server
-            ? new RoomFetch(LadderLink.Connect(LadderOption(opts).HasFlag(LadderRungs.Direct) ? new IPEndPoint(address, retry.Port) : null, server,
-                IntOption(opts, "game-id", 0), null, network, LadderOption(opts)), wanted, RoomFetch.DefaultPartFolder)
-            : RoomFetch.Connect(new IPEndPoint(address, retry.Port), LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct, wanted,
-                RoomFetch.DefaultPartFolder, network);
+        var to = new IPEndPoint(address, retry.Port);
+        var path = LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct;
+        // through the same ladder, or on the same link, as the join
+        using var fetch = new RoomFetch(
+            namedLink is not null ? namedLink.Connect(new NetLinkConnect(to, path, TimeSpan.FromSeconds(wait)))
+            : useTcp ? TcpLink.Connect(retry.Host, retry.Port, TimeSpan.FromSeconds(wait))
+            : RendezvousOption(opts) is { } server
+                ? LadderLink.Connect(LadderOption(opts).HasFlag(LadderRungs.Direct) ? to : null, server, IntOption(opts, "game-id", 0), null, network, LadderOption(opts))
+                : UdpLink.Connect(to, new UdpHello(path), network),
+            wanted, RoomFetch.DefaultPartFolder);
         while (!fetch.Done)
         {
             fetch.Pump();
@@ -190,17 +211,23 @@ static partial class Program
         var catalog = set.Simulation!;
         int port = IntOption(opts, "port", 5479);
         string hostAddr = opts.GetValueOrDefault("host") is { Length: > 0 } h ? h : "127.0.0.1";
-        // --lan: the LAN game (docs/remake/multiplayer.md §2): the host announces its room from its socket to the network.ini
-        // broadcast port, the joiner searches the network and joins the first game it finds (--game=<name>: the one of that name)
+        // --lan: the LAN game (docs/remake/multiplayer.md §2): the host announces its room to the network.ini broadcast port (from
+        // the UDP link's socket, or from one of its own for another link), the joiner searches the network and joins the first game
+        // it finds (--game=<name>: the one of that name)
         bool lan = opts.ContainsKey("lan");
         // the match transport is the UDP link; --transport=tcp the plain TCP link of the tests; any other name a link of the
-        // registry (NetLinks: engine.udp, engine.tcp, a mod's)
-        string? linkName = opts.GetValueOrDefault("transport") is { Length: > 0 } tn && !lan ? tn : null;
-        bool useTcp = string.Equals(linkName, "tcp", StringComparison.OrdinalIgnoreCase);
-        NetLinkKind? namedLink = linkName is null || useTcp || string.Equals(linkName, "udp", StringComparison.OrdinalIgnoreCase) ? null : NetLinks.For(linkName);
-        if (linkName is not null && !useTcp && namedLink is null && !string.Equals(linkName, "udp", StringComparison.OrdinalIgnoreCase))
+        // registry (NetLinks: engine.udp, engine.tcp, a mod's); a fetch of the room's map and mods goes on the same link
+        var (linkName, useTcp, namedLink) = TransportOption(opts);
+        if (linkName is not null && !useTcp && namedLink is null)
         {
             Console.WriteLine($"[net] error: no link named {linkName} (links: udp, tcp, {string.Join(", ", NetLinks.Names)})");
+            return 1;
+        }
+        // the lobby's connection ladder speaks to the rendezvous from the UDP link's own socket: no other link has one to lend it
+        if (linkName is not null && opts.ContainsKey("rendezvous"))
+        {
+            Console.WriteLine($"[net] error: --rendezvous needs the engine's UDP link: the lobby's connection ladder (the rendezvous, the hole punch " +
+                              $"and the relay, docs/remake/multiplayer.md §3) runs on its socket, and --transport={linkName} has none");
             return 1;
         }
         // --loss=<percent>: the UDP socket drops that share of what arrives (an impaired network, for measurements)
@@ -433,6 +460,7 @@ static partial class Program
         if (desyncPart is not null && desyncPart is not ("random" or "ids") && !world.CheckParts.Contains(desyncPart))
         {
             Console.WriteLine($"[{tag}] error: --desync-at names the part {desyncPart}, which the match does not have (parts: random, ids, {string.Join(", ", world.CheckParts)})");
+            world.Drop();   // no host took it
             session.Dispose();
             return 1;
         }
@@ -465,8 +493,10 @@ static partial class Program
         {
             var save = SaveGame.Parse(load.Save, set.Registry);
             save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
-            world = World.Load(catalog, set.Registry, save, scriptSource);
-            // the host's world is the host's: what this side played as parted is gone with its own
+            var loaded = World.Load(catalog, set.Registry, save, scriptSource);
+            // the host's world is the host's: what this side played as parted is gone with its own (dropped, SimHost.Dispose)
+            host.Dispose();
+            world = loaded;
             tainted = false;
             host = SimHost.Resume(world, CommandTransports.Apply(session, world.Setup, session.LocalSlot), HostOptions(), load.At);
             Attach(world);
@@ -480,7 +510,10 @@ static partial class Program
         {
             var save = SaveGame.Parse(bytes, set.Registry);
             save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
-            world = World.Load(catalog, set.Registry, save, scriptSource);
+            var loaded = World.Load(catalog, set.Registry, save, scriptSource);
+            // the running world gives way to the loaded one (dropped, SimHost.Dispose)
+            host.Dispose();
+            world = loaded;
             tainted = false;
             host = SimHost.Resume(world, CommandTransports.Apply(session, world.Setup, session.LocalSlot), HostOptions(), at with { Tick = world.Tick });
             Attach(world);
@@ -622,6 +655,7 @@ static partial class Program
         }
         if (compared.Count < peers) Console.WriteLine($"[{tag}] {peers - compared.Count} peer(s) sent no state hashes");
         session.Shutdown();
+        host.Dispose();
         // a desync a resync mended is no failure: the end's state hashes and checksums say whether the sides agree
         bool mended = session.Resyncs > 0;
         bool ok = equal && session.InSync && (mended || !session.Notices.Any(n => n.Kind is SessionNoticeKind.Desync or SessionNoticeKind.NoSyncStart));

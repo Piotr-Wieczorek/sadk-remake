@@ -316,6 +316,13 @@ public sealed class MilitaryBoxPart : InfoBoxPart<MilitaryShown>
         else RefreshTerritory(view, m);
     }
 
+    // the refresh writes nothing without a building; the barracks' cost buttons only for the costs there are
+    internal override bool ShowsAgain =>
+        Content is { } m && (!casern || m.CostStd is not null && m.CostBow is not null && m.Upgrade is not null && m.CostBoth.Count > 0);
+
+    // the zone's picture is written again (the company buttons stay wired: they are the same controls)
+    internal override void Reopened() => shownZone = int.MinValue;
+
     // InfoBoxTerritoryBuilding::Update S 0063a4b0
     void RefreshTerritory(InfoBoxView view, MilitaryBoxContent m)
     {

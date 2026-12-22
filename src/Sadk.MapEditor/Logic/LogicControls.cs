@@ -80,10 +80,26 @@ public static class LogicEditor
         if (scratch.TryGetValue(c, out var s) && s.Version == c.SnapshotVersion) return s;
         if (c.Mod.Simulation is not { } catalog) throw new InvalidOperationException("the mod set has no simulation");
         var loaded = new LoadedMap(c.Session.Loaded.Ref, c.Snapshot, false);
+        var old = s;
         s = new Scratch(c.SnapshotVersion, BuildCopy(catalog, c.Registry, loaded, c.Edit.CanTurn));
         scratch.AddOrUpdate(c, s);
+        if (old is not null) Drop(old);
         return s;
     }
+
+    /// <summary>
+    /// The editor closes: its copy for Collect is dropped (<see cref="EditorWorldDrops"/>).
+    /// </summary>
+    internal static void ForgetCopy(EditorContext c)
+    {
+        if (scratch.TryGetValue(c, out var s) && scratch.Remove(c)) Drop(s);
+    }
+
+    // a copy overtaken by an edit or left by the editor: its world dropped once it is built (docs/remake/mod-api.md M4); no one
+    // reads it any more, so the drop may run on the worker that built it
+    static void Drop(Scratch s) =>
+        s.Edit.ContinueWith(static t => EditorWorldDrops.Drop(t.Result.World), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     /// <summary>
     /// A world of an edited map's export (<see cref="EditorWorlds.Build"/>) with its edit tracker, built on a worker: the build

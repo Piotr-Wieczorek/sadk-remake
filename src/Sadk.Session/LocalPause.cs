@@ -32,7 +32,7 @@ public sealed class LocalPause
     /// Whether the pause key may act: a running local session (offline or a replay), its game screen open, no cinematic
     /// screen open.
     /// </summary>
-    public static bool Allowed(ISimHost? host, bool screenOpen, bool cinematicOpen) =>
+    public static bool Allowed(IMatchHost? host, bool screenOpen, bool cinematicOpen) =>
         host is { Local: true } && screenOpen && !cinematicOpen;
 
     /// <summary>

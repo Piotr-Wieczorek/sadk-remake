@@ -48,13 +48,14 @@ public sealed partial class InfoBoxView
     public static float NoEntryWidth(UiElement box, float width) =>
         width - (box.Child("contWorker").DeploymentPair("pos")?.X ?? 0) + (box.Child("contEntry").DeploymentPair("pos")?.X ?? 0);
 
-    readonly Dictionary<string, Control> members = new(StringComparer.Ordinal);
-    readonly Dictionary<string, UiAlphaFan> fans = new(StringComparer.Ordinal);
-    readonly Dictionary<string, Written> written = new(StringComparer.Ordinal);
+    // the members of the box shown and what the view wrote into them: the shown box's own (InfoBoxView.Kept.cs)
+    Dictionary<string, Control> members => Current.Members;
+    Dictionary<string, UiAlphaFan> fans => Current.Fans;
+    Dictionary<string, Written> written => Current.Writes;
     readonly Dictionary<string, object> kept = new(StringComparer.Ordinal);
-    readonly Dictionary<string, GoodSlot?> single = new(StringComparer.Ordinal);
-    readonly Dictionary<string, (RegistryEntry Good, string Icon)> products = new(StringComparer.Ordinal);
-    UiElement? element;
+    Dictionary<string, GoodSlot?> single => Current.Single;
+    Dictionary<string, (RegistryEntry Good, string Icon)> products => Current.Products;
+    UiElement? element => Current.Element;
 
     // the entries a list was written with last (and the visible count of a list that shows only some), so an unchanged list is
     // not written again
@@ -96,7 +97,7 @@ public sealed partial class InfoBoxView
     /// <summary>
     /// The box's frame, under which its members go; null before it is built.
     /// </summary>
-    public Control? Body => body;
+    public Control? Body => Current.Body;
 
     /// <summary>
     /// The boxes' builder (<c>templates.xml</c>), null when the view shows only the frames.
@@ -131,16 +132,6 @@ public sealed partial class InfoBoxView
     /// </summary>
     public void ClickGood(RegistryEntry good) => GoodClicked?.Invoke(good);
 
-    void ClearMembers()
-    {
-        members.Clear();
-        fans.Clear();
-        written.Clear();
-        single.Clear();
-        products.Clear();
-        element = null;
-    }
-
     /// <summary>
     /// Builds a box's members from its element (<see cref="BoxMember"/>: each under its parent, a good list with the buttons its
     /// constructor makes, a product picture with its fan); a member the element does not give is left out.
@@ -148,12 +139,12 @@ public sealed partial class InfoBoxView
     [ModApi]
     public void BuildMembers(UiElement box, IReadOnlyList<BoxMember> table, Vector2 size)
     {
-        element = box;
+        Current.Element = box;
         foreach (var m in table)
         {
             var e = m.Style is { } style ? box.Child(style).Then(box.Child(m.Name)) : box.Child(m.Name);
             if (!e.Exists) continue;
-            Control parent = body!;
+            Control parent = Current.Body!;
             if (m.Parent is { } p)
             {
                 // "<tab control>:<page>": a page of the box's tab control member of that name
@@ -165,7 +156,7 @@ public sealed partial class InfoBoxView
                 }
                 else if (members.GetValueOrDefault(p) is { } owner) parent = owner;
             }
-            var parentSize = parent == body ? size : parent.Size;
+            var parentSize = parent == Current.Body ? size : parent.Size;
             Control c;
             if (m.Kind == GoodListKind)
             {

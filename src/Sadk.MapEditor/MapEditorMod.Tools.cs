@@ -54,7 +54,9 @@ public sealed partial class MapEditorMod
     {
         if (Godot.Engine.GetMainLoop() is SceneTree tree) tree.Root.FocusEntered -= RefreshMaps;
         vfs = null;
+        var forgotten = stash;
         stash = null;
+        if (forgotten is not null) Worlds.Forget(forgotten.Session);
         TestPlayMaps.Unmount(ctx.Vfs);
         EditorMaps.Unmount(ctx.Vfs);
     }
@@ -63,6 +65,13 @@ public sealed partial class MapEditorMod
     /// Puts a session aside for <c>core.mapeditor.open?resume=true</c> (File, New; test play).
     /// </summary>
     internal void Stash(EditorStash s) => stash = s;
+
+    /// <summary>
+    /// Who lets the editor's worlds go (docs/remake/mod-api.md M4): the sessions the views show and the one put aside keep theirs.
+    /// </summary>
+    internal EditorWorldDrops Worlds => worlds ??= new(() => stash?.Session);
+
+    EditorWorldDrops? worlds;
 
     /// <summary>
     /// The package of the session put aside; null when none is, or when its map was never saved.
@@ -84,7 +93,9 @@ public sealed partial class MapEditorMod
     /// </summary>
     internal void DropStash(VirtualFileSystem vfs)
     {
+        var forgotten = stash;
         stash = null;
+        if (forgotten is not null) Worlds.Forget(forgotten.Session);
         TestPlayMaps.Unmount(vfs);
     }
 

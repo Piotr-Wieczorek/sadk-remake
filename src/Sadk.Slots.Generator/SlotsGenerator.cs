@@ -17,7 +17,7 @@ namespace Sadk.Slots.Generator;
 /// abstract class over <c>Sadk.Engine.Simulation.StackedRule&lt;IFooRule&gt;</c> that implements the interface with one
 /// public virtual per member, each asking the layer below (<c>Below</c>) with the same arguments. A mod's layer derives from
 /// it and overrides the members it changes; a member a rule gains later reaches below without an edit of any layer. The layer
-/// carries the interface's <c>[ModApi]</c> mark. A class of the layer's name the project writes itself wins: nothing is
+/// carries the interface's <c>[ModApi]</c> mark and its <c>[Obsolete]</c>. A class of the layer's name the project writes itself wins: nothing is
 /// generated for that rule.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -84,6 +84,22 @@ public sealed class SlotsGenerator : IIncrementalGenerator
             sb.Append("[global::Sadk.Engine.ModApi");
             var named = mark.NamedArguments.Where(a => a.Value.Value is string).Select(a => $"{a.Key} = {SymbolDisplay.FormatLiteral((string)a.Value.Value!, true)}").ToList();
             if (named.Count > 0) sb.Append('(').Append(string.Join(", ", named)).Append(')');
+            sb.Append("]\n");
+        }
+        // a deprecated rule's layer is deprecated with it: a mod's layer warns with the rule's id
+        if (contract.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute") is { } obsolete)
+        {
+            var arguments = obsolete.ConstructorArguments.Select(a => a.Value switch
+                {
+                    string text => SymbolDisplay.FormatLiteral(text, true),
+                    bool flag => flag ? "true" : "false",
+                    _ => "null",
+                })
+                .Concat(obsolete.NamedArguments.Where(a => a.Value.Value is string)
+                    .Select(a => $"{a.Key} = {SymbolDisplay.FormatLiteral((string)a.Value.Value!, true)}"))
+                .ToList();
+            sb.Append("[global::System.Obsolete");
+            if (arguments.Count > 0) sb.Append('(').Append(string.Join(", ", arguments)).Append(')');
             sb.Append("]\n");
         }
         sb.Append("[global::System.CodeDom.Compiler.GeneratedCode(\"Sadk.Slots.Generator\", \"1\")]\n");

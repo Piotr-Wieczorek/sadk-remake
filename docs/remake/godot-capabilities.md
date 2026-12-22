@@ -258,8 +258,8 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   is ported Godot-free and plays through an output interface, so it is unit-tested with a fake mixer. The Godot
   output is a pool of `AudioStreamPlayer` / `AudioStreamPlayer3D`, at most 32 channels as the original's; Godot's
   attenuation is off, the original's FMOD roll-off is applied per frame and Godot only pans. The buses are Master,
-  Music, Ambience, Effects, Interface and Voice; the table that routes sound types to buses (`AudioBuses.ByType`) is
-  extensible, so a mod routes its types or adds buses. The volume settings are six sliders: master, music (0.3 by default, as the original), effects
+  Music, Ambience, Effects, Interface and Voice; a sound type plays on the bus its entry in `AudioBuses.Routes` names
+  (the original's by default, `AudioBuses.Base`), so a mod routes a type or adds buses. The volume settings are six sliders: master, music (0.3 by default, as the original), effects
   (category 3), ambience (category 0), interface and notifications (category 2: clicks, dialogs, the message list's
   sounds) and voice; ambience and voice are the remake's own splits of the original's `effectVol` and
   `interfaceVol`, so turning the notifications down never silences the campaign speech. The sound table is the

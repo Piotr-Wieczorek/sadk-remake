@@ -289,7 +289,7 @@ public sealed partial class Ship : MapEntity, IShipView
     /// (<see cref="Sadk.Engine.Content.ShipTypeDef.Shipyards"/>) or <see cref="NavySystem.CreateShip(int, MapPos, ShipType)"/>.
     /// </summary>
     [ModApi(Since = "0.4")]
-    public ShipType Type => type ?? OwnNavy.BaseType;
+    public new ShipType Type => type ?? OwnNavy.BaseType;
 
     // null for the base type, which neither the save nor the state hash names
     ShipType? type;
@@ -368,21 +368,21 @@ public sealed partial class Ship : MapEntity, IShipView
     internal MotionSample? LastSample { get; set; }
 
     /// <summary>
-    /// The render inputs announced last (<see cref="NavySystem.AnnounceRenderInputs"/>), null before the first: the
-    /// presentation's bookkeeping, neither saved nor hashed.
+    /// The render inputs the stream announced last (<see cref="NavySystem.AnnounceRenderInputs"/>, docs/remake/mod-api.md §5.3):
+    /// the presentation's bookkeeping, neither saved nor hashed; a new ship's (<c>default</c>) has announced nothing.
     /// </summary>
-    internal ShipRenderInputs? AnnouncedInputs { get; set; }
+    internal Sadk.Engine.Simulation.ReadModel.StreamSlot<ShipRenderInputs> InputsSlot;
 
     /// <summary>
     /// The ship waits in the navy's marked list for the next announcement (<see cref="NavySystem.MarkRenderInputs"/>): bookkeeping
-    /// as <see cref="AnnouncedInputs"/>.
+    /// as <see cref="InputsSlot"/>.
     /// </summary>
     internal bool RenderMarked { get; set; }
 
     public override EntityAdded Added(AddReason reason)
     {
         // the presentation makes the ship again with its added event: its render inputs are announced anew
-        AnnouncedInputs = null;
+        InputsSlot = default;
         Navy?.MarkRenderInputs(this);
         return base.Added(reason);
     }

@@ -19,6 +19,13 @@ public sealed class StatisticsShown
     public int[][] Series = Array.Empty<int[]>();
 
     /// <summary>
+    /// The match's series beyond the original's eight (<see cref="IStatisticsView.ModSeries"/>), which the filter lists after
+    /// them; the same list with every answer of a match.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<StatisticSeriesInfo> ModSeries = Array.Empty<StatisticSeriesInfo>();
+
+    /// <summary>
     /// The local player's stock and pending count of each of the question's goods (<see cref="IPlayerStockView.StockAndPending"/>);
     /// the default for a row without a good.
     /// </summary>
@@ -57,6 +64,8 @@ public sealed record StatisticsQuestion(int Local, int Category, int Players, IR
         var stats = live.View<IStatisticsView>();
         if (a.Series.Length != Players) a.Series = new int[Players][];
         for (int i = 0; i < Players; i++) a.Series[i] = Copy(stats?.Series(i, Category), a.Series[i]);
+        // made once per world and never changed (StatisticsSystem): the list is handed over as it is
+        a.ModSeries = stats?.ModSeries ?? Array.Empty<StatisticSeriesInfo>();
         if (a.Goods.Length != Goods.Count) a.Goods = new GoodBalance[Goods.Count];
         var stock = PlayerTable.IsSlot(Local) ? live.View<IPlayerStockView>() : null;
         for (int i = 0; i < Goods.Count; i++)

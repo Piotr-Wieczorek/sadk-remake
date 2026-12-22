@@ -359,7 +359,6 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         Assert.Equal(0, loaded.Navy.HarbourById(FarHarbour)!.Owner);
     }
 
-    [Heavy]
     [Fact]
     public void AnArrivalAnswerOfNoRoomTurnsTheExpeditionBack()
     {

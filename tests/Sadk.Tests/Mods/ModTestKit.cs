@@ -5,13 +5,14 @@ namespace Sadk.Tests.Mods;
 
 /// <summary>
 /// Builds mod folders for tests: a manifest, files, and the compiled test mods (copied by the test project's build
-/// into <c>testmods/&lt;name&gt;/bin</c>).
+/// into <c>testmods/&lt;name&gt;/bin</c>). The sets it loads register into a scope of the kit's own (<see cref="TestScope"/>).
 /// </summary>
 sealed class ModTestKit : IDisposable
 {
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "sadk-mods-" + Guid.NewGuid().ToString("N"));
     public string ModsFolder => Path.Combine(Root, "mods");
     public List<string> Log { get; } = new();
+    readonly TestScope scope = new();
 
     public ModTestKit() => Directory.CreateDirectory(ModsFolder);
 
@@ -65,6 +66,7 @@ sealed class ModTestKit : IDisposable
 
     public void Dispose()
     {
+        scope.Dispose();
         if (Directory.Exists(Root)) Directory.Delete(Root, true);
     }
 }

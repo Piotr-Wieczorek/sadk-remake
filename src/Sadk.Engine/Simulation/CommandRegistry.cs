@@ -67,6 +67,7 @@ public sealed class CommandType
 /// commands in the remake's form (the wire id, then the fields as a block, <see cref="RecordShape"/>), the one form of every
 /// command on the wire (docs/remake/multiplayer.md §2 "One wire form"), in command logs and in saves.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class CommandRegistry
 {
     readonly List<CommandType> types = new();
@@ -115,15 +116,31 @@ public sealed class CommandRegistry
         types.Sort((x, y) => string.CompareOrdinal(x.Id, y.Id));
     }
 
+    /// <summary>
+    /// The command type of <paramref name="command"/>; an <c>ArgumentException</c> for a record that is no command of this mod set.
+    /// </summary>
     public CommandType Of(IGameCommand command) => Of(command.GetType());
 
+    /// <summary>
+    /// The command type of the record type <paramref name="type"/>; an <c>ArgumentException</c> for a type that is no command of
+    /// this mod set.
+    /// </summary>
     public CommandType Of(Type type) =>
         byType.TryGetValue(type, out var t) ? t : throw new ArgumentException($"{type.FullName} is no command of this mod set (a record with [GameCommand] in a loaded simulation assembly)");
 
+    /// <summary>
+    /// The command of the id (<c>core.game.build</c>), false when the mod set has none.
+    /// </summary>
     public bool TryGet(string id, out CommandType type) => byId.TryGetValue(id, out type!);
 
+    /// <summary>
+    /// The command of the wire id (<see cref="CommandType.WireId"/>), false when the mod set has none.
+    /// </summary>
     public bool TryGetByWireId(uint wire, out CommandType type) => byWire.TryGetValue(wire, out type!);
 
+    /// <summary>
+    /// The command of the original's event id, false when no command of the mod set claims it.
+    /// </summary>
     public bool TryGetByOriginal(uint original, out CommandType type) => byOriginal.TryGetValue(original, out type!);
 
     /// <summary>
@@ -148,6 +165,9 @@ public sealed class CommandRegistry
         return (type, (IGameCommand)type.Shape.Read(r.Block(), versioned: true));
     }
 
+    /// <summary>
+    /// <see cref="Write"/> into a block of its own.
+    /// </summary>
     public byte[] Encode(IGameCommand command)
     {
         var w = new SimBinaryWriter();
@@ -155,6 +175,9 @@ public sealed class CommandRegistry
         return w.ToArray();
     }
 
+    /// <summary>
+    /// A command encoded by <see cref="Encode"/>; bytes after it are an <c>InvalidDataException</c>.
+    /// </summary>
     public IGameCommand Decode(byte[] data)
     {
         var r = new SimBinaryReader(data);

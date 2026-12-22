@@ -18,8 +18,8 @@ namespace Sadk.Tests.Simulation;
 /// Building upgrades (village-buildings.md §3.13, §3.19; commands 0x2000F and 0x20010) on a flat fixture map owned by a start
 /// castle, with a Bavarian guard house and tower as the shipped <c>buildings.lua</c> defines them (sizes 0x47 and 0x46, frame
 /// plank 1 / 3, cost plank 2 / stoneBav 5, health 60 / 80, stock limit 2 / 4, territory range 9 / 10), and on request a fortress
-/// of the fixture's own (size 0x44, the tower's upgrade). The builder's and the transport's parts are driven directly, as in
-/// <see cref="VillageTests"/>.
+/// of the fixture's own (size 0x44, the tower's upgrade) and a plain building without an upgrade (a lookout, size 0x47). The
+/// builder's and the transport's parts are driven directly, as in <see cref="VillageTests"/>.
 /// </summary>
 public sealed class UpgradeTests
 {
@@ -27,7 +27,7 @@ public sealed class UpgradeTests
     static readonly MapPos Start = new(8, 10), Guard = new(11, 12);
     static int FlagPackageLimit = 8;
 
-    static PropertiesHarness Types(bool fortress)
+    static PropertiesHarness Types(bool fortress, bool lookout = false)
     {
         var h = new PropertiesHarness();
         h.Create("plank", "gp_create", "c5c945a3");
@@ -66,6 +66,19 @@ public sealed class UpgradeTests
             Military(h, "fortressTest", 0x44, ("plank", 1), ("stoneBav", 1), 11, 100, 2);
             h.Call("bp_setName", G("fortressTest"), "Fortress");
             h.Call("bp_setUpgrade", G("towerBav"), G("fortressTest"));
+        }
+        if (lookout)
+        {
+            // the fixture's own: no territory building, no upgrade of its type
+            h.Create("lookoutTest", "bp_create", "00000701");
+            h.Call("bp_setSize", G("lookoutTest"), 0x47);
+            h.Call("bp_addFrameCost", G("lookoutTest"), G("plank"), 1);
+            h.Call("bp_addCost", G("lookoutTest"), G("plank"), 2);
+            h.Call("bp_setWorkerLimit", G("lookoutTest"), 0);
+            h.Call("bp_setRemains", G("lookoutTest"), G("remainsSmall"));
+            h.Call("bp_setHealth", G("lookoutTest"), 60);
+            h.Call("bp_setName", G("lookoutTest"), "Lookout");
+            h.Call("tp_addBuilding", G("bavarians"), G("lookoutTest"));
         }
         h.Registry.Freeze();
         return h;
@@ -128,9 +141,12 @@ public sealed class UpgradeTests
         public string[] NewPackages() => World.TakeEvents().OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
 
         // a finished guard house: placed, its three planks delivered and built in by the fake builder
-        public Building FinishedGuardHouse()
+        public Building FinishedGuardHouse() => Finished("guardHouseBav");
+
+        // a finished building of a type whose frame and cost are three planks
+        public Building Finished(string type)
         {
-            var b = Place("guardHouseBav", Guard);
+            var b = Place(type, Guard);
             for (int i = 0; i < 3; i++) Village.CollectGoods(b, Good("plank"));
             while (b.UnderConstruction) BuildOneUnit(this, b);
             Assert.True(Village.FinishConstructAction(b));
@@ -145,14 +161,14 @@ public sealed class UpgradeTests
         }
     }
 
-    static Run Make(int flagPackageLimit = 8, bool fortress = false, SimulationCatalog? catalog = null)
+    static Run Make(int flagPackageLimit = 8, bool fortress = false, SimulationCatalog? catalog = null, bool lookout = false)
     {
         FlagPackageLimit = flagPackageLimit;
         var world = new World(catalog ?? MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""),
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
-        }, new WorldInputs(Types(fortress).Registry, Fixture()));
+        }, new WorldInputs(Types(fortress, lookout).Registry, Fixture()));
         world.TakeEvents();
         return new Run(world);
     }
@@ -433,6 +449,72 @@ public sealed class UpgradeTests
         run.World.TakeEvents();
         Assert.True(ai.TryUpgrade(b));
         Assert.Equal("fortressTest", Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>()).Target!.Key);
+
+        // a layer that answers none: the computer player does not upgrade, whatever its stock holds
+        var none = Make(catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.NoUpgrades))));
+        var guard = none.FinishedGuardHouse();
+        var noneAi = none.World.System<Core.Game.AI.ComputerPlayerSystem>().AiPlayers[0];
+        none.DeliverTowerCost(guard);
+        noneAi.GamePlayer.Stock.Add(none.Good("plank").Id, 10);
+        noneAi.GamePlayer.Stock.Add(none.Good("stoneBav").Id, 10);
+        none.World.TakeEvents();
+        Assert.False(noneAi.TryUpgrade(guard));
+        Assert.Empty(none.World.TakeEvents().OfType<UpgradeStarted>());
+    }
+
+    // the local player's menu of a building, as a click on its cell opens it
+    static Core.Game.Rendering.Selection.MenuSelection Menu(Run run, Building b)
+    {
+        var w = run.World;
+        var s = Sadk.Tests.Renderer.BaseSelection.Selection(() => w, 0, c => w.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => w.Execute(c, 0).Accepted);
+        Assert.True(s.SelectAt(b.Cell));
+        Assert.Equal(b.Id, s.Target.Id);
+        return s;
+    }
+
+    /// <summary>
+    /// The interface and the look follow <c>village.upgradeTarget</c> through the read model
+    /// (<see cref="Core.Game.ReadModel.Queries.UpgradeTargetOf"/>), never the type's own field: a plain building whose type has
+    /// no upgrade gets one on its menu's first free button when a mod's layer gives it a target
+    /// (<see cref="Core.Game.Rendering.Selection.SelectionRules.OffersUpgrade"/>), available with block reason 0, and its
+    /// button starts the layer's target; without the layer its menu has none. The guard house's menu keeps the upgrade on its
+    /// second button under a layer that answers none, disabled with block reason 1. Under a layer that skips a step the
+    /// building layer's feed draws the target the start names.
+    /// </summary>
+    [Fact]
+    public void TheMenuAndTheLookFollowTheVillagesUpgradeTarget()
+    {
+        const string Destroy = Core.Game.Rendering.Selection.GameActions.BuildingDestroy;
+        const string Upgrade = Core.Game.Rendering.Selection.GameActions.BuildingUpgrade;
+        var given = Make(lookout: true, catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.UpgradeTheLookout))));
+        var lookout = given.Finished("lookoutTest");
+        var s = Menu(given, lookout);
+        Assert.Equal(Core.Game.Rendering.Selection.SelectionKind.BuildingDefault, s.Kind);
+        Assert.Equal(new string?[] { Destroy, Upgrade, null, null }, s.Actions);
+        Assert.Equal((true, 0), s.Availability(Upgrade));
+        given.World.TakeEvents();
+        s.Execute(Upgrade);
+        Assert.Equal("towerBav", Assert.Single(given.World.TakeEvents().OfType<UpgradeStarted>()).Target!.Key);
+
+        var plain = Make(lookout: true);
+        Assert.Equal(new string?[] { Destroy, null, null, null }, Menu(plain, plain.Finished("lookoutTest")).Actions);
+
+        var none = Make(catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.NoUpgrades))));
+        var guard = Menu(none, none.FinishedGuardHouse());
+        Assert.Equal(Core.Game.Rendering.Selection.SelectionKind.TerritoryBuilding, guard.Kind);
+        Assert.Equal(Upgrade, guard.Actions[1]);
+        Assert.Equal((false, 1), guard.Availability(Upgrade));
+
+        var skip = Make(fortress: true, catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.SkipAStep))));
+        var feed = new Core.Game.Rendering.Buildings.SimulationBuildings(_ => Godot.Colors.White);
+        var b = skip.FinishedGuardHouse();
+        foreach (var e in skip.World.TakeEvents()) feed.Apply(e);
+        var sink = new RecordingSink();
+        using var connection = feed.Connect(sink);
+        Menu(skip, b).Execute(Upgrade);
+        foreach (var e in skip.World.TakeEvents()) feed.Apply(e);
+        Assert.Equal("fortressTest", sink.Last!.Upgrade!.Target);
     }
 
     [Fact]

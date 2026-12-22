@@ -75,11 +75,6 @@ public readonly record struct StatsBuildingRow(int Finished, int Unfinished, flo
 public static class StatisticsRules
 {
     /// <summary>
-    /// The player rows (<c>playerInfo0..5</c>; ids 0..5, <c>StatisticPanel::ctor</c> S 00621d20).
-    /// </summary>
-    public const int PlayerRows = 6;
-
-    /// <summary>
     /// <c>StatsPlayerInfo::Refresh</c> S 00645400 and <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 step 1: a player is
     /// listed when active (<c>+0x50</c>), shown in player lists (<c>Player::IsShownInPlayerLists</c> S 005be7a0) and spotted by
     /// the viewer (<c>viewer.spotted[i]</c>, Player <c>+0x98</c>; a player has spotted itself from the start).

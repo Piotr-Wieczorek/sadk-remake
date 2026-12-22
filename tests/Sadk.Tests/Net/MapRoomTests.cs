@@ -16,7 +16,6 @@ namespace Sadk.Tests.Net;
 /// Rooms on maps with mods of their own (docs/remake/map-editor.md §6.3): what a room says it needs (<see cref="RoomNeeds"/>), and the way
 /// of two computers into it, each with its own maps, mods and answers (<see cref="RoomEntry"/>).
 /// </summary>
-[Collection("harmony")]
 public sealed class MapRoomTests
 {
     static readonly CommandRegistry Commands = new();

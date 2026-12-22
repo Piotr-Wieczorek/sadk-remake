@@ -33,6 +33,7 @@ public sealed class LivingMapTests
         h.Call("an_setRange", G("deer"), 6);
         h.Call("an_setMoveDistance", G("deer"), 2);
         h.Call("an_setMovementSpeed", G("deer"), 0.045);
+        h.Create("sheep", "an_create", "00000022");
         h.Create("deerspawn", "sp_create", "00000041");
         h.Call("sp_setType", G("deerspawn"), 1);
         h.Call("sp_addUniqueId", G("deerspawn"), G("deer"));
@@ -377,6 +378,35 @@ public sealed class LivingMapTests
     }
 
     /// <summary>
+    /// The breeding test keeps the original's count of every animal in the block (S 00565bd0) and, when it refuses, falls back to
+    /// fewer than 5 of the bred type ([original-bug]: twenty deer stopped a sheep farm for good): with twenty deer the sheep
+    /// breed up to their fifth, then stop.
+    /// </summary>
+    [Fact]
+    public void BreedingFallsBackToFewerThanFiveOfTheBredType()
+    {
+        var types = Types();
+        var world = Flat(types);
+        var resources = world.System<ResourceSystem>();
+        var deer = Entry(types, "animal", 0x21);
+        var sheep = Entry(types, "animal", 0x22);
+        var anchor = new MapPos(17, 17);
+        for (int i = 0; i < 15; i++) resources.SpawnAnimal(sheep, new MapPos(16 + i % 8, 20 + i / 8));
+        Assert.True(resources.BreedingAllowedAt(anchor, sheep));          // 15 animals: the original's test
+        for (int i = 0; i < 20; i++) resources.SpawnAnimal(deer, new MapPos(16 + i % 8, 16 + i / 8));
+        Assert.False(resources.BreedingAllowedAt(anchor));                // 35 animals: the original's test alone refuses
+        Assert.False(resources.BreedingAllowedAt(anchor, sheep));         // and 15 sheep are not fewer than 5
+        var other = Flat(types).System<ResourceSystem>();
+        for (int i = 0; i < 20; i++) other.SpawnAnimal(deer, new MapPos(16 + i % 8, 16 + i / 8));
+        for (int i = 0; i < 4; i++) other.SpawnAnimal(sheep, new MapPos(16 + i, 20));
+        Assert.Equal(4, other.AnimalsInBlock(anchor, sheep));
+        Assert.False(other.BreedingAllowedAt(anchor));
+        Assert.True(other.BreedingAllowedAt(anchor, sheep));              // 24 animals, 4 sheep: the fallback breeds
+        other.SpawnAnimal(sheep, new MapPos(31, 31));
+        Assert.False(other.BreedingAllowedAt(anchor, sheep));             // the fifth sheep: no more
+    }
+
+    /// <summary>
     /// <c>RemoveAllAnimalsAt</c> S 0053f840: every animal registered on the cell is erased (no corpse), uncounted from its home
     /// block and announced removed; others stay; a hunter's link is broken through the handlers.
     /// </summary>
@@ -439,6 +469,34 @@ public sealed class LivingMapTests
     }
 
     // ── Doodads ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void TemporaryDoodadsReuseTheirSnapshotAndExpireInIdOrder()
+    {
+        var types = Types();
+        types.Create("sign", "dd_create", "00000033");
+        types.Call("dd_setLifeTime", G("sign"), 102);
+        var world = Flat(types);
+        var doodads = world.System<DoodadSystem>();
+        var type = Entry(types, "doodad", 0x33);
+        var first = doodads.AddAtCell(type, new MapPos(3, 3));
+        var second = doodads.AddAtCell(type, new MapPos(4, 3));
+        world.TakeEvents();
+        doodads.Update();
+        doodads.RemoveObstructedAt(first.FinePos);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            doodads.Update();
+            doodads.RemoveObstructedAt(first.FinePos);
+        }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, bytes);
+        Assert.Equal(1, first.Lifetime);
+        Assert.Equal(1, second.Lifetime);
+        doodads.Update();
+        Assert.Equal(new[] { first.Id, second.Id }, world.TakeEvents().OfType<EntityRemoved>().Select(e => e.Id));
+    }
 
     /// <summary>
     /// A temporary doodad (a sign) counts its lifetime down each update and expires at 0 (<c>NDoodads::System::Update</c>
@@ -506,6 +564,20 @@ public sealed class LivingMapTests
         Assert.Equal(CellResource.None, map.ResourceAt(cell));
         Assert.Equal(unlimited, map.FindNearestResourceCell(new MapPos(2, 2), 0x77, 3));
         Assert.Equal(MapPos.None, map.FindNearestResourceCell(new MapPos(10, 10), 0x77, 3));
+    }
+
+    /// <summary>
+    /// The presentation sinks a depleted deposit over the update the world removes it at: the registry's
+    /// <see cref="GathererLimitsSection.DepletedRemovalTicks"/> (the executable's 20 in the base data), and a mod's other value.
+    /// </summary>
+    [Fact]
+    public void TheDepositSinksOverTheMatchsRemovalUpdate()
+    {
+        Assert.Equal(ResourceSystem.RemovalTicks, Core.Game.Rendering.FeedTarget.RemovalTicksOf(null));
+        if (!MatchKit.Available) return;
+        var config = BaseKinds.ConfigOf<GameConfigDef>(MatchKit.Registry, BaseKinds.GameConfigKey)!;
+        Assert.Equal(config.Gatherers.DepletedRemovalTicks, Core.Game.Rendering.FeedTarget.RemovalTicksOf(MatchKit.Registry));
+        Assert.Equal(ResourceSystem.RemovalTicks, config.Gatherers.DepletedRemovalTicks);
     }
 
     // ── The shipped maps ────────────────────────────────────────────────────────────────────────────────────────────

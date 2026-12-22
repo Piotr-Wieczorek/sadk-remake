@@ -39,7 +39,7 @@ public sealed class MatchDebugCommands
     /// <summary>
     /// A tick record: the commands still due go out after the first tick.
     /// </summary>
-    public void Apply(TickRecord record, ISimHost host)
+    public void Apply(TickRecord record, IMatchHost host)
     {
         if (record.Tick < 0) return;
         if (settlers > 0) SpawnSettlers(host);
@@ -48,7 +48,7 @@ public sealed class MatchDebugCommands
 
     // the settlers parameter: NPCs of the first NPC profession of the data sent from the start position to the cells around a
     // point eight cells east, and half as many workers without a workplace out of a building
-    void SpawnSettlers(ISimHost h)
+    void SpawnSettlers(IMatchHost h)
     {
         int count = settlers;
         settlers = 0;
@@ -63,7 +63,7 @@ public sealed class MatchDebugCommands
 
     // the place parameter (place=<building key>[@x,y]): a construction site of that type for the local player at the cell, or at
     // the placeable cell nearest to its start position
-    void Place(ISimHost h)
+    void Place(IMatchHost h)
     {
         var spec = place!;
         place = null;

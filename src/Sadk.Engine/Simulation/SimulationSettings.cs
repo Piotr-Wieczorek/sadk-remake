@@ -81,6 +81,10 @@ public sealed class MatchSettingAttribute(string name) : ModSettingAttribute(nam
 /// {
 ///     [SlotSetting("factor", Default = 100, Min = 25, Max = 200, Description = "Production in percent")]
 ///     public IReadOnlyList<int> Factor { get; set; } = Array.Empty<int>();    // Factor[slot]
+///
+///     // a key of the registry's tribes, offered by the set-ups from the data; only a computer's row shows it
+///     [SlotSetting("rival", Default = "", Entries = BaseKinds.Tribe, ComputerOnly = true, Description = "Rival tribe")]
+///     public IReadOnlyList<string> Rival { get; set; } = Array.Empty<string>();
 /// }
 /// ]]></code>
 /// </summary>
@@ -89,6 +93,24 @@ public sealed class MatchSettingAttribute(string name) : ModSettingAttribute(nam
 public sealed class SlotSettingAttribute(string name) : ModSettingAttribute(name)
 {
     public override SettingScope Scope => SettingScope.Slot;
+
+    /// <summary>
+    /// The registry kind whose entries are the setting's values (<c>BaseKinds.AiProfile</c>): a value is an entry's key, the
+    /// default (a string, empty for "none of them") stands for none. The choices come from the data, not from the declaration:
+    /// the set-ups' slot column offers the kind's entries (<see cref="Sadk.Engine.Registry.SetupChoices"/>), the host refuses a key the
+    /// kind lacks, and a world's build gives a slot whose key names no entry the default, with a warning
+    /// (<see cref="SettingDescriptor.Entries"/>). Null: a setting of its declared choices, range or free text.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? Entries { get; set; }
+
+    /// <summary>
+    /// A computer player's setting: the set-ups' slot column shows it only in a computer's row, the host refuses it from a
+    /// player for the player's own slot, and a slot that is no computer's holds no value of it
+    /// (<see cref="SettingDescriptor.AppliesTo"/>, <see cref="MatchSlot.Applicable"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool ComputerOnly { get; set; }
 }
 
 /// <summary>

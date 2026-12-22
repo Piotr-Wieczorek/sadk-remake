@@ -12,6 +12,7 @@ namespace Core.Game.Rendering.Minimap;
 /// (<c>TextureToViewCoords</c> S 005f13f0, used by the symbols and the view frame).
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class MinimapSource
 {
     /// <summary>

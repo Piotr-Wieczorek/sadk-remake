@@ -119,8 +119,8 @@ public sealed class SourceCompiler
 
     /// <summary>
     /// Assemblies whose source generators and analyzers run over every part, simulation and client (the read model's generator,
-    /// <c>sdk/analyzers/Sadk.ReadModel.Generator.dll</c>: a source mod's <c>[Published]</c> views get their snapshots and
-    /// publishers as a built mod's do, docs/remake/sim-boundary.md §4.4). A path that does not exist is left out.
+    /// <c>sdk/analyzers/Sadk.ReadModel.Generator.dll</c>: a source mod's <c>[Stream]</c> values get their stream members and
+    /// change event as a built mod's do, docs/remake/mod-api.md §5.3). A path that does not exist is left out.
     /// </summary>
     public IReadOnlyList<string> Generators { get; }
 

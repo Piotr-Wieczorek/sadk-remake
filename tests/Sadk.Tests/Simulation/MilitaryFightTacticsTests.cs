@@ -123,7 +123,6 @@ public sealed class MilitaryFightTacticsTests(ITestOutputHelper output)
         return (world, largest, probe);
     }
 
-    [Heavy]
     [Fact]
     public void AModsFightIsAskedInABattleAndItsGroupPlanDecides()
     {

@@ -19,6 +19,11 @@ namespace Sadk.Engine.Updates;
 public sealed partial record GameBuild(string Repository, string Tag, string Commit, DateTimeOffset Built, string Asset)
 {
     /// <summary>
+    /// The commit's first eight characters, as the release's tag and its archives name it; empty when the file has none.
+    /// </summary>
+    public string ShortCommit => Commit[..Math.Min(8, Commit.Length)];
+
+    /// <summary>
     /// The file's name in the game folder.
     /// </summary>
     public const string FileName = "build.json";

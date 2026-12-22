@@ -7,12 +7,14 @@ namespace Sadk.Formats.Effects;
 /// <summary>
 /// The vertex builder of an effect (sadk-resurrected docs/sim/particles.md §2.4, §3.10).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum PfxRenderer { Default, Decal, TexAnim, GroundDecal, GroundDecalAnimated }
 
 /// <summary>
 /// One curve of the curve set (§2.5): its type id and its properties in file order. The noise curves' first
 /// property (`offset`) is an integer and is kept in <see cref="Offset"/>; <see cref="Values"/> holds the floats.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record PfxCurve(int Type, float[] Values, int Offset = 0);
 
 /// <summary>
@@ -21,6 +23,7 @@ public sealed record PfxCurve(int Type, float[] Values, int Offset = 0);
 /// The files are not encrypted. The reader accepts exactly the grammar of §3.1 and rejects what the original would
 /// crash on (an unknown params, renderer or particle type).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class PfxFile
 {
     public string Version = "";

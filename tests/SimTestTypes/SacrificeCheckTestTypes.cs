@@ -13,7 +13,46 @@ public sealed class PeacefulSacrifices(ISacrificeOrderRule below) : SacrificeOrd
     /// <summary>The mod's refusal: above 100, apart from the base game's codes.</summary>
     public const int NoWar = 101;
 
+    /// <summary>Its text key (the test's text tables have none: shown as the key).</summary>
+    public const string NoWarText = "!test.sacrifice.noWar";
+
     public override int CanOrder(in SacrificeOrderQuery q) => q.Def.Target == SacrificeTarget.Enemies ? NoWar : base.CanOrder(q);
+
+    public override string? RefusalText(int code) => code == NoWar ? NoWarText : base.RefusalText(code);
+}
+
+/// <summary>
+/// A mod's <c>sacrifice.start</c> over core.game's: an ordered sacrifice the base game would start is held with the mod's own
+/// code and its text; the layer names a text for the base game's code 3 too, which the system does not take (the original's
+/// codes keep their texts).
+/// </summary>
+[SlotImplementation]
+public sealed class HeldSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)
+{
+    public const int Held = 102;
+
+    public const string HeldText = "!test.sacrifice.held";
+
+    public override int CanStart(in SacrificeStartQuery q) => base.CanStart(q) is var code && code == 0 ? Held : code;
+
+    public override string? RefusalText(int code) => code switch
+    {
+        Held => HeldText,
+        3 => "!test.sacrifice.goodsMissing",
+        _ => base.RefusalText(code),
+    };
+}
+
+/// <summary>
+/// A mod's <c>sacrifice.start</c> that holds an ordered sacrifice the base game would start with a code of its own and names
+/// no text for it.
+/// </summary>
+[SlotImplementation]
+public sealed class MuteSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)
+{
+    public const int Held = 103;
+
+    public override int CanStart(in SacrificeStartQuery q) => base.CanStart(q) is var code && code == 0 ? Held : code;
 }
 
 /// <summary>

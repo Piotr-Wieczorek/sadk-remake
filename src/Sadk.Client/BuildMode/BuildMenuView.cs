@@ -1,6 +1,7 @@
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Presentation.Ui;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.BuildMode;
 
@@ -211,7 +212,7 @@ public sealed partial class BuildMenuView : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!Visible || !e.IsActionPressed("ui_cancel")) return;
+        if (!Visible || !e.IsActionPressed(InputActions.Name("ui_cancel"))) return;
         GetViewport().SetInputAsHandled();
         // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
         Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("closeButton", true, false) as BaseButton);

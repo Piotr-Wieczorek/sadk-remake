@@ -45,6 +45,15 @@ public sealed record SacrificeButtonLook(RegistryEntry Definition, string Name, 
     public float? Running { get; init; }
 
     /// <summary>
+    /// Why the sacrifice cannot be ordered, when a mod's layer refuses it with a code of its own and names its text
+    /// (<see cref="ISacrificesView.RefusalText"/>, <see cref="SacrificeCheck.Order"/>): the text key the order command is refused
+    /// with, shown in the button's tooltip after the description [the remake's own: the original's button shows the name
+    /// only]; null otherwise.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? Refusal { get; init; }
+
+    /// <summary>
     /// The second fan for a button whose own and ancestors' enabled state is <paramref name="enabledInHierarchy"/> (S 0062f4e0):
     /// none while the research fan shows; the cool-down when enabled; else the running sacrifice, reversed.
     /// </summary>
@@ -195,7 +204,8 @@ public static class InfoBoxSacrifice
         var research = view.ResearchOf(owner);
         bool researchHere = research is { } r && r.Building == b.Id;
         bool canStartResearch = view.ResearchState(b.Id, def) == 0;
-        bool canOrder = view.CheckCanOrder(b.Id, def) == 0;
+        int orderCode = view.CheckCanOrder(b.Id, def);
+        bool canOrder = orderCode == 0;
         bool needsResearch = d.ResearchDuration > 0;
         bool researched = view.IsResearched(owner, def);
         bool researchingThis = researchHere && research!.Value.Definition == def;
@@ -209,6 +219,7 @@ public static class InfoBoxSacrifice
         {
             Cooldown = cooldown,
             Running = runningProgress,
+            Refusal = view.RefusalText(SacrificeCheck.Order, orderCode),
         };
         var (fan, reverse) = look.FanFor(enabled);
         return look with { Fan = fan, FanReverse = reverse };
@@ -289,6 +300,15 @@ public sealed class SacrificeBoxPart : InfoBoxPart<SacrificeShown>
 
     const string ProgressStartedMeta = "sacrifice_progress";
 
+    // the running box's refresh writes its sacrifice button only for a sacrifice
+    internal override bool ShowsAgain => Content is { } s && (select || s.Sacrifice is not null);
+
+    // the running box's bar starts at 0 again, as a new bar does
+    internal override void Reopened()
+    {
+        if (!select && View?.Member("progress") is UiProgress bar && bar.HasMeta(ProgressStartedMeta)) bar.RemoveMeta(ProgressStartedMeta);
+    }
+
     public override void Refresh()
     {
         // the running box writes its own headline (InfoBoxSacrificeRunning::Update S 00636d80) and keeps it otherwise
@@ -325,7 +345,7 @@ public sealed class SacrificeBoxPart : InfoBoxPart<SacrificeShown>
         // the running box is one object for the whole game (MenuSelection's box per kind, SetSelectionKind S 00616f40) whose
         // headline only Update S 00636d80 writes, in three cases; otherwise (a spent site, state 0) it keeps the text written last,
         // in any earlier showing, at first the layout's (Show S 00631a50, UpdateDescription S 00636950 and UpdateHelpText
-        // S 006316e0 leave it); the remake builds the box anew on each showing, so the view keeps the text written last
+        // S 006316e0 leave it); the remake may build the box anew for a showing, so the view keeps the text written last
         var kept = view.Keep<RunningHeadline>(Box.Name);
         if (s.Title is { } title) kept.Text = title;
         if (kept.Text is { } text) view.SetHeadline(text);
@@ -364,7 +384,8 @@ public sealed class SacrificeBoxPart : InfoBoxPart<SacrificeShown>
     {
         // the definition's own icon, the original's by name, else its first cost good's (SacrificeIcons)
         button.Set(look, view.Picture(look.Definition.Definition is SacrificeDef def ? SacrificeIcons.Of(def, view.Goods) : view.Goods.OfSacrifice(look.Name)));
-        if (view.Builder is { } builder) button.TipMaker ??= def => new SacrificeTip(builder, def, good => view.Picture(view.Goods.Of(good.Name)));
+        if (view.Builder is { } builder)
+            button.TipMaker ??= def => new SacrificeTip(builder, def, good => view.Picture(view.Goods.Of(good.Name)), button.Look?.Refusal);
         if (button.Wired) return;
         button.Wired = true;
         button.Pressed += () =>

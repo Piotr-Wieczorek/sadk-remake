@@ -27,12 +27,11 @@ namespace Sadk.Tests.MapEditor;
 /// and taken with the object in set-up mode, kept in the map's section, a match's world and its save and in no checksum, and
 /// turned, mirrored and kept by the tools that move a part of the map.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class DirectionTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord";
 
-    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+    readonly IDisposable spawnKind = TestScope.With(new SpawnPointEditKind());
     readonly string folder = Path.Combine(Path.GetTempPath(), "sadk-mapeditor-directions-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -347,6 +346,50 @@ public sealed class DirectionTests : IDisposable
         edit.End();
         Assert.Null(DirectionAt(At(-3, 2)));
         Assert.Equal(before, Section(world, s.Opened));
+    }
+
+    /// <summary>
+    /// The editor's mirror first gives a source object without a direction the one it is drawn with (<see cref="MirrorApply.KeepStanding"/>),
+    /// so its copy is mirrored from the way it stands, not turned at random: across a level line 75° becomes 105°, beside the turned
+    /// one's 40° and 140° (the part is turned over onto itself, so each half is the other's source and the doodads' own places are
+    /// cleared). An object the view draws no turn for keeps none; a map in the Original format turns nothing; all of it is undone
+    /// with the mirror.
+    /// </summary>
+    [Fact]
+    public void AMirrorKeepsTheWayTheSourceStands()
+    {
+        if (!MatchKit.Available) return;
+        var s = Open(MatchKit.Map(Map));
+        var (world, edit, map) = (s.World, s.Edit, s.Edit.Map);
+        var centre = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width)).First(c =>
+            HexGrid.Spiral(c, 6).All(n => map.InMap(n) && edit.ObjectsIn(EntityKind.Doodad, new GridRect(n.X, n.Y, n.X, n.Y)).Count == 0
+                && !map.HasBits(n, GridBits.Deposit)));
+        FinePos At(int x, int y) => new(centre.SampleVertex.X + x, centre.SampleVertex.Y + y);
+        edit.Begin("three");
+        edit.Turn(edit.AddDoodad(Doodad, At(3, 2)), 40);
+        var standing = edit.AddDoodad(Doodad, At(5, 2));
+        edit.AddDoodad(Doodad, At(1, 2));
+        edit.End();
+        string before = Section(world, s.Opened);
+        int? DirectionAt(FinePos v) => edit.DoodadAt(v) is { } d ? edit.DirectionOf(d.Id) : -1;
+        int? Drawn(EntityId id) => id == standing ? 75 : null;
+
+        var part = new PartTurn { From = new(centre.X - 3, centre.Y - 3), To = new(centre.X + 3, centre.Y + 3), FlipX = false, FlipY = true };
+        var copies = new[] { part.Make(map.Width, map.Height, map.VertexWidth, map.VertexHeight, edit.StartPositions) };
+        edit.Begin("mirror");
+        Assert.Equal(1, MirrorApply.KeepStanding(edit, copies, Drawn));
+        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows());
+        var mirrored = edit.End();
+        Assert.Equal((105, 140, (int?)null), (DirectionAt(At(5, -2)), DirectionAt(At(3, -2)), DirectionAt(At(1, -2))));
+        Assert.Equal(-1, DirectionAt(At(5, 2)));
+        edit.Undo(mirrored);
+        Assert.Equal(before, Section(world, s.Opened));
+        Assert.Null(edit.DirectionOf(standing));
+
+        s.Format = MapFormat.Original;
+        edit.Begin("original");
+        Assert.Equal(0, MirrorApply.KeepStanding(edit, copies, Drawn));
+        edit.Undo(edit.End());
     }
 
     /// <summary>

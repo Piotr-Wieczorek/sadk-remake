@@ -57,7 +57,7 @@ public sealed partial class NetSession
         NetEventIds.GameInformation or NetEventIds.StartGame or NetEventIds.UserInSessionList or NetEventIds.PlayerLeftGame
             or NetEventIds.RemoveLogicData or NetEventIds.ChangeNetTickLength or NetEventIds.HostReconnectRestart
             or NetEventIds.KickUser or NetEventIds.StartLoading or NetEventIds.ResyncHold or NetEventIds.PeerAddresses
-            or NetEventIds.RejoinKeys => EventSender.Host,
+            or NetEventIds.RejoinKeys or NetEventIds.HostMoves => EventSender.Host,
         _ => null,
     };
 

@@ -31,7 +31,6 @@ public sealed class PlayerSaveTests
         Assert.Contains(world.SaveOrder, p => p.System.Id == "core.game.victory" && p.Where.Part == SavePart.Extension);
     }
 
-    [Heavy]
     [Fact]
     public void ThePlayerSectionsRoundTrip()
     {

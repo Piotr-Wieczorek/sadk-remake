@@ -14,15 +14,14 @@ namespace Core.Game.Rendering.Lobby;
 /// (<c>LobbyMenu::SetupGameDialog</c> S 004549b0; <c>docs/sim/match-setup-room.md</c> §2.1, §3.4–§3.6):
 /// pure view/editor of a live <see cref="NetSession"/> (<see cref="SessionDescription"/>), with map preview and start
 /// markers, map picker (<see cref="LobbySelectMapDialog"/>), password editor (<see cref="LobbySetPasswordDialog"/>),
-/// settings drop-downs, six player rows, Ready and Leave.
+/// settings drop-downs, eight player rows (the original's six and the remake's two, <see cref="RoomRows"/>), Ready and Leave.
 /// </summary>
 public sealed partial class LobbySetupGameDialog : Control
 {
     public const string LayoutFile = "lobby/ui/layout/lobbySetupGameDialog.xml";
 
-    static readonly string[] RowNames = { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
-
-    // Original room colour swatches (S 0087a958; docs/sim/match-setup-room.md §2.6)
+    // Original room colour swatches (S 0087a958; docs/sim/match-setup-room.md §2.6), shown only without a palette: they are not the
+    // colours the match draws (see Swatch)
     static readonly Color[] RoomColours =
     {
         new(0f, 0f, 1f, 1f),
@@ -35,40 +34,47 @@ public sealed partial class LobbySetupGameDialog : Control
         new(0.1f, 0.7f, 0.7f, 1f),
     };
 
-    // Original team icon template names (S 0087a7c8; index 0..5 = team, 6 = no team)
-    static readonly string[] TeamIconTemplates =
-    {
-        "t_freegamebuttoniconcaro",
-        "t_freegamebuttoniconheart",
-        "t_freegamebuttoniconmoon",
-        "t_freegamebuttoniconpik",
-        "t_freegamebuttoniconstar",
-        "t_freegamebuttoniconcross",
-        "t_freegamebuttoniconnone",
-    };
+    /// <summary>
+    /// The kind combo's entry of a computer seat (<see cref="FreeGameSetup.AiEntry"/>, as the free game's); its difficulty
+    /// is the row's own list (<see cref="AiDifficulties"/>). The original's host combo lists the three levels in its place
+    /// (<c>PopulatePlayerTypeMenu</c> S 004550f0).
+    /// </summary>
+    public const string AiEntry = FreeGameSetup.AiEntry;
 
     sealed class RowWidgets
     {
-        public Label? Status, NotAvailable;
-        public UiCombo? Type, Tribe;
+        public Label? Status, WayIn, NotAvailable;
+        public UiCombo? Type, Tribe, Difficulty;
         public UiButton? Team, Colour, Hq;
         public TextureRect? TeamIcon;
         public Control? ColourBlob;
-        public List<(SlotKindNet Kind, sbyte AiLevel)> TypeChoices { get; } = new();
+        // the remake's slot column (FreeGame.SlotColumn): the mods' slot settings of the slot
+        public SlotColumnRow? Column;
+        public List<SlotKindNet> TypeChoices { get; } = new();
     }
 
     /// <summary>
-    /// The player rows of the layout (<c>lobbySetupGameDialog.xml</c>'s six, as the original's session has six slots): a room has
-    /// no more players than its dialog shows, though the session takes up to <see cref="SessionDescription.MaxSlots"/>.
+    /// The player rows of the layout (<see cref="RoomRows.Names"/>: the original's six of <c>lobbySetupGameDialog.xml</c> and the
+    /// remake's seventh and eighth of core.game's <c>patches/lobby-rows.xml</c>), one per slot a session can have
+    /// (<see cref="SessionDescription.MaxSlots"/>). A layout without a row (a mod's that replaced them) leaves its slot unshown.
     /// </summary>
-    public const int Rows = SessionDescription.DefaultSlotCount;
+    public static int Rows => RoomRows.Count;
 
     readonly RowWidgets[] rows = Enumerable.Range(0, Rows).Select(_ => new RowWidgets()).ToArray();
-    readonly AtlasTexture?[] teamIcons = new AtlasTexture?[TeamIconTemplates.Length];
+    // what a row past the description's slots shows: a cleared slot, the original's slot a map does not have (RoomRows.Shows)
+    static readonly SessionSlot Unshown = ClearedSlot();
+    // the team emblems' pictures by template (TeamEmblems), made when first shown
+    readonly Dictionary<string, AtlasTexture?> teamIcons = new(StringComparer.Ordinal);
+    readonly UiBuilder? ui;
+    // the computer seats' difficulty list of the registry it was made for (AiDifficulties)
+    (Sadk.Engine.Registry.Registry Registry, IReadOnlyList<AiDifficulty> List)? difficulties;
+    // the seats whose stored AI profile the list does not offer, said once in the log
+    readonly HashSet<(int Slot, string Profile)> hiddenSaid = new();
     readonly Label?[] markers = new Label?[8];
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
     readonly RoomEntry? entry;
+    readonly SlotColumn? column;
 
     Control? preview;
     Rect2? previewMapping;
@@ -106,9 +112,13 @@ public sealed partial class LobbySetupGameDialog : Control
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
         int? bodySize = null,
-        RoomEntry? entry = null)
+        RoomEntry? entry = null,
+        SlotColumn? column = null)
     {
         this.entry = entry;
+        this.column = column;
+        // the mods' slot settings in every row (the remake's; the rows are the original's without any)
+        layout = column?.Into(layout) ?? layout;
         this.maps = maps;
         this.loadMap = loadMap;
 
@@ -122,13 +132,7 @@ public sealed partial class LobbySetupGameDialog : Control
             return;
         }
 
-        // Load team icon AtlasTextures from templates.xml
-        for (int i = 0; i < TeamIconTemplates.Length; i++)
-        {
-            var shape = ui.Templates.Template(TeamIconTemplates[i])?.Child("shape");
-            if (shape is { Exists: true })
-                teamIcons[i] = ui.Picture(shape.Attr("texture"), shape.Attr("mapping"));
-        }
+        this.ui = ui;
 
         var settingsEl = dialogEl?.Child("GameSettingsPanel");
         var settingsPanel = dialog.FindChild("GameSettingsPanel", true, false) as Control;
@@ -240,16 +244,53 @@ public sealed partial class LobbySetupGameDialog : Control
     public Sadk.Engine.Registry.Registry? Registry { get; set; }
 
     /// <summary>
-    /// The players' colours (<see cref="PlayerPalette"/>): the colour button cycles through them, and a colour past the room's
-    /// eight swatches shows its interface colour. Without it the room has the original's eight.
+    /// The players' colours (<see cref="PlayerPalette"/>): the colour button cycles through them and shows each as the match draws
+    /// it (its world colour, as the free game's). Without it the room has the original's eight swatches.
     /// </summary>
     public PlayerPalette? Palette { get; set; }
 
     /// <summary>
-    /// The computer levels a slot may have (<see cref="AiLevels"/>): the mod set's, none without a registry. A level in a room
-    /// that the mod set does not offer is shown as <c>!CPU</c>.
+    /// The team buttons' emblems (<see cref="TeamEmblems"/>): a team without one shows its number. The original's six by default.
     /// </summary>
-    IReadOnlyList<AiLevel> Levels() => Registry is { } registry ? AiLevels.Of(registry) : [];
+    public TeamEmblems Emblems { get; set; } = TeamEmblems.Base;
+
+    /// <summary>
+    /// A computer seat's difficulty list (<see cref="AiDifficulties"/>): the mod set's levels, then its offered profiles that are no
+    /// level; none without a registry.
+    /// </summary>
+    IReadOnlyList<AiDifficulty> Difficulties()
+    {
+        if (Registry is not { } registry) return [];
+        if (difficulties is not { } d || d.Registry != registry) difficulties = d = (registry, AiDifficulties.Of(registry));
+        return d.List;
+    }
+
+    public override void _EnterTree() => Refresh();
+
+    // the emblem at its template's place in the team button (the template's deployment: 24 x 24 centred), as the free game's
+    // team pictures stand by their templates; the room's own PlayerTeamIcon has no size in its layout, so the emblem would not
+    // show at all
+    void PlaceTeamIcon(TextureRect icon, UiButton button, string template)
+    {
+        // the template's place needs the screen: a room bound before the dialog is in the tree places its emblems when it enters
+        if (!IsInsideTree() || ui?.Templates.Template(template) is not { Exists: true } t || icon.GetParent() is not Control host) return;
+        var rect = t.Rect(button.Size, GetViewportRect().Size);
+        if (rect.Size.X <= 0 || rect.Size.Y <= 0) return;
+        host.Position = rect.Position;
+        host.Size = rect.Size;
+        icon.Position = Vector2.Zero;
+        icon.Size = rect.Size;
+    }
+
+    // an emblem's picture by its template (templates.xml), null for none
+    AtlasTexture? TeamIcon(string template)
+    {
+        if (teamIcons.TryGetValue(template, out var icon)) return icon;
+        var shape = ui?.Templates.Template(template)?.Child("shape");
+        icon = shape is { Exists: true } ? ui!.Picture(shape.Attr("texture"), shape.Attr("mapping")) : null;
+        teamIcons[template] = icon;
+        return icon;
+    }
 
     /// <summary>
     /// The remake's save picker of the room (docs/remake/multiplayer.md §9): the load panel of the match's menu
@@ -370,7 +411,7 @@ public sealed partial class LobbySetupGameDialog : Control
             int ownSlot = session.LocalSlot;
 
             RefreshSettings(desc, isHost);
-            for (int i = 0; i < Math.Min(Rows, desc.Slots.Length); i++)
+            for (int i = 0; i < rows.Length; i++)
                 RefreshRow(i, desc, isHost, ownSlot);
             RefreshReadyAndStart(desc, isHost);
         }
@@ -378,13 +419,32 @@ public sealed partial class LobbySetupGameDialog : Control
         {
             refreshing = false;
         }
+        // the host gives a seat whose stored profile the list does not offer its level (RefreshRow said so in the log)
+        if (session is { IsHost: true } host && host.Description.Save is null)
+            for (int i = 0; i < rows.Length && i < host.Description.Slots.Length; i++)
+            {
+                var slot = host.Description.Slots[i];
+                if (!RoomRows.Shows(host.Description, i) || slot.Kind != SlotKindNet.Ai || ProfileOf(slot) is not { Length: > 0 } profile) continue;
+                AiDifficulties.EntryOf(Difficulties(), Registry, slot.AiLevel, profile, out bool hidden);
+                if (hidden && host.SetSlotValues(i, slot.Values.Where(v => v.Name != AiDifficulties.Setting))) HostRoomChanged?.Invoke();
+            }
+    }
+
+    // a seat's chosen AI profile (core.game's slot value; AiDifficulties.Setting), null for none
+    static string? ProfileOf(SessionSlot slot)
+    {
+        foreach (var (name, value) in slot.Values)
+            if (name == AiDifficulties.Setting) return value;
+        return null;
     }
 
     void BindRow(Control dialog, int slotIndex, int? bodySize)
     {
-        if (dialog.FindChild(RowNames[slotIndex], true, false) is not Control container) return;
+        if (dialog.FindChild(RoomRows.Names[slotIndex], true, false) is not Control container) return;
         var row = rows[slotIndex];
         row.Status = LabelOf(container, "PlayerStatus");
+        row.WayIn = LabelOf(container, "PlayerWayIn");
+        if (row.WayIn is not null) row.WayIn.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         row.NotAvailable = LabelOf(container, "NotAvailable");
         if (row.Status is not null) row.Status.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         row.Type = container.FindChild("PlayerType", false, false) as UiCombo;
@@ -403,6 +463,14 @@ public sealed partial class LobbySetupGameDialog : Control
             if (bodySize is { } fs) row.Type.FontSize = fs;
             row.Type.ItemSelected += idx => OnPlayerTypeSelected(slotIndex, idx);
         }
+        // a computer's difficulty (the remake's, core.game's patches/ai-difficulty.xml)
+        row.Difficulty = container.FindChild(FreeGamePanel.DifficultyName, false, false) as UiCombo;
+        if (row.Difficulty is not null)
+        {
+            row.Difficulty.PopupLayer = this;
+            if (bodySize is { } fs) row.Difficulty.FontSize = fs;
+            row.Difficulty.ItemSelected += idx => OnDifficultySelected(slotIndex, idx);
+        }
         if (row.Tribe is not null)
         {
             row.Tribe.PopupLayer = this;
@@ -414,6 +482,35 @@ public sealed partial class LobbySetupGameDialog : Control
         if (row.Team is not null) row.Team.Pressed += () => CycleTeam(slotIndex);
         if (row.Hq is not null) row.Hq.Pressed += () => CycleStart(slotIndex);
         if (row.Colour is not null) row.Colour.Pressed += () => CycleColour(slotIndex);
+        row.Column = column?.Bind(container, () => SlotValuesOf(slotIndex), (name, value) => SetSlotValue(slotIndex, name, value));
+        if (row.Column is not null) row.Column.PopupLayer = this;
+        foreach (var c in row.Column?.Controls ?? [])
+            if (c is UiCombo combo)
+            {
+                combo.PopupLayer = this;
+                if (bodySize is { } fs) combo.FontSize = fs;
+            }
+    }
+
+    // the slot's values as the session's description holds them (the slot column's)
+    IReadOnlyDictionary<string, string> SlotValuesOf(int slotIndex) =>
+        session is { } s && slotIndex < s.Description.Slots.Length
+            ? s.Description.Slots[slotIndex].Values.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal)
+            : new Dictionary<string, string>();
+
+    // a slot setting of the slot column: a player's own slot goes to the host (NetSession.SendSlotValues), the host sets any
+    // slot's (SetSlotValues, a computer's too); the slot's other values are kept
+    void SetSlotValue(int slotIndex, string name, string? value)
+    {
+        if (refreshing || session is null || !RoomRows.Shows(session.Description, slotIndex)) return;
+        var values = SlotValuesOf(slotIndex).Where(v => v.Key != name).Select(v => (v.Key, v.Value)).ToList();
+        if (value is not null) values.Add((name, value));
+        if (session.IsHost)
+        {
+            if (session.SetSlotValues(slotIndex, values)) HostRoomChanged?.Invoke();
+        }
+        else if (slotIndex == session.LocalSlot) session.SendSlotValues(values);
+        Refresh();
     }
 
     void RefreshSettings(SessionDescription desc, bool isHost)
@@ -465,17 +562,18 @@ public sealed partial class LobbySetupGameDialog : Control
         if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
     }
 
-    // the remake's: after the ready state, how a joined player came in to the host (its own network, direct, punched, relayed;
+    // the remake's: over the ready state (core.game's patches/lobby-wayin.xml), how a joined player came in to the host (its own network, direct, punched, relayed;
     // NetSession.WayInOf, docs/remake/multiplayer.md §3); nothing for the host's row, a computer's and while it is not known
     string WayIn(SessionSlot slot) =>
         slot.Kind == SlotKindNet.Human && session?.WayInOf(slot.Owner) is { } way and not LinkPath.Unknown
-            ? " · " + Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
+            ? Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
 
     void RefreshRow(int i, SessionDescription desc, bool isHost, int ownSlot)
     {
         var row = rows[i];
-        var slot = desc.Slots[i];
-        bool inRange = i < desc.MaxPlayers && slot.State != SlotState.Cleared;
+        // a row past the description's slots (a room of six has no seventh) shows as one the map does not have
+        var slot = i < desc.Slots.Length ? desc.Slots[i] : Unshown;
+        bool inRange = RoomRows.Shows(desc, i);
         bool isOwn = i == ownSlot;
         bool active = inRange && slot.Kind is SlotKindNet.Human or SlotKindNet.Ai;
         bool canEdit = isOwn || (isHost && slot.Kind == SlotKindNet.Ai);
@@ -486,9 +584,10 @@ public sealed partial class LobbySetupGameDialog : Control
         if (inRange && row.Status is not null)
         {
             bool ok = slot.IsReady(allowDropped: false) && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique();
-            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY") + WayIn(slot);
+            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY");
             row.Status.SelfModulate = ok ? new Color(0f, 1f, 0f, 1f) : new Color(1f, 0f, 0f, 1f);
         }
+        if (row.WayIn is not null) row.WayIn.Text = inRange ? WayIn(slot) : "";
 
         // PlayerType combo
         if (row.Type is not null)
@@ -503,32 +602,23 @@ public sealed partial class LobbySetupGameDialog : Control
             else if (isOwn)
             {
                 row.Type.Add(slot.Name);
-                row.TypeChoices.Add((SlotKindNet.Human, 0));
+                row.TypeChoices.Add(SlotKindNet.Human);
                 row.Type.Selected = 0;
                 row.Type.Enabled = false;
             }
             else if (isHost)
             {
-                int selectedIdx = 0;
+                // who sits there (the original's S 004550f0 lists the three levels where the computer stands; the remake's row
+                // chooses a computer's difficulty in its own list)
                 if (slot.Kind == SlotKindNet.Human)
                 {
                     row.Type.Add(slot.Name);
-                    row.TypeChoices.Add((SlotKindNet.Human, 0));
+                    row.TypeChoices.Add(SlotKindNet.Human);
                 }
-                // the computer levels of the mod set (AiLevels: the original's !CPU Easy .. !CPU Hard, then the mods')
-                foreach (var level in Levels())
-                {
-                    row.Type.Add(level.Text); row.TypeChoices.Add((SlotKindNet.Ai, (sbyte)level.Level));
-                }
-                row.Type.Add("!LOBBY_SLOT_CLOSED"); row.TypeChoices.Add((SlotKindNet.Closed, 0));
-                row.Type.Add("!LOBBY_SLOT_OPEN"); row.TypeChoices.Add((SlotKindNet.Open, 0));
-
-                for (int c = 0; c < row.TypeChoices.Count; c++)
-                {
-                    var (k, lvl) = row.TypeChoices[c];
-                    if (k == slot.Kind && (k != SlotKindNet.Ai || lvl == slot.AiLevel)) { selectedIdx = c; break; }
-                }
-                row.Type.Selected = selectedIdx;
+                row.Type.Add(AiEntry); row.TypeChoices.Add(SlotKindNet.Ai);
+                row.Type.Add("!LOBBY_SLOT_CLOSED"); row.TypeChoices.Add(SlotKindNet.Closed);
+                row.Type.Add("!LOBBY_SLOT_OPEN"); row.TypeChoices.Add(SlotKindNet.Open);
+                row.Type.Selected = Math.Max(0, row.TypeChoices.IndexOf(slot.Kind));
                 row.Type.Enabled = true;
             }
             else
@@ -538,13 +628,35 @@ public sealed partial class LobbySetupGameDialog : Control
                     SlotKindNet.Human => slot.Name,
                     SlotKindNet.Open => "!LOBBY_SLOT_OPEN",
                     SlotKindNet.Closed => "!LOBBY_SLOT_CLOSED",
-                    SlotKindNet.Ai => Levels().FirstOrDefault(l => l.Level == slot.AiLevel)?.Text ?? "!CPU",
+                    SlotKindNet.Ai => AiEntry,
                     _ => "!LOBBY_SLOT_DISABLED",
                 };
                 row.Type.Add(label);
-                row.TypeChoices.Add((slot.Kind, slot.AiLevel));
+                row.TypeChoices.Add(slot.Kind);
                 row.Type.Selected = 0;
                 row.Type.Enabled = false;
+            }
+        }
+
+        // a computer's difficulty: shown for a computer seat alone, chosen by the host (a room's save brings its computers with
+        // its world, the seats are its humans)
+        if (row.Difficulty is not null)
+        {
+            bool computer = inRange && slot.Kind == SlotKindNet.Ai;
+            row.Difficulty.Visible = computer;
+            if (computer)
+            {
+                var list = Difficulties();
+                if (row.Difficulty.Entries.Count != list.Count)
+                {
+                    row.Difficulty.Clear();
+                    foreach (var d in list) row.Difficulty.Add(d.Text);
+                }
+                string? profile = ProfileOf(slot);
+                row.Difficulty.Selected = AiDifficulties.EntryOf(list, Registry, slot.AiLevel, profile, out bool hidden);
+                if (hidden && hiddenSaid.Add((i, profile!)))
+                    GD.Print($"core.game.lobby: seat {i + 1}'s AI profile '{profile}' is not offered in the set-ups: the seat plays its level {slot.AiLevel}");
+                row.Difficulty.Enabled = isHost && desc.Save is null;
             }
         }
 
@@ -579,10 +691,22 @@ public sealed partial class LobbySetupGameDialog : Control
             row.Team.Visible = active;
             bool allowTeam = canEdit && desc.RankedGame == 0 && desc.Wager == 0;
             LobbyDialogHelper.SetButtonEnabled(row.Team, allowTeam);
+            // a team without an emblem (TeamEmblems: the original's six, then the data's) shows its number in the button's text
+            var (template, number) = Emblems.Look(slot.Team);
             if (row.TeamIcon is not null)
             {
-                int iconIdx = slot.Team >= 0 && slot.Team < 6 ? slot.Team : 6;
-                if (teamIcons[iconIdx] is { } tex) row.TeamIcon.Texture = tex;
+                var icon = template is null ? null : TeamIcon(template);
+                row.TeamIcon.Visible = icon is not null;
+                if (icon is not null)
+                {
+                    row.TeamIcon.Texture = icon;
+                    PlaceTeamIcon(row.TeamIcon, row.Team, template!);
+                }
+            }
+            if (row.Team.Label is { } tl)
+            {
+                tl.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+                tl.Text = number;
             }
         }
         if (row.Hq is not null)
@@ -602,6 +726,12 @@ public sealed partial class LobbySetupGameDialog : Control
             LobbyDialogHelper.SetButtonEnabled(row.Colour, canEdit);
             if (row.ColourBlob?.GetNodeOrNull<Control>("Shape") is { } shape)
                 shape.SelfModulate = Swatch(slot.Colour);
+        }
+        // the slot column: a room's save keeps the save's values (the session takes none, docs/remake/multiplayer.md §9)
+        if (row.Column is { } columnRow)
+        {
+            columnRow.Show(active, canEdit && desc.Save is null, slot.Kind == SlotKindNet.Ai);
+            columnRow.Refresh();
         }
     }
 
@@ -628,26 +758,44 @@ public sealed partial class LobbySetupGameDialog : Control
 
     void OnPlayerTypeSelected(int slotIndex, int choiceIndex)
     {
-        if (refreshing || session is null || !session.IsHost) return;
+        if (refreshing || session is null || !session.IsHost || !RoomRows.Shows(session.Description, slotIndex)) return;
         var choices = rows[slotIndex].TypeChoices;
         if (choiceIndex < 0 || choiceIndex >= choices.Count) return;
-        var (kind, aiLevel) = choices[choiceIndex];
+        var kind = choices[choiceIndex];
         var slot = session.Description.Slots[slotIndex];
 
-        if (kind == SlotKindNet.Ai)
+        // a seat that becomes a computer (OnPlayerTypeSelected S 00453030: tribe slot mod 3, team, colour and start the slot's);
+        // its level the session's (SetSlotSetup's) where the set-ups offer it, else the lowest offered; one that is a computer
+        // already keeps its difficulty
+        if (kind == SlotKindNet.Ai && slot.Kind != SlotKindNet.Ai)
         {
-            int tribe = slot.Kind == SlotKindNet.Ai ? slot.Tribe : Registry is { } registry ? RoomTribes.NationOf(registry, slotIndex % 3) : -1;
-            sbyte team = slot.Kind == SlotKindNet.Ai ? slot.Team : (sbyte)slotIndex;
-            sbyte colour = slot.Kind == SlotKindNet.Ai ? slot.Colour : (sbyte)slotIndex;
-            sbyte hq = slot.Kind == SlotKindNet.Ai && slot.PlayerIndex != 0xff ? (sbyte)slot.PlayerIndex : (sbyte)slotIndex;
-            session.SetSlotSetup(slotIndex, SlotKindNet.Ai, tribe, team, colour, hq);
-            session.SetSlotAiLevel(slotIndex, aiLevel);
+            int tribe = Registry is { } registry ? RoomTribes.NationOf(registry, slotIndex % 3) : -1;
+            session.SetSlotSetup(slotIndex, SlotKindNet.Ai, tribe, (sbyte)slotIndex, (sbyte)slotIndex, (sbyte)slotIndex);
+            int level = session.Description.Slots[slotIndex].AiLevel;
+            session.SetSlotAiLevel(slotIndex, (sbyte)AiDifficulties.StartLevel(Difficulties(), level));
         }
         else if (kind is SlotKindNet.Open or SlotKindNet.Closed)
         {
             session.SetSlotSetup(slotIndex, kind, -1, -1, -1, -1);
         }
         HostRoomChanged?.Invoke();
+        Refresh();
+    }
+
+    // the host's choice of a computer seat's difficulty: a level sets the level and takes the chosen profile away, a profile sets
+    // it and its level (AiDifficulties.Choose); the session checks both (NetSessionOptions.AcceptAiLevel, AcceptComputerValue)
+    void OnDifficultySelected(int slotIndex, int entry)
+    {
+        if (refreshing || session is not { IsHost: true } || session.Description.Save is not null || !RoomRows.Shows(session.Description, slotIndex)) return;
+        var list = Difficulties();
+        var slot = session.Description.Slots[slotIndex];
+        if (slot.Kind != SlotKindNet.Ai || entry < 0 || entry >= list.Count) return;
+        var (level, profile) = AiDifficulties.Choose(list[entry], slot.AiLevel);
+        var values = slot.Values.Where(v => v.Name != AiDifficulties.Setting).ToList();
+        if (profile is not null) values.Add((AiDifficulties.Setting, profile));
+        bool changed = session.SetSlotValues(slotIndex, values);
+        changed |= session.SetSlotAiLevel(slotIndex, (sbyte)level);
+        if (changed) HostRoomChanged?.Invoke();
         Refresh();
     }
 
@@ -661,17 +809,13 @@ public sealed partial class LobbySetupGameDialog : Control
 
     void CycleTeam(int slotIndex)
     {
-        if (session is null) return;
-        var desc = session.Description;
-        int occupied = desc.Slots.Count(s => s.Kind is SlotKindNet.Human or SlotKindNet.Ai);
-        int next = desc.Slots[slotIndex].Team + 1;
-        if (next >= Math.Max(1, occupied)) next = -1;
-        ApplySlotValues(slotIndex, team: (sbyte)next);
+        if (session is null || !RoomRows.Shows(session.Description, slotIndex)) return;
+        ApplySlotValues(slotIndex, team: RoomRows.NextTeam(session.Description, slotIndex));
     }
 
     void CycleStart(int slotIndex)
     {
-        if (session is null) return;
+        if (session is null || !RoomRows.Shows(session.Description, slotIndex)) return;
         var desc = session.Description;
         // a room's save: the host gives the slot the next human of the save, the slot that had it takes this one's (§9)
         if (desc.Save is { } save)
@@ -683,15 +827,12 @@ public sealed partial class LobbySetupGameDialog : Control
             Refresh();
             return;
         }
-        int cur = desc.Slots[slotIndex].PlayerIndex == 0xff ? -1 : desc.Slots[slotIndex].PlayerIndex;
-        int next = cur + 1;
-        if (next >= desc.MaxPlayers) next = -1;
-        ApplySlotValues(slotIndex, playerIndex: (sbyte)next);
+        ApplySlotValues(slotIndex, playerIndex: RoomRows.NextStart(desc, slotIndex));
     }
 
     void CycleColour(int slotIndex)
     {
-        if (session is null) return;
+        if (session is null || !RoomRows.Shows(session.Description, slotIndex)) return;
         // the original's (colour + 1) mod 8, through the palette's colours
         int next = (session.Description.Slots[slotIndex].Colour + 1) % (Palette?.Count ?? PlayerPalette.OriginalCount);
         ApplySlotValues(slotIndex, colour: (sbyte)next);
@@ -699,7 +840,8 @@ public sealed partial class LobbySetupGameDialog : Control
 
     void ApplySlotValues(int slotIndex, int? tribe = null, sbyte? team = null, sbyte? colour = null, sbyte? playerIndex = null)
     {
-        if (session is null) return;
+        // a row that shows no slot sends nothing (RoomRows.Shows)
+        if (session is null || !RoomRows.Shows(session.Description, slotIndex)) return;
         var slot = session.Description.Slots[slotIndex];
         int t = tribe ?? slot.Tribe;
         sbyte tm = team ?? slot.Team;
@@ -746,7 +888,7 @@ public sealed partial class LobbySetupGameDialog : Control
     {
         if (session is null || !session.IsHost) return;
         var desc = session.Description;
-        sbyte maxP = (sbyte)Math.Clamp(map.Players, 2, Rows);
+        sbyte maxP = (sbyte)RoomRows.Seats(map.Players);
         sbyte ranked = maxP == 2 ? desc.RankedGame : (sbyte)0;
         // the map's GUID: an original joiner looks the map up by it on every GameInformation (network-session.md §3.6)
         var guid = MapGuid(loadMap(map.Path).Map);
@@ -784,6 +926,47 @@ public sealed partial class LobbySetupGameDialog : Control
     /// The ready button's press (<c>core.game.lobby.room?ready=true</c>, unattended runs).
     /// </summary>
     public void TriggerReady() => OnReadyClicked();
+
+    /// <summary>
+    /// The slot column's control <paramref name="setting"/> of a row (<c>core.game.lan.room?row=&amp;setting=</c>, unattended runs):
+    /// a combo's entry, an edit field's text; the slot's values after it go to the log.
+    /// </summary>
+    public void TriggerSlotSetting(int row, int setting, int entry, string? text)
+    {
+        if (row < 0 || row >= rows.Length || rows[row].Column is not { } c || setting < 0 || setting >= c.Controls.Count) return;
+        if (c.Controls[setting] is UiCombo combo && entry >= 0) combo.Choose(entry);
+        else if (c.Controls[setting] is UiEdit edit && text is not null) edit.SetText(text);
+        GD.Print($"core.game.lobby: slot {row}'s values: {string.Join(", ", SlotValuesOf(row).Select(v => $"{v.Key}={v.Value}"))}");
+    }
+
+    /// <summary>
+    /// A row's type combo entry <paramref name="entry"/> (<c>core.game.lan.room?row=&amp;type=</c>, unattended runs): the host's
+    /// choice of a computer, open or closed slot.
+    /// </summary>
+    public void TriggerType(int row, int entry)
+    {
+        if (row >= 0 && row < rows.Length && rows[row].Type is { } combo && entry >= 0) combo.Choose(entry);
+    }
+
+    /// <summary>
+    /// A computer row's difficulty entry <paramref name="entry"/> (<c>core.game.lan.room?row=&amp;level=</c>, unattended runs): the
+    /// host's choice of a level or a profile (<see cref="AiDifficulties"/>); the seat's level and values after it go to the log.
+    /// </summary>
+    public void TriggerDifficulty(int row, int entry)
+    {
+        if (row < 0 || row >= rows.Length || rows[row].Difficulty is not { } combo || entry < 0) return;
+        combo.Choose(entry);
+        if (session is { } s && row < s.Description.Slots.Length)
+            GD.Print($"core.game.lobby: seat {row + 1}: level {s.Description.Slots[row].AiLevel}, profile '{ProfileOf(s.Description.Slots[row]) ?? ""}'");
+    }
+
+    /// <summary>
+    /// The press of a row's opener of its slot column's rest (<c>core.game.lan.room?row=&amp;more=true</c>, unattended runs).
+    /// </summary>
+    public void TriggerSlotRest(int row)
+    {
+        if (row >= 0 && row < rows.Length) rows[row].Column?.ToggleRest();
+    }
 
     /// <summary>
     /// The leave button's press (<c>core.game.lan.room?leave=true</c>, unattended runs).
@@ -868,12 +1051,21 @@ public sealed partial class LobbySetupGameDialog : Control
         label.Name = "Description";
     }
 
+    static SessionSlot ClearedSlot()
+    {
+        var slot = new SessionSlot();
+        slot.Clear();
+        return slot;
+    }
+
     static Label? LabelOf(Control root, string name) =>
         root.FindChild(name, true, false) is UiNode n ? n.Label : null;
 
-    // the room's swatch of a colour: the original's table (S 0087a958) for its eight, the palette's interface colour after them
+    // the room's swatch of a colour: the colour the match draws the player in (the palette's world colour, as the free game's
+    // swatch). The original's room table (S 0087a958) is a UI bug fixed outright: its colour 5 is a dark teal close to colour 7's
+    // cyan where the match draws a dark grey, and its others are brighter than the match's. Without a palette the original's eight.
     Color Swatch(int colour) =>
-        colour >= 0 && colour < RoomColours.Length ? RoomColours[colour] : Palette?.InterfaceOf(colour) ?? Colors.White;
+        Palette is { } palette ? palette.Of(colour) : colour >= 0 && colour < RoomColours.Length ? RoomColours[colour] : Colors.White;
 
     public override void _UnhandledKeyInput(InputEvent e)
     {

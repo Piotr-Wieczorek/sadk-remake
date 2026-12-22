@@ -94,6 +94,23 @@ public interface IGameMenuHud
 }
 
 /// <summary>
+/// The panel of the local player's components (<c>playerComponents</c>, <see cref="PlayerComponentsWidget"/>; a remake addition,
+/// docs/remake/mod-api.md §5.6): what its top bar button (<c>btComponents</c>) opens and shows itself by.
+/// </summary>
+[ModApi(Since = "0.4")]
+public interface IComponentPanelHud
+{
+    /// <summary>What the panel shows and asks.</summary>
+    Core.Game.Rendering.Selection.ComponentPanelModel? Model { get; }
+    /// <summary>Whether the panel is shown.</summary>
+    bool IsOpen { get; }
+    /// <summary>The panel shown, or hidden when it is.</summary>
+    void Toggle();
+    /// <summary>Shows the components of another player (a spectator's choice); the local player's at the start.</summary>
+    void Show(int player);
+}
+
+/// <summary>
 /// The quest log (<c>questlog</c>, <see cref="QuestLogWidget"/>).
 /// </summary>
 [ModApi(Since = "0.4")]

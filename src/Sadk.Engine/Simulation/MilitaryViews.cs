@@ -6,6 +6,8 @@ namespace Sadk.Engine.Simulation;
 /// What the presentation reads of a soldier (<c>NSettlers::Soldier</c>, military.md §2.6).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(SettlerRenderInputsChanged), typeof(SoldierLifeChanged), typeof(SoldierFightLinkChanged))]
+[ReadModel.Asked]
 public interface ISoldierView : IEntityView
 {
     /// <summary>
@@ -97,6 +99,8 @@ public enum FightPhase
 /// What the presentation reads of a fight (<c>NMilitary::Fight</c>, military.md §2.7).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(SoldierFightLinkChanged), typeof(FightEnded))]
+[ReadModel.Asked]
 public interface IFightView : IEntityView
 {
     /// <summary>
@@ -164,6 +168,7 @@ public interface IFightView : IEntityView
 /// What the presentation reads of the fight list as a whole (<c>ai::military::FightList</c>).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IFightListView
 {
     /// <summary>
@@ -178,6 +183,8 @@ public interface IFightListView
 /// What the presentation reads of a building's military part (<c>NVillage::Military</c>, military.md §2.4) and its catapult.
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(BuildingRenderInputsChanged), typeof(GarrisonChanged), typeof(CatapultChanged))]
+[ReadModel.Asked]
 public interface IMilitaryBuildingView
 {
     /// <summary>
@@ -263,6 +270,7 @@ public interface IMilitaryBuildingView
 /// §5 "Offers"). Pure: they change no simulation state (sim-boundary.md §6.1).
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface IAttackQueries
 {
     /// <summary>
@@ -296,6 +304,8 @@ public interface IAttackQueries
 /// simulation state (sim-boundary.md §6.1).
 /// </summary>
 [ModApi]
+[ReadModel.Streamed(typeof(BuildingRenderInputsChanged))]
+[ReadModel.Asked]
 public interface IMilitaryQueries
 {
     /// <summary>
@@ -317,6 +327,7 @@ public interface IMilitaryQueries
 /// military.md §2.5); every building has one, only barracks use it.
 /// </summary>
 [ModApi]
+[ReadModel.Asked]
 public interface ISoldierTrainingView
 {
     /// <summary>

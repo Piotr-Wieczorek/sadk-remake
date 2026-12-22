@@ -1,4 +1,10 @@
 [engine sections]
+section RenderSettings owner=engine element=Graphics prefix=gfx tab=-
+section WindowSettings owner=engine element=Window prefix=win tab=-
+section AudioSettings owner=engine element=Audio prefix=aud tab=-
+section InterfaceSettings owner=engine element=Interface prefix=ifc tab=-
+section NetworkSettings owner=engine element=Network prefix=net tab=-
+section UpdateSettings owner=engine element=Update prefix=upd tab=-
 RenderSettings.Reflections at=<Graphics><Reflections mode> type=ReflectionMode default=Planar min=- max=- step=0.01 choices=- text=!engine.graphics.Reflections.mode
 RenderSettings.ReflectionStrength at=<Graphics><Reflections strength> type=Single default=1 min=0 max=2 step=0.05 choices=- text=!engine.graphics.Reflections.strength
 RenderSettings.WaterLook at=<Graphics><Water look> type=WaterStyle default=Original min=- max=- step=0.01 choices=- text=!engine.graphics.Water.look
@@ -77,6 +83,7 @@ NetworkSettings.ConnectionType at=<Network connection> type=Int32 default=3 min=
 UpdateSettings.Mode at=<Update mode> type=UpdateMode default=Ask min=- max=- step=0.01 choices=- text=!engine.update.mode
 UpdateSettings.Skipped at=<Update skipped> type=String default= min=- max=- step=0.01 choices=- text=!engine.update.skipped
 [base game]
+core.game.aiProfile owner=core.game scope=Slot type=String default= min=- max=- choices=- description="AI profile" entries=aiProfile computerOnly
 core.game.autosave owner=core.game scope=User type=Int32 default=600 min=- max=- choices=- description="Autosave interval in seconds, 0 off"
 core.game.camera.borderScrolling owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="Border scrolling"
 core.game.camera.invertLook owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Invert mouse"
@@ -140,16 +147,12 @@ navalcombatfix.pickupTimeout owner=navalcombatfix scope=Match type=Int32 default
 navalcombatfix.proximityOverOwnRoutes owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="Own sea routes count for the enemy distance"
 navalcombatfix.shipLostOnDefeat owner=navalcombatfix scope=Match type=Boolean default=false min=- max=- choices=- description="A lost fight by sea sinks its ship"
 navalcombatfix.validRetreatHarbors owner=navalcombatfix scope=Match type=RetreatHarbours default=Neutral min=- max=- choices=Own|Neutral|Friendly|All description="The harbours ships pick stranded soldiers up from"
-sadk-mcp.clock owner=sadk-mcp scope=User type=String default=agent min=- max=- choices=agent|realtime description="agent: the match holds while the agent thinks and runs only while it waits; realtime: the match runs as for a human"
-sadk-mcp.maxWait owner=sadk-mcp scope=User type=Int32 default=120 min=5 max=600 choices=- description="The longest one wait call takes, in real seconds"
-sadk-mcp.port owner=sadk-mcp scope=User type=Int32 default=47800 min=1024 max=65535 choices=- description="The loopback port of the MCP server (http://127.0.0.1:<port>/mcp); read when the mods are loaded"
 section archery/archery tab=game title=!archery settings=archery.settlerLife,archery.farHitPercent,archery.restAfterKill,archery.rangeBonus
 section builderprofession/builderprofession tab=game title=- settings=builderprofession.builderUsesBuildingProfession
 section fleet/fleet tab=game title=!fleet settings=fleet.ferriesPerRoute
 section highestfirst/highestfirst tab=game title=!highestfirst settings=highestfirst.highestFirst
 section hill/hill tab=game title=!hill settings=hill.holdTheHill,hill.hillTicks,hill.hillRadius,hill.hillX,hill.hillY
 section navalcombatfix/navalcombatfix tab=game title=- settings=navalcombatfix.attackersBySea,navalcombatfix.defendersBySea,navalcombatfix.attackFromOwnLanding,navalcombatfix.validRetreatHarbors,navalcombatfix.proximityOverOwnRoutes,navalcombatfix.neutralLandings,navalcombatfix.crossingDistance,navalcombatfix.pickupTimeout,navalcombatfix.landingReach,navalcombatfix.shipLostOnDefeat,navalcombatfix.harborMustHaveGarrison,navalcombatfix.borrowStreetShips
-section sadk-mcp/sadk-mcp tab=- title=- settings=sadk-mcp.port,sadk-mcp.clock,sadk-mcp.maxWait
 [options plan of the base game]
 tab display owner=engine title=!engine.options.tab.display
 tab graphics owner=engine title=!engine.options.tab.graphics

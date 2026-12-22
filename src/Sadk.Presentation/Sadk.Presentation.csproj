@@ -9,7 +9,7 @@
     <RootNamespace>Sadk.Presentation</RootNamespace>
     <!-- Godot's source generators, so classes that derive from Godot classes (VfsResourceLoader) have their overrides
          called by the engine; as a "tools project" the res:// script paths and the game's entry point stay off, as for
-         mods (Mods/Mod.props) -->
+         mods (src/Sdk/Mod.props) -->
     <IsGodotToolsProject>true</IsGodotToolsProject>
   </PropertyGroup>
   <ItemGroup>
@@ -20,5 +20,11 @@
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
     <!-- the presentation rules' layer classes (Audio/AudioRules.cs), as the engine's simulation rules get theirs -->
     <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- the game's analyzers: the hot-path rules (SADK1004 to SADK1012, docs/development.md "Code", "Hot paths"); the
+       open-by-default rule checks only a project that sets SadkOpenByDefault, which it reads through the property below -->
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
 </Project>

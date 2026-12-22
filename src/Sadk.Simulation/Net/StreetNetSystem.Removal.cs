@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Logic;
 using Core.Game.Map;
 using Core.Game.Net.Kernels;
@@ -14,6 +15,7 @@ public sealed partial class StreetNetSystem
 {
     RegistryEntry? streetCarrierGood;
     bool streetCarrierLooked;
+    PlayerTable? players;
 
     /// <summary>
     /// <c>NNet::System::RemoveFlag(id)</c> S 00665c10: in a map-update batch, every street of the flag removed (the first link
@@ -165,7 +167,18 @@ public sealed partial class StreetNetSystem
     /// The match's <c>net.streetUpgrade</c> (<see cref="IStreetUpgradeRule"/>).
     /// </summary>
     [ModApi]
-    public IStreetUpgradeRule StreetUpgrade => streetUpgrade ??= World.Rules.TryGet<IStreetUpgradeRule>(out var r) ? r : new CoreGameStreetUpgrade();
+    public IStreetUpgradeRule StreetUpgrade => streetUpgrade ?? ResolveStreetUpgrade();
+
+    // core.game's rule is the match's alone (its exact class): the streets' update runs its answers without the query
+    bool streetUpgradeAlone;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    IStreetUpgradeRule ResolveStreetUpgrade()
+    {
+        var rule = World.Rules.TryGet<IStreetUpgradeRule>(out var r) ? r : new CoreGameStreetUpgrade();
+        streetUpgradeAlone = rule.GetType() == typeof(CoreGameStreetUpgrade);
+        return streetUpgrade = rule;
+    }
 
     /// <summary>
     /// <c>NNet::Street::Update</c> S 00668e10 (<see cref="StreetTraffic"/>): the measuring period, the upgrade of a busy land
@@ -173,18 +186,24 @@ public sealed partial class StreetNetSystem
     /// order for the empty slot when the street has no open order: the street-carrier settler good
     /// (<see cref="GoodRulesDef.StreetCarrier"/>) for a land or water street, the tribe's second carrier for an upgraded
     /// one (<see cref="IStreetNetHooks.CreateStreetOrder"/>, the village's order system). The upgrade and the order are the
-    /// match's <c>net.streetUpgrade</c> (<see cref="StreetUpgrade"/>).
+    /// match's <c>net.streetUpgrade</c> (<see cref="StreetUpgrade"/>); with core.game's rule alone its answers run directly,
+    /// without the query.
     /// [decision: closed — a step of the territory refresh under the source operations]
     /// </summary>
     void UpdateStreet(Street street)
     {
-        var tribe = World.System<PlayerTable>()[street.Owner].TribeDef;
+        var tribe = (players ??= World.System<PlayerTable>())[street.Owner].TribeDef;
         var second = tribe?.SecondCarrier?.Entry;
-        var order = street.Traffic.Update(street.Length, StreetUpgrade, new StreetUpgradeQuery(street.Owner, tribe, street.Traffic.Type,
-            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0)
-        {
-            Kind = street.StreetKind,
-        }, out bool upgraded);
+        var rule = StreetUpgrade;
+        bool upgraded;
+        var order = streetUpgradeAlone
+            ? street.Traffic.UpdateAlone(street.Length, street.StreetKind, second, street.Carrier.IsValid, street.SecondCarrier.IsValid,
+                street.Orders.Count > 0, out upgraded)
+            : street.Traffic.Update(street.Length, rule, new StreetUpgradeQuery(street.Owner, tribe, street.Traffic.Type,
+                street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0)
+            {
+                Kind = street.StreetKind,
+            }, out upgraded);
         if (upgraded) World.Emit(new StreetUpgraded(street.Id, street.Owner));
         var good = order switch
         {

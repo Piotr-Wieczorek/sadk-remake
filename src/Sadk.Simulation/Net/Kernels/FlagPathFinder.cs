@@ -65,6 +65,7 @@ public interface INetFlag<TFlag, TStreet> where TFlag : class, INetFlag<TFlag, T
 /// </summary>
 /// <param name="Other">The flag at the other end.</param>
 /// <param name="Street">The street.</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct FlagLink<TFlag, TStreet>(TFlag Other, TStreet Street) where TFlag : class where TStreet : class;
 
 /// <summary>

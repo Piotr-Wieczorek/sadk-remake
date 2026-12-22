@@ -78,6 +78,11 @@ public sealed class RoomAssets(VirtualFileSystem vfs, Func<RoomNeeds?> needs, Fu
 /// host's game port (the join waits until the assets are here, since the join hash covers them), the requests on its file channel
 /// (<see cref="AssetFetcher"/>), then the assets kept (<see cref="Store"/>). The map comes first, then the mods the set still lacks with
 /// it, each fetch one round. Pump it once per frame.
+/// <para>
+/// The connection is a link of the kind the room is joined on, any that carries <see cref="NetChannel.File"/>: the LAN's rooms open it
+/// by name (<see cref="NetLinks.Udp"/>, the engine's UDP link or a mod's in its place), the headless runner the one of
+/// <c>--transport</c>, the lobby's rooms the connection ladder (<see cref="LadderLink"/>, the UDP link's only).
+/// </para>
 /// </summary>
 public sealed class RoomFetch : IDisposable
 {
@@ -98,7 +103,8 @@ public sealed class RoomFetch : IDisposable
     }
 
     /// <summary>
-    /// A fetch over its own UDP connection to the host.
+    /// A fetch over a connection of its own on the engine's UDP link (<see cref="UdpLink"/>); a room on another link fetches over that
+    /// one (<see cref="RoomFetch(INetLink, IReadOnlyList{AssetRequest}, string)"/>).
     /// </summary>
     public static RoomFetch Connect(IPEndPoint host, LinkPath path, IReadOnlyList<AssetRequest> wanted, string partFolder, UdpNodeOptions? options = null) =>
         new(UdpLink.Connect(host, new UdpHello(path), options), wanted, partFolder);

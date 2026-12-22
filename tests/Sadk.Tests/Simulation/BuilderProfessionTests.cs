@@ -310,8 +310,11 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
         var original = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.Catalog()));
         var off = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.BuilderProfessionCatalog(false)));
         var on = MatchKit.Host(MatchKit.Build(map, MatchKit.Setup(map), MatchKit.BuilderProfessionCatalog(true)));
-        Assert.Equal(new[] { "core.game:Core.Game.Settlers.OriginalBuilderFinished" },
-            off.World.Rules.Find("construction.builderFinished")!.Layers.Select(l => l.ToString()).ToArray());
+        // the mod's class over the piece construction.builder is left out while its switch is off, and the piece runs the base
+        // game's class alone, which is not recorded
+        Assert.DoesNotContain(off.World.Named.Record ?? Array.Empty<(string, string)>(), r => r.Name.EndsWith(ConstructionNames.Builder));
+        Assert.Contains(on.World.Named.Record!, r => r.Name.EndsWith(ConstructionNames.Builder)
+            && r.Implementation == "core.game:Core.Game.Settlers.CoreGameConstructionBuilder>builderprofession:BuilderProfession.BuilderBecomesWorker");
         int converted = 0;
         for (int i = 0; i < 15; i++)
         {

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Sadk.Presentation.Diagnostics;
 using Sadk.Presentation.Ui;
 
@@ -12,7 +11,7 @@ namespace Sadk.Tests.Ui;
 /// </summary>
 public sealed class LoadingScreenTests
 {
-    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string Repo() => TestPaths.Repository;
 
     [Fact]
     public void TheStartsBarMovesForwardAndStopsShortOfTheEnd()

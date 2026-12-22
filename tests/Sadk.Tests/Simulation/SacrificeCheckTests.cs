@@ -95,7 +95,8 @@ public sealed class SacrificeCheckTests
 
         var war = all.First(e => D(e).Target == SacrificeTarget.Enemies);
         Assert.Equal(PeacefulSacrifices.NoWar, sacrifices.CheckCanOrder(flame, Id(war)));
-        Assert.Equal("sacrifice-refused", world.Execute(new OrderSacrifice(flame.Id.Value, Id(war)), 0).Reason);
+        var refused = world.Execute(new OrderSacrifice(flame.Id.Value, Id(war)), 0);
+        Assert.Equal(("sacrifice-refused", PeacefulSacrifices.NoWarText), (refused.Reason, refused.Text));
         var needsResearch = all.First(e => D(e).ResearchDuration > 0 && D(e).Target == SacrificeTarget.Owner);
         Assert.Equal(1, sacrifices.ResearchState(flame, Id(needsResearch)));
 
@@ -108,6 +109,129 @@ public sealed class SacrificeCheckTests
         world.UpdateSystems();
         Assert.Equal(VillageSacrifice.Running, flame.Sacrifice.State);
         Assert.Single(sacrifices.RunningOf(0));
+    }
+
+    /// <summary>
+    /// A mod's refusal code and its text key: the command refuses with the key (<see cref="CommandResult.Text"/>) and the
+    /// interface shows the same key where it shows the check, the temple box's button (the order), the sacrifice bar's slot and
+    /// the start button's failure text (the start); the base game's codes keep their reasons and texts although the layer
+    /// names one for code 3; a code without a text (the second layer) leaves the bar's tooltip and the button's failure text
+    /// as before, and the key without a translation reads as the key.
+    /// </summary>
+    [Fact]
+    public void AModsRefusalTextIsWhatTheCommandsAnswerAndTheInterfaceShows()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map),
+            MatchKit.Catalog(SimulationSource.Of("test", typeof(PeacefulSacrifices), typeof(HeldSacrifices))));
+        world.TakeEvents();
+        var view = world.View<ISacrificesView>()!;
+        var flame = SacrificeTests.PlaceFlame(world, 0);
+        Assert.True(world.TryGet<IBuildingView>(flame.Id, out var flameView));
+        static int Id(RegistryEntry e) => e.OriginalId!.Value;
+        var war = world.Registry!.Entries(BaseKinds.Sacrifice)
+            .First(e => e.Definition is SacrificeDef { Target: SacrificeTarget.Enemies });
+
+        // the order: the box's button says what the command answers
+        var order = world.Execute(new OrderSacrifice(flame.Id.Value, Id(war)), 0);
+        Assert.Equal(("sacrifice-refused", PeacefulSacrifices.NoWarText), (order.Reason, order.Text));
+        Assert.Equal(PeacefulSacrifices.NoWarText, view.RefusalText(SacrificeCheck.Order, PeacefulSacrifices.NoWar));
+        var look = Core.Game.Rendering.Selection.InfoBoxSacrifice.Look(view, flameView, war, flame.Sacrifice.State);
+        Assert.Equal(order.Text, look.Refusal);
+
+        // ordered, the goods missing: the base game's code 3, its reason and its look, the layer's text for 3 not taken
+        var fish = world.Registry.Get(BaseKinds.Sacrifice, "sacrifice_GE_fishScots");
+        Assert.True(world.Execute(new OrderSacrifice(flame.Id.Value, Id(fish)), 0).Accepted);
+        Assert.Null(Core.Game.Rendering.Selection.InfoBoxSacrifice.Look(view, flameView, fish, flame.Sacrifice.State).Refusal);
+        var s = Sadk.Tests.Renderer.BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => world.Execute(c, 0).Accepted);
+        Assert.True(s.SelectAt(flame.Cell));
+        const string Start = Core.Game.Rendering.Selection.GameActions.SacrificeStart;
+        Assert.Contains(Start, s.Actions);
+        int? OwnerOf(EntityId b) => world.TryGet<IBuildingView>(b, out var v) ? v.Owner : null;
+        Core.Game.Rendering.Hud.Sacrifices.SacrificeSlot Slot() =>
+            Core.Game.Rendering.Hud.Sacrifices.SacrificeBarModel.Look(view, OwnerOf, 0, flame.Id)!.Value;
+        Assert.Equal(3, view.CheckCanStart(flame.Id));
+        Assert.Null(view.RefusalText(SacrificeCheck.Start, 3));
+        var missing = world.Execute(new StartOrderedSacrifice(flame.Id.Value, 0), 0);
+        Assert.Equal(("goods-missing", (string?)null), (missing.Reason, missing.Text));
+        Assert.Equal((Core.Game.Rendering.Hud.Sacrifices.SacrificeSlotState.Ordered, "!ordered"), (Slot().State, Slot().Tip));
+        Assert.Equal((false, 3), s.Availability(Start));
+        Assert.Null(s.FailureText(Start));
+
+        // delivered: the layer's code; the command, the bar and the button say the layer's text
+        flame.Requests.ClearAll();
+        foreach (var cost in ((SacrificeDef)fish.Definition).Costs) flame.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
+        Assert.Equal(HeldSacrifices.Held, view.CheckCanStart(flame.Id));
+        var held = world.Execute(new StartOrderedSacrifice(flame.Id.Value, 0), 0);
+        Assert.Equal(("sacrifice-refused", HeldSacrifices.HeldText), (held.Reason, held.Text));
+        Assert.Equal((Core.Game.Rendering.Hud.Sacrifices.SacrificeSlotState.OrderedOther, held.Text), (Slot().State, Slot().Tip));
+        Assert.Equal((false, HeldSacrifices.Held), s.Availability(Start));
+        Assert.Equal(held.Text, s.FailureText(Start));
+        // the automatic start asks the same rule: the flame stays ordered
+        world.BeginTick();
+        world.UpdateSystems();
+        Assert.Equal(VillageSacrifice.Ordered, flame.Sacrifice.State);
+        // the test's key has no translation in the installation's tables: it reads as the key, the base game's as its text
+        var texts = new Sadk.Engine.Text.TextService(MatchKit.Vfs, null);
+        Assert.Equal(HeldSacrifices.HeldText, texts.Fetch(HeldSacrifices.HeldText));
+        Assert.NotEqual("!ordered", texts.Fetch("!ordered"));
+
+        // a code without a text: refused as before, the bar's tooltip kept, no failure text of the action's own
+        var mute = MatchKit.Build(map, MatchKit.WithoutComputers(map), MatchKit.Catalog(SimulationSource.Of("test", typeof(MuteSacrifices))));
+        var muteView = mute.View<ISacrificesView>()!;
+        var muteFlame = SacrificeTests.PlaceFlame(mute, 0);
+        Assert.True(mute.Execute(new OrderSacrifice(muteFlame.Id.Value, Id(fish)), 0).Accepted);
+        muteFlame.Requests.ClearAll();
+        foreach (var cost in ((SacrificeDef)fish.Definition).Costs) muteFlame.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
+        Assert.Equal(MuteSacrifices.Held, muteView.CheckCanStart(muteFlame.Id));
+        var silent = mute.Execute(new StartOrderedSacrifice(muteFlame.Id.Value, 0), 0);
+        Assert.Equal(("sacrifice-refused", (string?)null), (silent.Reason, silent.Text));
+        int? MuteOwnerOf(EntityId b) => mute.TryGet<IBuildingView>(b, out var v) ? v.Owner : null;
+        var muteSlot = Core.Game.Rendering.Hud.Sacrifices.SacrificeBarModel.Look(muteView, MuteOwnerOf, 0, muteFlame.Id)!.Value;
+        Assert.Equal((Core.Game.Rendering.Hud.Sacrifices.SacrificeSlotState.OrderedOther, (string?)null), (muteSlot.State, muteSlot.Tip));
+        var ms = Sadk.Tests.Renderer.BaseSelection.Selection(() => mute, 0, c => mute.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c => mute.Execute(c, 0).Accepted);
+        Assert.True(ms.SelectAt(muteFlame.Cell));
+        Assert.Equal((false, MuteSacrifices.Held), ms.Availability(Start));
+        Assert.Null(ms.FailureText(Start));
+    }
+
+    /// <summary>
+    /// <c>sacrifice.targets</c> (mod-surface.md A14), asked only while a mod layers it: a layer that gives a sacrifice aimed at
+    /// enemies no target makes the order check's "no enemy" (code 2) answer, refuses its start command's target, and holds in a
+    /// loaded world; without the layer the original's answers (an enemy is a target, code 0).
+    /// </summary>
+    [Fact]
+    public void AModsTargetRuleDecidesWhoASacrificeMayBeAimedAt()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var plain = MatchKit.Build(map);
+        var catalog = MatchKit.Catalog(SimulationSource.Of("test", typeof(NoSacrificeTargets)));
+        var world = MatchKit.Build(map, catalog: catalog);
+        var pause = world.Registry!.Get(BaseKinds.Sacrifice, "sacrifice_workerPause");
+        Assert.Equal(SacrificeTarget.Enemies, ((SacrificeDef)pause.Definition).Target);
+        Assert.True(string.IsNullOrEmpty(((SacrificeDef)pause.Definition).TargetGroup));
+
+        var basic = plain.System<SacrificeSystem>();
+        Assert.Null(basic.TargetRule);
+        Assert.True(basic.MayTarget(0, pause, 1));
+        Assert.False(basic.MayTarget(0, pause, 0));
+        Assert.Equal(0, basic.CheckCanOrder(SacrificeTests.PlaceFlame(plain, 0), pause.OriginalId!.Value));
+
+        var sacrifices = world.System<SacrificeSystem>();
+        Assert.IsType<NoSacrificeTargets>(sacrifices.TargetRule);
+        Assert.False(sacrifices.MayTarget(0, pause, 1));
+        var flame = SacrificeTests.PlaceFlame(world, 0);
+        Assert.Equal(2, sacrifices.CheckCanOrder(flame, pause.OriginalId!.Value));
+        Assert.Equal("no-enemy", world.Execute(new OrderSacrifice(flame.Id.Value, pause.OriginalId!.Value), 0).Reason);
+
+        var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
+        var again = loaded.System<SacrificeSystem>();
+        Assert.IsType<NoSacrificeTargets>(again.TargetRule);
+        Assert.Equal(2, again.CheckCanOrder(loaded.System<VillageSystem>().ById(flame.Id)!, pause.OriginalId!.Value));
     }
 
     /// <summary>

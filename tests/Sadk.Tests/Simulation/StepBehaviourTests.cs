@@ -53,7 +53,6 @@ public sealed class StepBehaviourTests
     static Worker? WorkerOf(World world, Building b) =>
         b.WorkerSlots.Select(id => world.System<SettlerSystem>().ById(id)).OfType<Worker>().FirstOrDefault();
 
-    [Heavy]
     [Fact]
     public void AFindWithoutAResultRunsTheOtherwiseSteps()
     {
@@ -88,7 +87,6 @@ public sealed class StepBehaviourTests
     /// branch rests (branch 2). With a unit in stock the next job's take succeeds in the second branch (branch 1), uses the
     /// unit up, requests it again and makes the product; a save in that branch loads it there.
     /// </summary>
-    [Heavy]
     [Fact]
     public void SeveralFallbacksAreTriedInOrder()
     {
@@ -133,7 +131,6 @@ public sealed class StepBehaviourTests
     /// the step runs in the job's phase and timer, a save in the middle of it loads with its timer, and after it the job goes
     /// on to the product.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AModsStepKindRunsInTheJobAndIsSavedWithIt()
     {
@@ -165,7 +162,6 @@ public sealed class StepBehaviourTests
         Assert.Equal(output + site.Definition.Production.Product.Amount, site.OutputStock.GetCount(product));
     }
 
-    [Heavy]
     [Fact]
     public void ACarriedUnitIsDeliveredIntoTheInputStockBeforeTheProduct()
     {
@@ -196,7 +192,6 @@ public sealed class StepBehaviourTests
     /// ticks), and a query of the mod's own is named by a step list's <c>&lt;Find/&gt;</c>; a save in the act loads with its
     /// timer and the job goes on.
     /// </summary>
-    [Heavy]
     [Fact]
     public void ALibraryStepAndAQueryAreAModsPieces()
     {

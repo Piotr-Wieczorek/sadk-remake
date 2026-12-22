@@ -96,14 +96,28 @@ public sealed class CommandContext
 
 /// <summary>
 /// A command's validation result: accepted, or refused with a reason (a short code the presentation can map to a text
-/// key, <c>player-inactive</c>).
+/// key, <c>player-inactive</c>) and, where the refusal comes with a text of its own (a mod's check code with its text key,
+/// as the sacrifice checks' layers name them), that text key (<see cref="Text"/>).
 /// </summary>
 [ModApi]
 public readonly record struct CommandResult(bool Accepted, string? Reason)
 {
+    /// <summary>
+    /// The text key that tells the player why the command was refused, as the interface shows it for the same check; null
+    /// when the refusal has none beyond its <see cref="Reason"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public string? Text { get; init; }
+
     public static CommandResult Ok => new(true, null);
 
     public static CommandResult Refused(string reason) => new(false, reason);
 
-    public override string ToString() => Accepted ? "accepted" : $"refused ({Reason})";
+    /// <summary>
+    /// A refusal with its text key (<see cref="Text"/>), null for none.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static CommandResult Refused(string reason, string? text) => new(false, reason) { Text = text };
+
+    public override string ToString() => Accepted ? "accepted" : Text is null ? $"refused ({Reason})" : $"refused ({Reason}: {Text})";
 }

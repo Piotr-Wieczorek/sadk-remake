@@ -32,6 +32,7 @@ public readonly record struct TexelRect(int I0, int J0, int I1, int J1)
 /// whose centre stands <see cref="Centre"/> above the ground at the Godot point (<see cref="X"/>, <see cref="Z"/>). The
 /// height is relative to the ground, so an object that only follows a height change keeps its occluder.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct Occluder(float X, float Z, float Radius, float Centre)
 {
     /// <summary>

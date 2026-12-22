@@ -3,6 +3,7 @@ using Core.Game.Rendering.Panels;
 using Sadk.Presentation.Ui;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Text;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -176,11 +177,6 @@ public sealed partial class QuestLogPanel : Control
     }
 
     /// <summary>
-    /// The rows shown: a header's key, or a quest's title key.
-    /// </summary>
-    public IEnumerable<string> RowTexts => rows.Items.Select(c => c.GetMeta("row", "").AsString());
-
-    /// <summary>
     /// <c>QuestLog::Update</c> S 005e9ef0: while the log is visible, every slot in use and visible (kind ≠ 2, <c>+0x4c</c>) that
     /// has a row is filled again (<c>RefreshQuestItem</c> S 005e9e80 → <c>QuestLog_FillQuestItem</c> S 005e9c90) on every frame:
     /// the title's colour and the icons follow the quest live, but rows are neither added, removed nor reordered. [known] The
@@ -242,7 +238,7 @@ public sealed partial class QuestLogPanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!panel.Visible || !e.IsActionPressed("ui_cancel")) return;
+        if (!panel.Visible || !e.IsActionPressed(InputActions.Name("ui_cancel"))) return;
         GetViewport().SetInputAsHandled();
         // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
         Sadk.Presentation.Audio.UiSounds.HotkeyClick(panel.FindChild("closeButton", true, false) as BaseButton);
@@ -271,7 +267,6 @@ public sealed partial class QuestLogPanel : Control
             // a clone of questitemtemplate parented to the list (SetParent), filled, then added (AddItem S 004b9070)
             var row = (UiButton)ui.Build(template, rows, rows.Size, "button");
             row.Name = $"quest{q.Slot}";
-            row.SetMeta("row", q.Id);
             Fill(row, q);
             int slot = q.Slot;
             string id = q.Id;
@@ -305,7 +300,6 @@ public sealed partial class QuestLogPanel : Control
     {
         var size = item.Rect(Vector2.Zero, ui.Screen).Size;
         var holder = new Control { Name = "header", Size = size, MouseFilter = MouseFilterEnum.Ignore };
-        holder.SetMeta("row", key);
         var h = (UiButton)ui.Build(item, holder, size, "button");
         h.Visible = true;
         h.MouseFilter = MouseFilterEnum.Ignore;

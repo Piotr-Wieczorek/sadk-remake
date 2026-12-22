@@ -516,7 +516,7 @@ public sealed class Garrisons : MilitaryPart
     /// <c>Military::CanToggleSoldierKind</c> S 00560390: not under attack, every soldier of the current kind, none in a fight.
     /// </summary>
     public bool CanToggleSoldierKind(Building b) =>
-        !b.Fight.IsValid && AllSoldiersOfKind(b, b.SoldierKind) && !GarrisonOf(b).Any(s => s.FightState.IsInFight);
+        !b.Fight.IsValid && AllSoldiersOfKind(b, b.SoldierKind) && !AnySoldierInFight(b);
 
     /// <summary>
     /// <c>Military::ToggleSoldierKind</c> S 005600d0: the kind flipped (<see cref="ChangeSoldierKind"/>). The base game's toggle
@@ -581,7 +581,12 @@ public sealed class Garrisons : MilitaryPart
     {
         int count;
         if (VillageSystem.IsHeadquartersType(b.Definition)) count = StoredSoldiers(b);
-        else count = GarrisonOf(b).Count(s => IsPresentInBuilding(s, true));
+        else
+        {
+            count = 0;
+            for (int i = 0; i < b.Military.Garrison.Count; i++)
+                if (GarrisonAt(b, i) is { } s && IsPresentInBuilding(s, true)) count++;
+        }
         if (count > Limits.FlagSoldierCap) count = Limits.FlagSoldierCap;
         int zone = ProximityZoneA(b);
         if (count == b.ViewFlagSoldiers && zone == b.ViewZone) return;
