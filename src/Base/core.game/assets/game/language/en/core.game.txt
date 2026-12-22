@@ -79,10 +79,13 @@
 !core.game.quickload	Quick load
 !core.game.quicksave.saved	Game saved (quick save)
 !core.game.quickload.none	No quick save to load yet
-!core.game.load.modsmissing	Saved with mods that are off now, the game goes on without them:
-!core.game.load.modschanged	Saved with other versions of these mods, the game goes on with the present ones:
-!core.game.load.mapchanged	The map was changed after this game was saved; its scripts, texts and mods are the new ones:
-!core.game.load.mapmissing	The map this game was started on is gone; the game goes on without its scripts, texts and mods:
+!core.game.load.title	This saved game
+!core.game.load.modsdropped	What these mods had saved in this game cannot be read by their present versions and is lost; the rest of the game is complete:\n{0}
+!core.game.load.modsmissing	It was saved with mods that are off now, and goes on without them:\n{0}
+!core.game.load.modsadded	These mods are new to it and take part from now on:\n{0}
+!core.game.load.modschanged	It was saved with other versions of these mods, and goes on with the present ones:\n{0}
+!core.game.load.mapchanged	Its map was changed after it was saved; the scripts, texts and mods are the new ones:\n{0}
+!core.game.load.mapmissing	The map it was started on is gone; it goes on without its scripts, texts and mods:\n{0}
 !core.game.load.leftout	Not on this map, since their mods are not loaded:
 !core.game.settings	Game settings
 !core.game.options	Options

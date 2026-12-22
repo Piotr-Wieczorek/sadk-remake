@@ -18,8 +18,8 @@
          game's mods folder: the editor completes their types and the build checks them; in the game the references
          resolve to the copies those mods loaded (mods.md §7.1);
        - Godot's source generators, so the mod may define its own node types;
-       - the read model's and the slots' source generators (a [Published] view's snapshot and publisher, a [Slot] rule's
-         layer class: docs/remake/sim-boundary.md §4.4, sdk/README.md);
+       - the read model's and the slots' source generators (a [Stream] struct's members and change event, a [Slot] rule's
+         layer class: docs/remake/mod-api.md §5.3, sdk/README.md);
        - the game's analyzers (analyzers/Sadk.Analyzers.dll): simulation code reads no setting by its name (the error
          SADK1003, mods.md §6.2); a deprecated name of the marked surface is the warning its [Obsolete] names
          (SADK0001 to SADK0999, SADK0005 for the old slot attributes), which the game's assemblies carry;

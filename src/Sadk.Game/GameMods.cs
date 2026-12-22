@@ -28,10 +28,23 @@ public static class GameMods
     public static void Attach(IntentBus bus) => Intents = bus;
 
     /// <summary>
-    /// The ids of the player's own set, as last loaded (<see cref="Load"/>): what comes back when the game leaves a map whose mods
-    /// were loaded for it (<see cref="MapEntry"/>).
+    /// The ids of the player's own set, as last loaded (<see cref="Load"/>), without the mods left out (<see cref="LeftOut"/>): what
+    /// comes back when the game leaves a map whose mods were loaded for it (<see cref="LoadPlayerSet"/>), and what a map's and a
+    /// room's set are made from.
     /// </summary>
     public static IReadOnlyList<string> PlayerSet { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The ids the player switched on, as last given to <see cref="Load"/>, the mods left out among them: what the mods screen
+    /// ticks.
+    /// </summary>
+    public static IReadOnlyList<string> Chosen { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The mods the player's set is loaded without, each with its reason (mods.md §5): the start's message, the mods screen's rows.
+    /// The profile keeps them.
+    /// </summary>
+    public static IReadOnlyList<LeftOutMod> LeftOut { get; private set; } = Array.Empty<LeftOutMod>();
 
     /// <summary>
     /// What the loaded set holds for the map the game is in besides the player's mods (<see cref="MapModSet.Key"/>); empty when it
@@ -132,26 +145,30 @@ public static class GameMods
         {
             if (Sadk.Presentation.Audio.AudioService.Current is { } audio) services.Provide(audio);
             services.Provide(Sadk.Presentation.Campaign.UserProfile.Current);
+            // which release this is, in a release alone (the main menu's version line)
+            if (Sadk.Engine.Updates.GameBuild.Load(Boot.GameFolder) is { } release) services.Provide(release);
         },
     };
 
     /// <summary>
-    /// The load order's warnings of the loaded set (<see cref="LoadOrder.Resolve"/>): an enabled mod that is not installed (a
-    /// profile's mod removed from the mods folder, or retired as <c>refined</c> was) is left out while the others load.
-    /// <see cref="Load"/> logs them, the start shows them, and the mods screen lists them; empty after a failed load, whose
-    /// returned problems carry them.
-    /// </summary>
-    public static IReadOnlyList<Diagnostic> Warnings { get; private set; } = Array.Empty<Diagnostic>();
-
-    /// <summary>
-    /// Loads the given mods; on failure nothing is loaded and the problems are returned (the errors, with the load order's
-    /// warnings among them). A load that goes on keeps its load order's warnings in <see cref="Warnings"/>.
+    /// Loads the player's set: the given mods without the ones that cannot be used (<see cref="PlayerSetLoad"/>), which
+    /// <see cref="LeftOut"/> names and the log lists. The problems returned are those no mod can be left out for; nothing is
+    /// loaded then.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Load(IEnumerable<string> enabled)
     {
-        PlayerSet = enabled.ToList();
-        return LoadSet(Catalog, PlayerSet, "");
+        Chosen = enabled.ToList();
+        var result = PlayerSetLoad.Load(Catalog, Chosen, order => LoadSet(order, ""));
+        PlayerSet = result.Loaded;
+        LeftOut = result.LeftOut;
+        foreach (var m in LeftOut) GD.PrintErr($"mods: {m}");
+        return result.Errors;
     }
+
+    /// <summary>
+    /// Loads the player's set again as it was loaded last (the game comes back from a map with mods of its own).
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> LoadPlayerSet() => LoadSet(Catalog, PlayerSet, "");
 
     /// <summary>
     /// Loads the set for a map, the player's mods and the map's (docs/remake/map-editor.md §6.1); on failure nothing is loaded. The
@@ -159,14 +176,20 @@ public static class GameMods
     /// </summary>
     public static IReadOnlyList<Diagnostic> LoadForMap(MapModSet set) => LoadSet(set.Catalog, set.Enabled, set.Key);
 
+    // a set exactly as it is asked for: what cannot be loaded is an error (LoadOrder.Resolve)
     static IReadOnlyList<Diagnostic> LoadSet(ModCatalog catalog, IReadOnlyList<string> enabled, string mapSet)
+    {
+        var (order, errors) = LoadOrder.Resolve(catalog, enabled);
+        if (errors.HasErrors) return errors;
+        foreach (var w in errors.Warnings) GD.PrintErr($"mods: warning: {w}");
+        return LoadSet(order, mapSet);
+    }
+
+    static IReadOnlyList<Diagnostic> LoadSet(IReadOnlyList<ModSource> order, string mapSet)
     {
         using var globals = globalsBetweenSets;
         globalsBetweenSets = null;
-        Warnings = Array.Empty<Diagnostic>();
         MapSet = "";
-        var (order, errors) = LoadOrder.Resolve(catalog, enabled);
-        if (errors.HasErrors) return errors;
         try
         {
             catalogOfSet = new Sadk.Presentation.PresentationCatalog();
@@ -175,8 +198,6 @@ public static class GameMods
             RegisterConsumers(catalogOfSet.Registries);
             Current = ModSet.Load(Host(), order);
             MapSet = mapSet;
-            Warnings = errors.Warnings.ToList();
-            foreach (var w in Warnings) GD.PrintErr($"mods: warning: {w}");
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
             // what the registrations leave unsaid or contradict: a refused declaration, a name nobody registers, a cycle
             foreach (var p in catalogOfSet.Registries.Problems()) GD.PrintErr($"mods: registry {p}");
@@ -192,7 +213,7 @@ public static class GameMods
             globalsOfSet = null;
             GameText.Reload();
             GameAssets.RebuildTheme();
-            return errors.Warnings.Concat(e.Errors).ToList();
+            return e.Errors.ToList();
         }
     }
 
@@ -273,7 +294,8 @@ public static class GameMods
     }
 
     /// <summary>
-    /// Switches to another set of enabled mods and keeps it in the profile.
+    /// Switches to another set of enabled mods and keeps it in the profile, the mods left out of it too (their boxes stay the
+    /// player's choice).
     /// </summary>
     public static (UnloadResult Unload, IReadOnlyList<Diagnostic> Errors) Apply(IReadOnlyList<string> enabled)
     {

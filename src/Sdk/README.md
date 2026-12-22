@@ -2641,6 +2641,31 @@ sections"). Write
 your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
 may be combined, the marked members follow your own section.
 
+**Reading an older version's saves.** When state moves (a table by id that became a component, a system you removed, a state
+that was a number and has a name now), add a public class that implements `ISaveUpgrade` to the simulation code. It is made for
+every load and called after everything else of the save was read; `load.Former(id)` gives the section a system of that id
+saved, or null:
+
+```csharp
+// version 1 kept the loaves in the section of the system "mymod.bakery"; version 2 keeps them on the building
+public sealed class LoavesOfVersion1 : ISaveUpgrade
+{
+    [Saved] public Dictionary<EntityId, int> Loaves = new();                 // the member as version 1 saved it
+
+    public void Upgrade(SaveLoad load)
+    {
+        if (load.Former("mymod.bakery") is not { } old) return;              // a save of version 2
+        SavedFields.Load(this, old, load);
+        foreach (var (bakery, n) in Loaves.OrderBy(l => l.Key.Value))        // in a fixed order
+            if (load.World.Components.Ensure<Oven>(bakery, Oven.Name) is { } oven) oven.Loaves = n;
+    }
+}
+```
+
+It runs on saves of the present version too, so change only what is in the old form, and take no new id and no random number. A
+section nobody reads is dropped, and the player is told that your mod's state is lost. `src/Mods/NavalCombatFix`
+(`SavesBefore04.cs`) reads old sections and old state numbers.
+
 **Only simulation state in the state hash.** Every machine sends a check of each net tick: the random generator's state,
 the unique id counter and the state hash of one part of the world, the parts in turn (`World.CheckParts`: the world's own
 values, then every system by its id, a mod's as any other; `World.ComputeNetTickCheck`). A system's part is what its
@@ -4522,8 +4547,10 @@ dotnet run -- --trace-intents
 - `"SAdK Remake.exe" -- --trace-intents` logs every intent: who emitted it and where it went.
 - `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button;
   `--enable=vikings` switches a mod on for one run (what `dotnet run` does).
-- The log is in `%APPDATA%\sadk-remake\logs`. A mod that fails to load is named there and on the mods screen; the
-  game then starts without mods, so "Mods" can switch it off.
+- The log is in `%APPDATA%\sadk-remake\logs`. A mod that cannot be used (a version range that does not fit, a mod it
+  requires that is missing, code that fails to load) is left out with the mods that require it, and the others load. A
+  message in the main menu, the mod's row under "Mods & Tools" and the log name the reason. With `--enable=<your mod>` and
+  `--quit` the game ends with exit code 3 when your mod is left out.
 - `Sadk.Headless` (`validate-mods`, `world`, `host`, `join`, named below) is a tool of the source repository
   (`src/Sadk.Headless`: `dotnet run --project src/Sadk.Headless -- validate-mods --game-folder=<game folder>`); the game folder
   does not ship it.

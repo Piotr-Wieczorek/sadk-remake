@@ -125,3 +125,18 @@ public sealed class Guild : GameSystem
     public override void Start(MatchSetup setup) =>
         OnSettlerRemoved(e => { if (e.Type?.Key == "heralds.herald") Gone++; });
 }
+
+/// <summary>
+/// The heralds of a save made before 0.4, where a mod's states were numbered from 0x100 on instead of by their names.
+/// </summary>
+public sealed class HeraldsBefore04 : ISaveUpgrade
+{
+    const int Walking = 0x100, Calling = 0x101;
+
+    public void Upgrade(SaveLoad load)
+    {
+        foreach (var herald in load.World.System<SettlerSystem>().All.OfType<Herald>())
+            if (herald.State == Walking) herald.State = Herald.Walking;
+            else if (herald.State == Calling) herald.State = Herald.Calling;
+    }
+}

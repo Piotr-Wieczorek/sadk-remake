@@ -60,6 +60,12 @@ public sealed class SimulationCatalog
     public CommandRegistry Commands { get; }
 
     /// <summary>
+    /// The classes that read older forms of the mods' saved state (<see cref="ISaveUpgrade"/>), in load order (within a source
+    /// by full name).
+    /// </summary>
+    internal IReadOnlyList<(string Owner, Type Type)> SaveUpgrades { get; private init; } = Array.Empty<(string, Type)>();
+
+    /// <summary>
     /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in load order (within a
     /// source by full name); a world
     /// publishes one of each and its declared grid layers (<see cref="GridLayerStore.Published"/>).
@@ -198,6 +204,7 @@ public sealed class SimulationCatalog
         var commands = new CommandRegistry();
         var declared = new List<SystemType>();
         var grids = new List<Type>();
+        var upgrades = new List<(string, Type)>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
         var stateParameters = new Dictionary<Type, IReadOnlyList<RuleParameter>>();
         var modStates = new ModStates.Check();
@@ -227,6 +234,12 @@ public sealed class SimulationCatalog
                     if (!typeof(ReadModel.PublishedGrid).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) is null)
                         diagnostics.Error(source.Owner, $"{t.FullName}: a [PublishedGrid] must be a concrete PublishedGrid with a constructor without parameters");
                     else grids.Add(t);
+                }
+                if (typeof(ISaveUpgrade).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
+                {
+                    if (t.GetConstructor(Type.EmptyTypes) is null)
+                        diagnostics.Error(source.Owner, $"{t.FullName}: an ISaveUpgrade needs a public constructor without parameters");
+                    else upgrades.Add((source.Owner, t));
                 }
                 // a component state's setting properties, set on each state its type makes
                 if (typeof(ComponentState).IsAssignableFrom(t) && !t.IsAbstract
@@ -275,7 +288,7 @@ public sealed class SimulationCatalog
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !baseOwners.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
-            contentHashes ?? Array.Empty<(string, string)>(), grids, stateParameters) { BaseOwners = baseOwners };
+            contentHashes ?? Array.Empty<(string, string)>(), grids, stateParameters) { BaseOwners = baseOwners, SaveUpgrades = upgrades };
     }
 
     /// <summary>

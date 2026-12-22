@@ -228,16 +228,20 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     readonly Messages.MessageStore messages = new();
 
     /// <summary>
-    /// The message a loaded save posts when mods of its match set are not loaded now (<see cref="World.MissingMods"/>), followed
-    /// by their ids.
+    /// The part of a loaded save's box when mods of its match set are not loaded now (<see cref="World.MissingMods"/>), with
+    /// their names.
     /// </summary>
     public const string MissingModsKey = "!core.game.load.modsmissing";
 
     /// <summary>
-    /// The messages of a save that goes on with something else than it was made with: mods in another version or with other files
-    /// (<see cref="MatchIdentity.ChangedMods"/>), and a map package that was changed or is gone (<see cref="LoadedMap.SinceSave"/>), each
-    /// followed by the names.
+    /// The parts of a save's box that goes on with something else than it was made with: mods whose saved state nothing reads
+    /// (<see cref="World.DroppedMods"/>), mods that are new to it (<see cref="World.AddedMods"/>), mods in another version or with other
+    /// files (<see cref="MatchIdentity.ChangedMods"/>), and a map package that was changed or is gone
+    /// (<see cref="LoadedMap.SinceSave"/>), each with the names.
     /// </summary>
+    public const string DroppedModsKey = "!core.game.load.modsdropped", AddedModsKey = "!core.game.load.modsadded";
+
+    /// <inheritdoc cref="DroppedModsKey"/>
     public const string ChangedModsKey = "!core.game.load.modschanged", ChangedMapKey = "!core.game.load.mapchanged", MissingMapKey = "!core.game.load.mapmissing";
 
     /// <summary>
@@ -246,24 +250,41 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     /// </summary>
     public const string LeftOutKey = "!core.game.load.leftout";
 
-    // what a loaded save or a map has to say, until it is posted (PostLoadNotes): the text key and the names after it
+    // what a loaded save or a map has to say, until it is said (PostLoadNotes): a save's as one box, the map's in the message
+    // list; the text key and the names in it
     readonly List<(string Key, string Names)> loadNotes = new();
+    string loadText = "";
 
     void PostLoadNotes()
     {
         foreach (var (key, names) in loadNotes)
             messages.Post(new MessagePosted(seat.Slot, key, Autosave.MessageType, MapPos.None) { TextFormat = "{0} {1}", Args = new[] { names } });
         loadNotes.Clear();
+        if (loadText.Length == 0) return;
+        intents?.Emit(EngineIds.Message, ("title", "!core.game.load.title"), ("text", loadText));
+        loadText = "";
     }
 
-    // what is another than the save was made with: its map package, its mods (the map's own among them)
-    void NoteLoad(LoadedMap loaded, IReadOnlyList<string> missingMods, IReadOnlyList<string> changedMods)
+    // what is another than the save was made with, what is lost first: the mods' state nothing reads, the mods that are off, the
+    // map's package, the mods that are new or others
+    void NoteLoad(LoadedMap loaded, ModSettings mods, IReadOnlyList<string> dropped, IReadOnlyList<string> missing, IReadOnlyList<string> added,
+        IReadOnlyList<string> changed)
     {
-        var name = System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path);
-        if (loaded.SinceSave == SavedMapState.Missing) loadNotes.Add((MissingMapKey, name));
-        if (loaded.SinceSave == SavedMapState.Changed) loadNotes.Add((ChangedMapKey, name));
-        if (missingMods.Count > 0) loadNotes.Add((MissingModsKey, string.Join(", ", missingMods)));
-        if (changedMods.Count > 0) loadNotes.Add((ChangedModsKey, string.Join(", ", changedMods)));
+        var parts = new List<string>();
+        void Add(string key, IEnumerable<string> names)
+        {
+            var list = string.Join(", ", names);
+            if (list.Length > 0) parts.Add(Sadk.Engine.Text.Locale.Format(key, list));
+        }
+        var map = new[] { System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path) };
+        Add(DroppedModsKey, dropped.Select(mods.TitleOf));
+        Add(MissingModsKey, missing.Select(mods.TitleOf));
+        if (loaded.SinceSave == SavedMapState.Missing) Add(MissingMapKey, map);
+        if (loaded.SinceSave == SavedMapState.Changed) Add(ChangedMapKey, map);
+        Add(AddedModsKey, added.Select(mods.TitleOf));
+        // "id version" or "id version → version": the title in the id's place
+        Add(ChangedModsKey, changed.Select(c => c.Split(' ', 2) is [var id, var version] ? $"{mods.TitleOf(id)} {version}" : c));
+        loadText = string.Join("\n\n", parts);
     }
     readonly Hud.QuestBook quests = new();
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
@@ -475,9 +496,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         // changes come with the records (QuestChanged)
         if (world.View<IMapScriptView>() is { } questScript)
             foreach (var quest in questScript.Quests) quests.Note(quest, world.Tick);
-        // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
-        // the save's own list has come back (MessagesLoaded, which replaces the list)
-        if (p.Load is { Length: > 0 }) NoteLoad(loaded, world.MissingMods, world.ChangedMods);
+        // a loaded save made with other mods: a box says what is lost and what differs once the match runs (the match runs on)
+        if (p.Load is { Length: > 0 }) NoteLoad(loaded, ctx.Settings, world.DroppedMods, world.MissingMods, world.AddedMods, world.ChangedMods);
         else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
         startCell = mapInfo.StartOf(local) ?? MapPos.None;
         // the match's scope of registries: what is registered from here on goes with the match (mods.md §14.5)

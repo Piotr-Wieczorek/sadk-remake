@@ -79,10 +79,13 @@
 !core.game.quickload	Schnellladen
 !core.game.quicksave.saved	Spiel gespeichert (Schnellspeichern)
 !core.game.quickload.none	Noch kein Schnellspeicherstand zum Laden
-!core.game.load.modsmissing	Mit Mods gespeichert, die jetzt aus sind; das Spiel läuft ohne sie weiter:
-!core.game.load.modschanged	Mit anderen Versionen dieser Mods gespeichert; das Spiel läuft mit den jetzigen weiter:
-!core.game.load.mapchanged	Die Karte wurde nach dem Speichern geändert; Skripte, Texte und Mods sind die neuen:
-!core.game.load.mapmissing	Die Karte dieses Spiels ist nicht mehr da; das Spiel läuft ohne ihre Skripte, Texte und Mods weiter:
+!core.game.load.title	Dieser Spielstand
+!core.game.load.modsdropped	Was diese Mods in diesem Spiel gespeichert hatten, können ihre jetzigen Versionen nicht lesen; es ist verloren, der Rest des Spiels ist vollständig:\n{0}
+!core.game.load.modsmissing	Er wurde mit Mods gespeichert, die jetzt aus sind; das Spiel läuft ohne sie weiter:\n{0}
+!core.game.load.modsadded	Diese Mods sind neu für ihn und wirken ab jetzt mit:\n{0}
+!core.game.load.modschanged	Er wurde mit anderen Versionen dieser Mods gespeichert; das Spiel läuft mit den jetzigen weiter:\n{0}
+!core.game.load.mapchanged	Seine Karte wurde nach dem Speichern geändert; Skripte, Texte und Mods sind die neuen:\n{0}
+!core.game.load.mapmissing	Die Karte, auf der er begann, ist nicht mehr da; das Spiel läuft ohne ihre Skripte, Texte und Mods weiter:\n{0}
 !core.game.load.leftout	Nicht auf dieser Karte, weil ihre Mods nicht geladen sind:
 !core.game.settings	Spieleinstellungen
 !core.game.options	Optionen

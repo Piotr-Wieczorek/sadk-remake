@@ -165,3 +165,21 @@ public sealed record Forbid(long Depot, int Good, bool On) : IGameCommand
     public void Execute(CommandContext ctx) =>
         ctx.World.System<Bans>().Forbid(ctx.World.Building(new EntityId(Depot))!, ctx.World.Registry!.GetById("good", Good), On);
 }
+
+/// <summary>
+/// The bans of a save made before 0.4, which one system kept for all depots (the section <c>warehouseban.bans</c>: the count,
+/// then each ban's depot and good).
+/// </summary>
+public sealed class BansBefore04 : ISaveUpgrade
+{
+    public void Upgrade(SaveLoad load)
+    {
+        if (load.Former("warehouseban.bans") is not { } r) return;
+        for (int n = r.Int32(); n > 0; n--)
+        {
+            var depot = new EntityId(r.Int64());
+            int good = r.Int32();
+            load.World.Components.Ensure<DepotBans>(depot, DepotBansType.Name)?.Add(good);
+        }
+    }
+}

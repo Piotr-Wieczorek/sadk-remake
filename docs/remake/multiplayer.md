@@ -140,8 +140,8 @@ A host tries to be reachable, and a joiner tries each way in turn; the first tha
 reached by no way, with each rung's reason. The meeting at the rendezvous starts beside the direct try, so the punch is ready when
 the direct try gives up (four seconds a rung). The host knows which way each player came in (`UdpPeerInfo.Path`: own network,
 direct, punched through, relayed) and logs it; the other players learn it from the host's peer list (`PeerAddressesEvent`, sent
-again at every join; `NetSession.WayInOf`). The room screen shows it beside each human player's ready state
-(`LobbySetupGameDialog`'s `PlayerStatus`, the remake's texts `!core.game.net.way.*`), and the match's network info (key `x`,
+again at every join; `NetSession.WayInOf`). The room screen shows it over each human player's ready state
+(`LobbySetupGameDialog`'s `PlayerWayIn`, core.game's `patches/lobby-wayin.xml`, the remake's texts `!core.game.net.way.*`), and the match's network info (key `x`,
 `menunetinfo.xml`, `nMenu::NetInfo` S 005fd080, refreshed every second by `RefreshInfo` S 005fd5a0) shows it where the original
 shows the slot's line type (`!MODEM` .. `!LAN`, a line type the remake does not have): `!Host` or `!Client`, the way in (the
 host's own line `!NONE`) and `(+)`/`(-)` for a filled slot.

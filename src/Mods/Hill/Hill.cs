@@ -197,3 +197,20 @@ public sealed class CarefulAttackers(IAiAttackRule below) : AiAttackLayer(below)
 {
     public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 4f || base.TooWeak(q);
 }
+
+/// <summary>
+/// The held ticks of a save made before 0.4, which one system kept for all players (the section <c>hill.state</c>).
+/// </summary>
+public sealed class HeldBefore04 : ISaveUpgrade
+{
+    [Saved] public int[] HeldTicks = [];
+
+    public void Upgrade(SaveLoad load)
+    {
+        if (load.Former("hill.state") is not { } r) return;
+        SavedFields.Load(this, r, load);
+        for (int player = 0; player < HeldTicks.Length; player++)
+            if (HeldTicks[player] > 0)
+                load.World.Components.Ensure<Held>(ComponentHolder.Player(player), HeldType.Name)!.Ticks = HeldTicks[player];
+    }
+}

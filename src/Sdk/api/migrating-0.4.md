@@ -7,6 +7,9 @@ the 0.4 way of each mechanism, [surface.md](../surface.md) every rule, piece, se
 
 ## The game refuses the mod
 
+The game leaves out a mod it cannot use, with every mod that requires it, and loads the others. A message in the main menu
+and the mod's row under "Mods & Tools" say so in the player's language; the log has the line quoted here.
+
 **`requires core.game ^0.3, but core.game 0.4.… is enabled`** (or `works with …` for an `<Optional>`). A `^0.3` range
 ends before 0.4.0, which may break a mod built for 0.3: the refusal is the range doing its job. Build the mod against the
 0.4 SDK, fix what the build names (below), then write `version="^0.4"` for `core.game`, `core.mainmenu` and every
@@ -31,7 +34,7 @@ on the contract, `[SlotImplementation]` on the class. The old names still work i
 | `[GameRule("area.decision")]` on the contract | `[Slot("area.decision")]` |
 | `[Rule]` on a layer or replacement | `[SlotImplementation]` |
 | `[NamedContract("registry")]` on the contract | `[Slot("registry", Pieces = true)]` |
-| `[Named("name")]`, `[WorkBehaviour("name")]`, `[SettlerClass("name")]`, `[PlacementRule("name")]`, … | `[SlotImplementation("name")]` |
+| `[Named("name")]`, `[WorkBehaviour("name")]`, `[SettlerClass("name")]`, `[PlacementRule("name")]`, `[ComponentType("name")]`, … | `[SlotImplementation("name")]` |
 | `[AiTask("n", After = "x")]` | `[SlotImplementation("n"), AiTaskAfter("x")]` |
 | `[VictoryCondition("n", Title = "t")]` | `[SlotImplementation("n"), VictoryConditionTitle("t")]` |
 
@@ -192,11 +195,14 @@ dispatcher, delivery to base types".)
 (`IVillageSacrifices`, `ISettlerHomes`, …) is the implementer of the mod loaded last, wherever it stands in the tick; pass
 on what you do not change to `World.ServiceBelow<T>(this)`. ("Services between systems by name".)
 
-**A save made under 0.3 loads with a warning** that its mod set differs (the registry checksum changed with the base
-names). A save made with Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession or Hill loads without those mods'
-per-entity and per-player state; a ship or settler in a mod's state of 0.3 (Fleet's docked ship, a herald) stands in a
-state nothing drives. Command logs and replays of 0.3 replay without their checks. ("Components on everything", "Mod states
-by name", "The lockstep checks one part of the world a net tick".)
+**A save made under 0.3 loads**, with a box that names the mods that changed since (the log: that its mod set differs, the
+registry checksum changed with the base names). The shipped mods read what they had saved. Where your mod turned a system's
+table into components or its numbered states into `ModState`s, an old save's section and numbers are read only by an
+`ISaveUpgrade` of yours: a public class whose `Upgrade(SaveLoad load)` takes the old section from `load.Former("mymod.system")`
+and puts it where it is kept now (the SDK's README, "Saving your state", has one). Without it the section is dropped, the
+player's box names your mod as having lost its state, and a ship or settler in a numbered state stands in a state nothing
+drives. Command logs and replays of 0.3 replay without their checks. ("Components on everything", "Mod states by name",
+"The lockstep checks one part of the world a net tick".)
 
 **A save, a command log and the join check record only the rules and pieces that go beyond the base game.**
 `RuleSet.Record`, `NamedImplementations.Record` and the identity's `Rules` and `Named` leave out a rule or a named piece whose

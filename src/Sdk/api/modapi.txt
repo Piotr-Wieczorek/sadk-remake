@@ -15216,6 +15216,8 @@ System.Void Sadk.Engine.Simulation.ISaveSection.Save(Sadk.Engine.Simulation.Save
 default System.Void Sadk.Engine.Simulation.ISaveSection.AfterPostLoad(Sadk.Engine.Simulation.SaveLoad load)
 default System.Void Sadk.Engine.Simulation.ISaveSection.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
 default System.Void Sadk.Engine.Simulation.ISaveSection.Relink(Sadk.Engine.Simulation.SaveLoad load)
+type interface Sadk.Engine.Simulation.ISaveUpgrade
+System.Void Sadk.Engine.Simulation.ISaveUpgrade.Upgrade(Sadk.Engine.Simulation.SaveLoad load)
 type interface Sadk.Engine.Simulation.ISessionView [Streamed([typeof(Sadk.Engine.Simulation.SpeedChanged), typeof(Sadk.Engine.Simulation.NetTickLengthChanged)])]
 System.Int32 Sadk.Engine.Simulation.ISessionView.GameSpeed { get; }
 System.Int32 Sadk.Engine.Simulation.ISessionView.NetTickLength { get; }
@@ -15990,6 +15992,7 @@ enum Sadk.Engine.Simulation.SacrificeStateKind.Started = 2
 type sealed class Sadk.Engine.Simulation.SaveLoad
 Sadk.Engine.Registry.Registry Sadk.Engine.Simulation.SaveLoad.Registry { get; }
 Sadk.Engine.Simulation.SaveGame Sadk.Engine.Simulation.SaveLoad.Save { get; }
+Sadk.Engine.Simulation.SaveReader? Sadk.Engine.Simulation.SaveLoad.Former(System.String systemId)
 Sadk.Engine.Simulation.World Sadk.Engine.Simulation.SaveLoad.World { get; }
 Sadk.Engine.Simulation.WorldBuild Sadk.Engine.Simulation.SaveLoad.Build { get; }
 System.Int32 Sadk.Engine.Simulation.SaveLoad.LogicVersion { get; }
@@ -16411,9 +16414,11 @@ System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.SimSystem> Sadk.
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.KeptSections { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.MoveSections(System.Collections.Generic.IEnumerable<Sadk.Formats.Map.MapSection> sections, Sadk.Engine.Simulation.IMapMove move)
 System.Collections.Generic.IReadOnlyList<System.Int64> Sadk.Engine.Simulation.World.SystemTimes { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.AddedMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.BuildWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.ChangedMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.CheckParts { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.DroppedMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.MissingMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.RunWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.SaveSectionAttribute>> Sadk.Engine.Simulation.World.SaveOrder { get; }

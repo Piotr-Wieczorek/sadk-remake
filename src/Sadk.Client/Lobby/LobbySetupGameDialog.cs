@@ -43,7 +43,7 @@ public sealed partial class LobbySetupGameDialog : Control
 
     sealed class RowWidgets
     {
-        public Label? Status, NotAvailable;
+        public Label? Status, WayIn, NotAvailable;
         public UiCombo? Type, Tribe, Difficulty;
         public UiButton? Team, Colour, Hq;
         public TextureRect? TeamIcon;
@@ -265,12 +265,15 @@ public sealed partial class LobbySetupGameDialog : Control
         return d.List;
     }
 
+    public override void _EnterTree() => Refresh();
+
     // the emblem at its template's place in the team button (the template's deployment: 24 x 24 centred), as the free game's
     // team pictures stand by their templates; the room's own PlayerTeamIcon has no size in its layout, so the emblem would not
     // show at all
     void PlaceTeamIcon(TextureRect icon, UiButton button, string template)
     {
-        if (ui?.Templates.Template(template) is not { Exists: true } t || icon.GetParent() is not Control host) return;
+        // the template's place needs the screen: a room bound before the dialog is in the tree places its emblems when it enters
+        if (!IsInsideTree() || ui?.Templates.Template(template) is not { Exists: true } t || icon.GetParent() is not Control host) return;
         var rect = t.Rect(button.Size, GetViewportRect().Size);
         if (rect.Size.X <= 0 || rect.Size.Y <= 0) return;
         host.Position = rect.Position;
@@ -440,6 +443,8 @@ public sealed partial class LobbySetupGameDialog : Control
         if (dialog.FindChild(RoomRows.Names[slotIndex], true, false) is not Control container) return;
         var row = rows[slotIndex];
         row.Status = LabelOf(container, "PlayerStatus");
+        row.WayIn = LabelOf(container, "PlayerWayIn");
+        if (row.WayIn is not null) row.WayIn.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         row.NotAvailable = LabelOf(container, "NotAvailable");
         if (row.Status is not null) row.Status.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         row.Type = container.FindChild("PlayerType", false, false) as UiCombo;
@@ -557,11 +562,11 @@ public sealed partial class LobbySetupGameDialog : Control
         if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
     }
 
-    // the remake's: after the ready state, how a joined player came in to the host (its own network, direct, punched, relayed;
+    // the remake's: over the ready state (core.game's patches/lobby-wayin.xml), how a joined player came in to the host (its own network, direct, punched, relayed;
     // NetSession.WayInOf, docs/remake/multiplayer.md §3); nothing for the host's row, a computer's and while it is not known
     string WayIn(SessionSlot slot) =>
         slot.Kind == SlotKindNet.Human && session?.WayInOf(slot.Owner) is { } way and not LinkPath.Unknown
-            ? " · " + Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
+            ? Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
 
     void RefreshRow(int i, SessionDescription desc, bool isHost, int ownSlot)
     {
@@ -579,9 +584,10 @@ public sealed partial class LobbySetupGameDialog : Control
         if (inRange && row.Status is not null)
         {
             bool ok = slot.IsReady(allowDropped: false) && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique();
-            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY") + WayIn(slot);
+            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY");
             row.Status.SelfModulate = ok ? new Color(0f, 1f, 0f, 1f) : new Color(1f, 0f, 0f, 1f);
         }
+        if (row.WayIn is not null) row.WayIn.Text = inRange ? WayIn(slot) : "";
 
         // PlayerType combo
         if (row.Type is not null)

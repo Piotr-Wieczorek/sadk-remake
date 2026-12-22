@@ -506,40 +506,30 @@ public partial class Boot : Node
             }
         }
 
-        // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
+        // the mods (mods.md §6.1 steps 1-8): the profile's set without the mods that cannot be used
         await StartStage(StartStages.Stage.Mods, draw: true, install);
         GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
         // the profile's mods, plus the ones --enable switches on for this run only (a mod under development, started
         // from its project with `dotnet run`)
         var enable = Args.TryGetValue("enable", out var extra) ? extra.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : Array.Empty<string>();
         var modErrors = GameMods.Load(GameMods.Profile.EnabledIn(GameMods.Catalog).Concat(enable).Distinct().ToList());
+        // what the player is told once the main menu stands, in one message box that stays until it is dismissed
+        var notices = new List<string>();
         if (modErrors.Count > 0)
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
             if (Unattended) { Quit(3); return; }
-            // the start goes on with the built-in base game alone; the mods screen changes the enabled set
-            HideStartScreen();
-            Show(new StartMessage(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors)), install));
-            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+            // no mod can be left out for it: the start goes on with the built-in base game alone; the mods screen changes the set
+            notices.Add(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors)));
             GameMods.Load(Array.Empty<string>());
         }
-        else if (GameMods.Warnings.Count > 0 && !Unattended)
-        {
-            // an enabled mod that is not installed (removed from the mods folder, or retired as refined was) is left out and
-            // logged by the load: the player learns why it is gone; the mods screen lists it too, and its "Apply" writes the
-            // profile without it
-            HideStartScreen();
-            Show(new StartMessage(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings)), install));
-            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
-        }
-        if (GameMods.Current?.Deprecations is { Mods.Count: > 0 } deprecated && !Unattended)
-        {
-            // the mods that still write the slots' deprecated attribute names run in this version and will not in a future
-            // one (decision 1 of the mod API review); the load has logged each, the player learns it here
-            HideStartScreen();
-            Show(new StartMessage(Locale.Format(DeprecatedNames.TextKey, deprecated.Titles), install));
-            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
-        }
+        // a mod this very run asks for with --enable is what it is about: a run nobody watches does not go on without it
+        else if (Unattended && GameMods.LeftOut.Any(m => enable.Contains(m.Id))) { Quit(3); return; }
+        // the mods left out (mods.md §5): the log has them; the mods screen marks their rows, and the profile keeps them
+        if (GameMods.LeftOut.Count > 0) notices.Add(LeftOutMod.Message(GameMods.LeftOut, ModAuthorsFile()));
+        // the mods that still write the slots' deprecated attribute names run in this version and will not in a future one
+        // (decision 1 of the mod API review)
+        if (GameMods.Current?.Deprecations is { Mods.Count: > 0 } deprecated) notices.Add(Locale.Format(DeprecatedNames.TextKey, deprecated.Titles));
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
         // the mods take over: engine.start, then the intents of the command line once the start has settled
@@ -547,6 +537,12 @@ public partial class Boot : Node
         await StartStage(StartStages.Stage.Menu, draw: true, install);
         bus.Emit(new Intent(EngineIds.Start, null, IntentTable.Engine));
         await Settle(bus);
+        // over the first mode; a run nobody watches, or one that goes on with intents of its own, has them in the log alone
+        if (notices.Count > 0 && !Unattended && !Args.ContainsKey("emit"))
+        {
+            bus.Emit(EngineIds.Message, IntentTable.Engine, ("title", "!engine.mods.title"), ("text", string.Join("\n\n", notices)));
+            await Settle(bus);
+        }
         // the first mode stands under the panel: its first frames, the sweep of the start's garbage, the wait while it makes its
         // first picture (the main menu's 3D village), then the fade over it
         if (StartScreen is { } shown)
@@ -585,6 +581,14 @@ public partial class Boot : Node
             return;
         }
         if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) Quit(0);
+    }
+
+    // the SDK's file that says how a mod moves to this version, as a path in the game folder; the list of every break where the
+    // version has none of its own
+    static string ModAuthorsFile()
+    {
+        string own = $"sdk/api/migrating-{EngineInfo.Version.Major}.{EngineInfo.Version.Minor}.md";
+        return File.Exists(Path.Combine(GameFolder, own)) ? own : "sdk/api/breaking.md";
     }
 
     /// <summary>

@@ -256,9 +256,13 @@
 !engine.differences.used	Files that still read correctly were converted and will be used.
 !engine.differences.presentation	The game rules are the original's; only presentation files differ.
 !engine.differences.rules	Files that decide the game rules differ: network matches start only with players whose files differ in the same way.
+!engine.differences.Changed	Changed: {0}
+!engine.differences.Missing	Missing: {0}
+!engine.differences.Added	Added: {0}
+!engine.differences.simulation	(game rules)
 !engine.differences.ignore	Ignore and continue
-!engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game starts without mods; open "Mods" to change them.
-!engine.modsleftout	Enabled mods are not installed and are left out:\n\n{0}\n\nThe game starts with the others; "Apply" under "Mods" takes them out of the profile.
+!engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game runs without mods; open "Mods & Tools" to change them.
+!engine.modsleftout	These mods cannot be used and are left out:\n\n{0}\n\nYour other mods are on, and your choice under "Mods & Tools" is kept. Look for an update of the mod, or switch it off there.\n\n(For mod authors: {1} in the game folder.)
 !engine.modsdeprecated	These mods use names of the mod interface that are on their way out:\n\n{0}\n\nThey work in this version and will stop working in a future one, until their authors update them.
 !engine.startfailed	The game could not start:\n\n{0}\n\nThe details are in the log: {1}
 !engine.shell.title	SAdK Remake
@@ -281,6 +285,18 @@
 !engine.mods.notloaded	the mods were not loaded:
 !engine.mods.without	running without mods
 !engine.mods.loaded	loaded: {0}
+!engine.mods.leftout	left out
+!engine.mods.someleftout	Mods that cannot be used are left out; the reason stands under each.
+!engine.mods.LeftOutReason.NotInstalled	{0} is switched on but not installed.
+!engine.mods.LeftOutReason.GameVersion	{0} is made for the game's version {1}. This is {2}.
+!engine.mods.LeftOutReason.RequiredNotInstalled	{0} needs the mod {3} ({1}), which is not installed.
+!engine.mods.LeftOutReason.RequiredOff	{0} needs the mod {3}, which is switched off.
+!engine.mods.LeftOutReason.RequiredVersion	{0} needs the mod {3} in another version: {1}. Version {2} is installed.
+!engine.mods.LeftOutReason.RequiredLeftOut	{0} needs the mod {3}, which is left out itself.
+!engine.mods.LeftOutReason.WorksWithVersion	{0} does not work with version {2} of the mod {3}, only with {1}.
+!engine.mods.LeftOutReason.Incompatible	{0} does not work together with the mod {3} {2}.
+!engine.mods.LeftOutReason.Order	{0} cannot be put in a load order with these mods: {3}.
+!engine.mods.LeftOutReason.Failed	{0} could not be loaded: {4}
 !engine.mods.title	Mods
 !engine.mapcode.title	This map brings its own code
 !engine.mapcode.text	"{0}" brings:\n\n{1}\n\nLoading it runs code from the map's author on your computer, with everything the game may do. Load it only if you trust where the map comes from. Without it the map may not work as its author intended.

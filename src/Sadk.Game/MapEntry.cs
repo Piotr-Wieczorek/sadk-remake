@@ -124,7 +124,7 @@ public sealed class MapEntry
         var intent = waiting;
         waiting = null;
         var loading = System.Diagnostics.Stopwatch.StartNew();
-        var errors = set.Key.Length > 0 ? GameMods.LoadForMap(set) : GameMods.Load(GameMods.PlayerSet);
+        var errors = set.Key.Length > 0 ? GameMods.LoadForMap(set) : GameMods.LoadPlayerSet();
         if (errors.Count == 0)
         {
             GD.Print($"map: the mod set switched {(set.Key.Length > 0 ? "for" : "back from")} a map: unloaded in {unloading.TotalMilliseconds:F0} ms, loaded in {loading.ElapsedMilliseconds} ms");
@@ -133,7 +133,7 @@ public sealed class MapEntry
             return;
         }
         foreach (var e in errors) GD.PrintErr($"mods: {e}");
-        if (set.Key.Length == 0 || GameMods.Load(GameMods.PlayerSet).Count > 0) GameMods.Load(Array.Empty<string>());
+        if (set.Key.Length == 0 || GameMods.LoadPlayerSet().Count > 0) GameMods.Load(Array.Empty<string>());
         bus.Emit(EngineIds.Start, IntentTable.Engine);
         Say("!engine.map.modsfailed", errors.Select(e => e.ToString()));
     }

@@ -41,6 +41,8 @@ public sealed class UpdateTests : IDisposable
     {
         Assert.Equal(new GameBuild("S2-modders/sadk-remake", "v0.3.1-1f1b0c94", "1f1b0c94", new DateTimeOffset(2026, 12, 15, 9, 30, 25, TimeSpan.Zero),
             "windows-x86_64.zip"), Build);
+        Assert.Equal("1f1b0c94", (Build with { Commit = "1f1b0c94aa55" }).ShortCommit);
+        Assert.Equal("", (Build with { Commit = "" }).ShortCommit);
         File.WriteAllText(At(GameBuild.FileName), BuildJson);
         Assert.Equal(Build, GameBuild.Load(dir.FullName));
         // a game folder without one is no release; a repository that is not owner/name, a missing field, no JSON: none either

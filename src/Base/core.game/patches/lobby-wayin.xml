@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How a joined player came in to the host (docs/remake/multiplayer.md §3), a remake addition: a line of its own over the
+     original's ready state (PlayerStatus: 106 × 11, 12 above the row), in its font and size, so both stay within the row's width;
+     two rows side by side are 16 pixels apart. -->
+<Patches>
+  <Patch file="lobby/ui/layout/lobbySetupGameDialog.xml">
+    <Add xpath="/*/PlayerSetupTemplate">
+      <PlayerWayIn controltype="Label" debugColor="0 0 0 0">
+        <deployment alignx="center" aligny="top" size="106 11" offset="0 -24" />
+        <text content="" offset="53 6" align="center" font="Mini_Silk" color="1 0.81 0.62 1" />
+      </PlayerWayIn>
+    </Add>
+  </Patch>
+</Patches>

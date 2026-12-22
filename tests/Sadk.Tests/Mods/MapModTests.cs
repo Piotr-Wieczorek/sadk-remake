@@ -301,7 +301,7 @@ public sealed class MapModTests : IDisposable
         var saved = Of("1.0.0", new string('b', 64), "0.3.0");
         Assert.Empty(saved.ChangedMods(Of("1.0.0", new string('b', 64), "0.4.0")));
         Assert.Equal("hill 1.0.0 → 1.1.0", Assert.Single(saved.ChangedMods(Of("1.1.0", new string('c', 64), "0.3.0"))));
-        Assert.Contains("hill 1.0.0 (bbbb", Assert.Single(saved.ChangedMods(Of("1.0.0", new string('c', 64), "0.3.0"))));
+        Assert.Equal("hill 1.0.0", Assert.Single(saved.ChangedMods(Of("1.0.0", new string('c', 64), "0.3.0"))));
         // one that is missing is another matter (World.MissingMods)
         Assert.Empty(saved.ChangedMods(new MatchIdentity { Mods = [("core.game", "0.3.0"), ("plain", "1.0.0")] }));
     }

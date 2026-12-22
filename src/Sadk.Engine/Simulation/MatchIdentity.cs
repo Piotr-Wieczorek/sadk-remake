@@ -351,8 +351,9 @@ public sealed record MatchIdentity
     }
 
     /// <summary>
-    /// The mods both have in another version or with other files (<see cref="ContentHashes"/>), each as a line of its id and what it was and
-    /// is: what a player is told when a save runs on with other mods than it was made with.
+    /// The mods both have in another version or with other files (<see cref="ContentHashes"/>), each as its id and
+    /// version, with the present one when that differs: what a player is told when a save runs on with other mods than it was made
+    /// with. The hashes are in <see cref="Compare"/>'s lines, for the log.
     /// </summary>
     public IReadOnlyList<string> ChangedMods(MatchIdentity current)
     {
@@ -364,7 +365,7 @@ public sealed record MatchIdentity
             if (ContentHashes?.FirstOrDefault(h => h.Id == id) is not { Id: not null } hash) continue;
             if (now.Version != version) changed.Add($"{id} {version} → {now.Version}");
             else if (current.ContentHashes?.FirstOrDefault(h => h.Id == id) is { Id: not null } other && other.Hash != hash.Hash)
-                changed.Add($"{id} {version} ({Short(hash.Hash)} → {Short(other.Hash)})");
+                changed.Add($"{id} {version}");
         }
         return changed;
     }

@@ -256,9 +256,13 @@
 !engine.differences.used	Dateien, die sich noch richtig lesen lassen, wurden umgewandelt und werden verwendet.
 !engine.differences.presentation	Die Spielregeln sind die des Originals; nur Dateien der Darstellung weichen ab.
 !engine.differences.rules	Dateien, die die Spielregeln bestimmen, weichen ab: Netzwerkspiele starten nur mit Spielern, deren Dateien genauso abweichen.
+!engine.differences.Changed	Geändert: {0}
+!engine.differences.Missing	Fehlt: {0}
+!engine.differences.Added	Zusätzlich: {0}
+!engine.differences.simulation	(Spielregeln)
 !engine.differences.ignore	Ignorieren und fortfahren
-!engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
-!engine.modsleftout	Eingeschaltete Mods sind nicht installiert und bleiben weg:\n\n{0}\n\nDas Spiel startet mit den übrigen; „Übernehmen“ unter „Mods“ nimmt sie aus dem Profil.
+!engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel läuft ohne Mods; unter „Mods & Werkzeuge“ lassen sie sich ändern.
+!engine.modsleftout	Diese Mods lassen sich nicht verwenden und bleiben weg:\n\n{0}\n\nDeine übrigen Mods sind eingeschaltet, und deine Auswahl unter „Mods & Werkzeuge“ bleibt erhalten. Suche nach einem Update der Mod oder schalte sie dort aus.\n\n(Für Mod-Autoren: {1} im Spielordner.)
 !engine.modsdeprecated	Diese Mods benutzen Namen der Mod-Schnittstelle, die abgelöst werden:\n\n{0}\n\nSie funktionieren in dieser Version und in einer künftigen nicht mehr, bis ihre Autoren sie anpassen.
 !engine.startfailed	Das Spiel konnte nicht starten:\n\n{0}\n\nDie Einzelheiten stehen im Protokoll: {1}
 !engine.shell.title	SAdK Remake
@@ -281,6 +285,18 @@
 !engine.mods.notloaded	die Mods wurden nicht geladen:
 !engine.mods.without	läuft ohne Mods
 !engine.mods.loaded	geladen: {0}
+!engine.mods.leftout	bleibt weg
+!engine.mods.someleftout	Mods, die sich nicht verwenden lassen, bleiben weg; der Grund steht jeweils unter der Mod.
+!engine.mods.LeftOutReason.NotInstalled	{0} ist eingeschaltet, aber nicht installiert.
+!engine.mods.LeftOutReason.GameVersion	{0} ist für die Spielversion {1} gemacht. Dies ist {2}.
+!engine.mods.LeftOutReason.RequiredNotInstalled	{0} braucht die Mod {3} ({1}), die nicht installiert ist.
+!engine.mods.LeftOutReason.RequiredOff	{0} braucht die Mod {3}, die ausgeschaltet ist.
+!engine.mods.LeftOutReason.RequiredVersion	{0} braucht die Mod {3} in einer anderen Version: {1}. Installiert ist {2}.
+!engine.mods.LeftOutReason.RequiredLeftOut	{0} braucht die Mod {3}, die selbst wegbleibt.
+!engine.mods.LeftOutReason.WorksWithVersion	{0} arbeitet mit der Version {2} der Mod {3} nicht zusammen, nur mit {1}.
+!engine.mods.LeftOutReason.Incompatible	{0} verträgt sich nicht mit der Mod {3} {2}.
+!engine.mods.LeftOutReason.Order	{0} lässt sich mit diesen Mods in keine Ladereihenfolge bringen: {3}.
+!engine.mods.LeftOutReason.Failed	{0} ließ sich nicht laden: {4}
 !engine.mods.title	Mods
 !engine.mapcode.title	Diese Karte bringt eigenen Code mit
 !engine.mapcode.text	„{0}“ bringt mit:\n\n{1}\n\nBeim Laden läuft Code des Kartenautors auf deinem Computer und darf alles, was das Spiel darf. Lade ihn nur, wenn du der Quelle der Karte vertraust. Ohne ihn funktioniert die Karte vielleicht nicht so, wie ihr Autor es vorsah.

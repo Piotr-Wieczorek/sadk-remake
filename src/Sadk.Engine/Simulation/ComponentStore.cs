@@ -581,6 +581,17 @@ public sealed class ComponentStore : IComponentView
         finally { restoring = false; }
     }
 
+    /// <summary>
+    /// Runs a part of a load that attaches components: they are read, not come, so none is announced
+    /// (<see cref="ComponentAttached"/>).
+    /// </summary>
+    internal void Quietly(Action load)
+    {
+        restoring = true;
+        try { load(); }
+        finally { restoring = false; }
+    }
+
     // a listed component among the listed ones, in the definition's order
     static void InsertListed(ComponentSet set, ComponentInstance c, Def definition)
     {

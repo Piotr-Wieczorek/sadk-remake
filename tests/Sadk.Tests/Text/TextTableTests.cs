@@ -188,7 +188,8 @@ public sealed partial class TextTableTests
                                     typeof(NetworkSettings), typeof(UpdateSettings) }
             .Select(t => t.GetCustomAttributes(typeof(SettingsSectionAttribute), false).Cast<SettingsSectionAttribute>().Single().TextPrefix));
         // keys built from values: one per value
-        var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}");
+        var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}").Concat(Enum.GetValues<LeftOutReason>().Select(LeftOutMod.TextKey))
+            .Concat(Enum.GetNames<Sadk.Convert.DifferenceKind>().Select(k => $"!engine.differences.{k}"));
         // and the shipped mods' setting labels and section headings, which the options panel shows
         var named = literals.Concat(built).Concat(ModSettingKeys()).ToList();
         var missing = new List<string>();

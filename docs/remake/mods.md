@@ -133,7 +133,17 @@ problem on the mods screen; the other mods stay usable.
 
 1. Collect the enabled mods and every built-in mod (always in; an enabled list that names one, from an old
    profile, replay or save, is fine); check `Requires` (present, version in range) and
-   `Incompatible`; any failure stops with a message that names both mods.
+   `Incompatible`. In a set that is asked for as it is (a map's, a room's, a replay's, a headless run's) any failure stops
+   with a message that names both mods (`LoadOrder.Resolve`). **The player's own set leaves out what cannot be used**
+   (`LoadOrder.ResolveUsable`, `PlayerSetLoad`) [implemented, 0.4.0]: the mod that fails and, in turn, every mod that
+   requires it; the others load. Of two mods that exclude each other the one that says so goes, of a cycle its mods. A mod
+   whose load fails (its code, its data) is left out the same way, by a second load without it. The profile keeps the
+   player's choice, the log names each mod with its reason, a message box over the main menu says which mods are out, what
+   each asks for and what is there, and what to do (`LeftOutMod.Message`; not in a run with `--quit`, `--script` or
+   `--emit`), and the mods screen shows the reason under the mod's still ticked row. A mod left out is not loaded, so it is no part
+   of the match set (§9.1), and maps' and rooms' sets are made from the set without it; one that a map or a room itself needs
+   refuses it with its message as before (§9.2). An unattended run ends with exit code 3 when a mod its own `--enable` names
+   is left out. Only a problem of the built-in mods, or one of no mod, leaves the game without mods.
 2. Sort topologically: every `Requires` and every present `Optional` dependency comes before the dependent mod.
    Ties are broken by the ordinal order of the ids, so every machine computes the same order from the same set. A
    cycle stops with a message listing it. The built-in mods come before every other mod (core.mainmenu, then
@@ -842,16 +852,22 @@ Simulation mods turn a match into a modded match (§9.1).
   mod loads a save if the save's version is at least the new version's `SaveCompatible`.
 - **The save of a match on a map with mods of its own** [implemented] loads the map's set first ([map-editor.md](map-editor.md) §6.1): the
   save names its map (`SaveGame.ReadStart`), and the package is asked as when the map is entered. The save has its own ground and
-  state; the scripts, texts and mods are those of the package as it is now. When something is not what the save was made with, the
-  message list says so and the match goes on: the package changed (`LoadedMap.SinceSave`), it is gone (the match then runs without
-  its script and mods), a mod has another version or other files (`World.ChangedMods`), a mod is missing (`World.MissingMods`). A replay
+  state; the scripts, texts and mods are those of the package as it is now. When something is not what the save was made with, a box
+  over the match says so when it starts, and the match goes on (`MatchView.NoteLoad`), what is lost first: a mod's state nothing
+  reads (`World.DroppedMods`), a mod is missing (`World.MissingMods`), the package is gone (the match then runs without its script and
+  mods) or changed (`LoadedMap.SinceSave`), a mod is new to the save (`World.AddedMods`), a mod has another version or other files
+  (`World.ChangedMods`). The box names mods by title and version; content hashes stand in the log. A replay
   refuses a changed package, since its result would be another.
 - Saved state is keyed by registry keys and component type names, never by runtime indices, so an added entry does
   not shift anything. Each component state writes a version number with its `Save` and reads older versions in
   `Load`.
+- **State in an older form** [implemented]: `[Saved]` members come and go by name. State that moved (a system's table that became
+  components, a system that is gone, numbered states that got names) is read by an `ISaveUpgrade` of the mod, called on every
+  load after all sections were read: it takes the old section from `SaveLoad.Former(id)`. The shipped mods read their 0.3
+  saves so. A section nobody reads is dropped with a warning and its mod named in the box.
 - A component state of a mod that is absent is not dropped silently: the load is refused, naming the mod.
   [implemented 2026-11-11, coarsely] A save whose records do not read without its mods fails with a message naming the
-  mods of its match set that are not loaded; a save that does read names them in the message list, and the match runs
+  mods of its match set that are not loaded; a save that does read names them in the box, and the match runs
   on without them (`World.MissingMods`).
 - **File names** [decided by the maintainer 2026-11-11; implemented]: a save is `.aav` when no mod of the match changes the
   simulation (the base game alone, or mods of the presentation only: the match set holds no mod but the built-in ones),

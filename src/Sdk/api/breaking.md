@@ -814,19 +814,19 @@ on building types and reads them with `building.Component<T>(name)` compiles unc
   building types); `ComponentAction` reaches the component of any entity; a saved building component whose name the
   building's type does not list is kept as attached by an operation when its type is registered (before: skipped with a
   warning).
-- The shipped mods' saves: their per-entity and per-player tables are components now, so a save of 0.3 made with one of
-  them loads with a warning and without that state: Archery's wounds (the system `archery.wounds` is gone), Guild's planks
-  per sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent
-  ships, defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only
-  views now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`); a builder promised by
-  BuilderProfession before the save walks home as a plain builder (his promise was his look). The base game's saves are
-  unchanged.
+- The shipped mods' saves: their per-entity and per-player tables are components now. A save of 0.3 is read into them
+  (`ISaveUpgrade`, a class of each mod's): Archery's wounds (the system `archery.wounds` is gone), Guild's planks per
+  sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent ships,
+  defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only views
+  now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`). Only a builder promised by
+  BuilderProfession before the save walks home as a plain builder: his promise was his look, which a save does not hold.
+  The base game's saves are unchanged. Your own mod's section of a system you removed or turned into components is
+  dropped, and the player told of it, unless an `ISaveUpgrade` of yours reads it.
 - The shipped mods' behaviour: Archery's wounds stay with a settler through a change of profession (before: a settler's
   type change healed them). The others behave as before.
 
-Release note: mods keep state on any entity, a player or the match as components (`World.Components`); a save made with
-Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession or Hill under 0.3 loads without those mods' per-entity and
-per-player state.
+Release note: mods keep state on any entity, a player or the match as components (`World.Components`); what the shipped
+mods kept in a save made under 0.3 is read into them.
 
 **Mod states by name** (`ModState`, `ModStates`; mods.md §14.2): a state of a mod's own in a base game's state machine is
 declared by name and numbered by it, the same in every load order; the numbered constants go (a clean break).
@@ -842,12 +842,12 @@ declared by name and numbered by it, the same in every load order; the numbered 
   `when` (a `ModState` is no constant). `ModStates.First` (0x100) is the lowest number of a mod state,
   `ModStates.IsModState(state)` tells one. The load refuses one state name in two mods.
 - The shipped mods' saves: a save of 0.3 with a ship or settler in a mod's state (Fleet's docked ship, NavalCombatFix's
-  pickup and invasion, a herald walking or calling) holds the old number, which no handler knows in 0.4: that ship or
-  settler stands in an unknown state. The base game's saves are unchanged.
+  pickup and invasion, a herald walking or calling) holds the old number (0x100 and up), which an `ISaveUpgrade` of the
+  mod turns into the named state. A mod of yours with numbered states does the same, or its ships and settlers stand in
+  a state nothing drives. The base game's saves are unchanged.
 
-Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; a save made under
-0.3 with a ship docked by Fleet, a NavalCombatFix pickup or invasion under way, or a herald loads with those in a state
-nothing drives.
+Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; ships and settlers
+in a shipped mod's state in a save made under 0.3 go on in it.
 
 The breaks below are in the game since the release 0.3.3, which came out ahead of 0.4.0 (the maintainer's decision: 0.4.0
 is the reworked mod API) and named them in its notes. A mod that asks for `^0.3` loads in 0.3.3 and is changed where it

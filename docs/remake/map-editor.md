@@ -421,9 +421,10 @@ buttons opens the list of what is bound.
 - **The pictures**: the handbook shows the editor in screenshots (the maintainer, 2026-12-10), taken unattended with the
   game's `--shot` by `tools/handbook-shots.sh`, one run per picture, in English and German
   (`pictures/<name>.jpg`, `pictures/de/<name>.jpg`), so they are taken again when the editor changes. They show the original
-  game's art, so they are never committed (the folder `assets/mapeditor/handbook/pictures/` is in `.gitignore`); a release
-  that ships them takes them from there. A picture that is not there shows its caption instead and the German page falls
-  back to the English picture. [implemented]
+  game's art, so they are never committed (the folder `assets/mapeditor/handbook/pictures/` is in `.gitignore`), and
+  no export has them (`tools/export-game.sh` takes only what git tracks): the released game's handbook shows each picture's
+  caption in a frame. They are there in a checkout in which the script ran, where the German page falls back to the English
+  picture. [implemented]
 
 ### 3.1 Render map
 

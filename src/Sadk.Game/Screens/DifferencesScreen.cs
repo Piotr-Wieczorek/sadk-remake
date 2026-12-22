@@ -26,7 +26,7 @@ public partial class DifferencesScreen : StartPage
         if (v.Differences.Count > 0)
         {
             var list = new ItemList { ThemeTypeVariation = ThemeVariations.StartList, CustomMinimumSize = new Vector2(1000, 360) };
-            foreach (var d in v.Differences) list.AddItem(d.ToString());
+            foreach (var d in v.Differences) list.AddItem(Line(d));
             Body.AddChild(list);
         }
         var ignore = Button("!engine.differences.ignore");
@@ -34,6 +34,13 @@ public partial class DifferencesScreen : StartPage
         ignore.Pressed += () => choice.TrySetResult(true);
         quit.Pressed += () => choice.TrySetResult(false);
         Buttons(ignore, quit);
+    }
+
+    // a file's line in the player's language (FileDifference.ToString is the log's and the record's)
+    static string Line(FileDifference d)
+    {
+        var line = Locale.Format($"!engine.differences.{d.Kind}", d.Path);
+        return d.AffectsSimulation ? $"{line} {Locale.Fetch("!engine.differences.simulation")}" : line;
     }
 
     /// <summary>
