@@ -518,8 +518,8 @@ window through the viewport's input, `key <name>` presses and releases a key (Go
 modifiers before it: `Shift+Enter`, `Ctrl+A`), `type <text>` types the rest of the line character by character (into the
 focused edit field, e.g. the chat's), `hold <name> <seconds>` holds a key that long, `move <x> <y>` moves the mouse there, `drag <x0> <y0> <x1> <y1>
 left|right|middle [frames]` presses a button at the first point and moves the mouse by the way to the second in even steps
-from wherever the pointer is each frame (10 by default; the original camera's drag and look-around put the pointer back, as
-under a hand), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
+from wherever the pointer is each frame (10 by default; the original camera's drag and look-around capture the pointer and
+read each frame's motion, and put it back where the drag began when the button is let go), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
 follows only that), `focus out|in` sends the window's focus loss or gain, `shot <file>` saves the window's picture, `tree <file>` writes the interface's node tree (every `Control`, as `name: class`
 indented by depth; the proof that a change of the HUD's registries leaves its nodes as they were), `quit [code]` ends the game; empty lines and `#`
 lines are skipped:

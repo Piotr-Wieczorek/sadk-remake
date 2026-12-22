@@ -33,6 +33,7 @@ public sealed class LivingMapTests
         h.Call("an_setRange", G("deer"), 6);
         h.Call("an_setMoveDistance", G("deer"), 2);
         h.Call("an_setMovementSpeed", G("deer"), 0.045);
+        h.Create("sheep", "an_create", "00000022");
         h.Create("deerspawn", "sp_create", "00000041");
         h.Call("sp_setType", G("deerspawn"), 1);
         h.Call("sp_addUniqueId", G("deerspawn"), G("deer"));
@@ -374,6 +375,35 @@ public sealed class LivingMapTests
         resources.SpawnAnimal(Entry(types, "animal", 0x21), new MapPos(16, 31));
         Assert.False(resources.BreedingAllowedAt(anchor));
         Assert.True(resources.BreedingAllowedAt(new MapPos(0, 0)));
+    }
+
+    /// <summary>
+    /// The breeding test keeps the original's count of every animal in the block (S 00565bd0) and, when it refuses, falls back to
+    /// fewer than 5 of the bred type ([original-bug]: twenty deer stopped a sheep farm for good): with twenty deer the sheep
+    /// breed up to their fifth, then stop.
+    /// </summary>
+    [Fact]
+    public void BreedingFallsBackToFewerThanFiveOfTheBredType()
+    {
+        var types = Types();
+        var world = Flat(types);
+        var resources = world.System<ResourceSystem>();
+        var deer = Entry(types, "animal", 0x21);
+        var sheep = Entry(types, "animal", 0x22);
+        var anchor = new MapPos(17, 17);
+        for (int i = 0; i < 15; i++) resources.SpawnAnimal(sheep, new MapPos(16 + i % 8, 20 + i / 8));
+        Assert.True(resources.BreedingAllowedAt(anchor, sheep));          // 15 animals: the original's test
+        for (int i = 0; i < 20; i++) resources.SpawnAnimal(deer, new MapPos(16 + i % 8, 16 + i / 8));
+        Assert.False(resources.BreedingAllowedAt(anchor));                // 35 animals: the original's test alone refuses
+        Assert.False(resources.BreedingAllowedAt(anchor, sheep));         // and 15 sheep are not fewer than 5
+        var other = Flat(types).System<ResourceSystem>();
+        for (int i = 0; i < 20; i++) other.SpawnAnimal(deer, new MapPos(16 + i % 8, 16 + i / 8));
+        for (int i = 0; i < 4; i++) other.SpawnAnimal(sheep, new MapPos(16 + i, 20));
+        Assert.Equal(4, other.AnimalsInBlock(anchor, sheep));
+        Assert.False(other.BreedingAllowedAt(anchor));
+        Assert.True(other.BreedingAllowedAt(anchor, sheep));              // 24 animals, 4 sheep: the fallback breeds
+        other.SpawnAnimal(sheep, new MapPos(31, 31));
+        Assert.False(other.BreedingAllowedAt(anchor, sheep));             // the fifth sheep: no more
     }
 
     /// <summary>

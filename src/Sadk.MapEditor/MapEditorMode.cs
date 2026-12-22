@@ -13,7 +13,8 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// <c>core.mapeditor.open {map?, mode?, back?, overlay?, x?, z?, yaw?, pitch?, distance?, resume?}</c>: the map editor (docs/remake/map-editor.md)
-/// on a map package (its logical path or name; the first map package of the installation when absent): its world built for
+/// on a map package (its logical path or name; when absent the map opened last that is still there, File's first recent entry, and
+/// without one the first map package of the installation, which then is not remembered as opened): its world built for
 /// editing (no new game, no script, no tick), shown by core.game's renderer with the world's feeds, under the editor's screen.
 /// <c>mode</c> is the editing mode to start in (Heights when absent); <c>back</c> the intent that Exit editor emits (the main menu
 /// when absent); <c>overlay</c> names overlays shown at the start besides those on at first, comma-separated, each an overlay's id
@@ -124,7 +125,11 @@ public sealed partial class EditorView : Node3D
         // the session: one put aside (resume), or the map read from its package
         var stash = p.Resume ? mod.TakeStash() : null;
         if (!p.Resume) mod.DropStash(rc.Vfs);
-        var path = stash?.Session.PackagePath ?? p.Map ?? rc.Vfs.Enumerate(Sadk.Engine.Assets.AssetKinds.Map).FirstOrDefault()?.Path;
+        // without a map asked for: the map opened last that is still there (File's first entry), else the first map package, which
+        // is not remembered as opened (it would stand first in File's list after every start)
+        var path = stash?.Session.PackagePath ?? p.Map ?? EditorSettings.RecentMaps(ctx.Settings).FirstOrDefault(m => rc.Vfs.Find(m) is not null);
+        bool remember = path is not null;
+        path ??= rc.Vfs.Enumerate(Sadk.Engine.Assets.AssetKinds.Map).FirstOrDefault()?.Path;
         EditorSession session;
         try
         {
@@ -165,7 +170,7 @@ public sealed partial class EditorView : Node3D
         var announced = session.Replay();
         if (announced.Length > 0) feeds.Apply(new TickRecord(-1, true, announced, null, 0));
 
-        if (stash is null && session.PackagePath is { } opened) EditorSettings.Remember(ctx.Settings, opened);
+        if (stash is null && remember && session.PackagePath is { } opened) EditorSettings.Remember(ctx.Settings, opened);
         PutMenus(session);
         // the editor's scope of registries: what is registered for this editor goes with it (mods.md §14.5)
         scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Editor);

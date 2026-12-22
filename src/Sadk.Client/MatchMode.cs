@@ -1120,11 +1120,25 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             }
             return;
         }
-        orbit = new OrbitCamera(renderer);
+        // the game screen's own keys stay the game screen's (E the productivity overlay, the original's hotkey, and not the free
+        // camera's turn as well)
+        orbit = new OrbitCamera(renderer) { Takes = e => !IsScreenKey(e) };
         AddChild(orbit);
         if (keep is { } f) orbit.Focus = f;
         else if (!startCell.IsNone) orbit.Focus = map.Geometry.CellCenter(startCell);
         orbit.Apply();
+    }
+
+    // the game screen's key actions (BuildController.Actions), named once
+    static string[]? screenKeys;
+
+    // whether an event is one of the game screen's key actions, which the free camera leaves to it
+    static bool IsScreenKey(InputEvent e)
+    {
+        screenKeys ??= BuildMode.BuildController.Actions.Select(a => a.Action).ToArray();
+        foreach (var action in screenKeys)
+            if (InputMap.HasAction(action) && e.IsAction(Sadk.Presentation.Settings.InputActions.Name(action))) return true;
+        return false;
     }
 
     /// <summary>

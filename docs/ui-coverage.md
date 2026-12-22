@@ -117,8 +117,9 @@ and their addresses. Gaps that run through many elements:
   tip opens (`UiBuilder.KeyHint`, `Sadk.Engine.Text.KeyHints`): by the keys bound to the action its widget names with
   `HudWidgetContext.KeyAction` (named as the Options' key page names them), and removed when the action has no key or the
   element has no action (`btBack`, `btForward`). It follows a rebinding without a restart. At the default keys:
-  `btInfoMap1` (Space), `btInfoMap3` (M), `btSpeed` (V), `btSettings` (L), `btTutorial` (T); `btStatistics`, `btQuests` and
-  `btInfoMap2` show no hint (their actions have no default key: S and Q are the camera's, E turns it).
+  `btInfoMap1` (Space), `btInfoMap2` (E), `btInfoMap3` (M), `btSpeed` (V), `btSettings` (L), `btTutorial` (T); `btStatistics`
+  and `btQuests` show no hint (their actions have no default key: S and Q are the camera's). In a match the free camera leaves
+  the game screen's keys to it, so E there shows the productivity overlays and does not turn the view.
 - **Text placement** (`Sadk.Presentation/Ui/TextPlacement.cs`, `UiBuilder.Anchor`): every layout text, button caption,
   list and drop-down row, combo box header, info box and build menu headline, build menu tab caption and the pause text
   stands where the original draws it in either interface font: the point in the original's arithmetic from the real
