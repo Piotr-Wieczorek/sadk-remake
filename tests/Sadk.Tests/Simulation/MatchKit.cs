@@ -136,12 +136,7 @@ static class MatchKit
     /// <summary>
     /// The simulation of core.game alone, as a mod set builds it.
     /// </summary>
-    public static SimulationCatalog CoreGameCatalog()
-    {
-        var c = SimKit.Build(new[] { SimKit.CoreGame });
-        Assert.Empty(c.Diagnostics.Errors);
-        return c;
-    }
+    public static SimulationCatalog CoreGameCatalog() => Catalog();
 
     /// <summary>
     /// The simulation of <c>{core.game, rulelayers}</c> (the test mod tests/TestMods/RuleLayersMod: two layers over core.game's

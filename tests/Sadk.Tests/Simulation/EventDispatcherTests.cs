@@ -156,11 +156,17 @@ public sealed class EventDispatcherTests
             new BuildingRemoved(new EntityId(2), null, 0, default, default, RemoveReason.Removed, false, true, null),
         ];
         foreach (var e in events) { d.Dispatch(e); empty.Dispatch(e); }
-        count = 0;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10_000; i++)
-            foreach (var e in events) { d.Dispatch(e); empty.Dispatch(e); }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // the runtime's own tables (its cache of casts) grow now and then on the thread that happens to run: a pass that meets that
+        // is measured again. What a delivery allocates, it allocates in every pass
+        long allocated = -1;
+        for (int pass = 0; pass < 3 && allocated != 0; pass++)
+        {
+            count = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10_000; i++)
+                foreach (var e in events) { d.Dispatch(e); empty.Dispatch(e); }
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
         Assert.Equal(0, allocated);
         Assert.Equal(10_000 * (2 + 1 + 2 + 2), count);
     }

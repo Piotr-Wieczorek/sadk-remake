@@ -38,6 +38,11 @@ public sealed class MapScriptTests
         public World World { get; }
         public SimHost Host { get; }
         public List<(int Tick, SimEvent Event)> Events { get; } = new();
+        /// <summary>
+        /// Whether every tick's state hash is kept in <see cref="Checksums"/>: only for a test that compares them. The hash of
+        /// the whole world costs several times the tick it follows.
+        /// </summary>
+        public bool HashTicks { get; set; }
         public List<uint> Checksums { get; } = new();
         public bool FinishCinematics { get; set; } = true;
         public int Cinematics { get; private set; }
@@ -50,7 +55,7 @@ public sealed class MapScriptTests
                 {
                     var events = r.Events.ToArray();
                     Events.AddRange(events.Select(e => (r.Tick, e)));
-                    Checksums.Add(World.ComputeStateHash());
+                    if (HashTicks) Checksums.Add(World.ComputeStateHash());
                     if (FinishCinematics && events.Any(e => e is ScriptUi { Function: "menu.startCinematic" }))
                     {
                         Assert.True(Host.Submit(new CinematicFinished(), force: true).Queued);
@@ -216,10 +221,10 @@ public sealed class MapScriptTests
     }
 
     /// <summary>
-    /// The campaign maps C01..C11 build and run 5000 ticks with their scripts: no exception leaves the host, every function a
-    /// script calls exists (an unbuilt binding is reported, not a nil call), and the scripts' errors are counted. The
-    /// <c>logic.ai_*</c> calls reach the computer players (<see cref="CampaignAi"/>) without an unbuilt report, and offline no
-    /// <c>!DEFEAT</c> letter is written, also on the maps that store a kind-3 slot (C01, C04).
+    /// The campaign maps C01..C11 build and run 10,000 ticks with their scripts: no exception leaves the host, no script errs,
+    /// every function a script calls exists and is built (nothing is reported). After 5000 ticks the <c>logic.ai_*</c> calls have
+    /// reached the computer players (<see cref="CampaignAi"/>), and offline no <c>!DEFEAT</c> letter is written, also on the maps
+    /// that store a kind-3 slot (C01, C04).
     /// </summary>
     [Heavy]
     [Theory]
@@ -234,7 +239,7 @@ public sealed class MapScriptTests
     [InlineData("C09")]
     [InlineData("C10")]
     [InlineData("C11")]
-    public void TheCampaignMapsRunTheirScripts(string name)
+    public void ACampaignMapRunsItsScript(string name)
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map(name);
@@ -252,13 +257,15 @@ public sealed class MapScriptTests
         }
         Assert.Equal(4999, run.World.Tick);
         end?.Invoke(run);
-        Assert.DoesNotContain(run.Script.Reports, r => r.Contains("attempt to call a nil value", StringComparison.Ordinal));
-        Assert.DoesNotContain(run.Script.Reports, r => r.Contains("internal error", StringComparison.Ordinal));
-        Assert.DoesNotContain(run.Script.Reports, r => WiredAi.Any(f => r.Contains(f + " is not built", StringComparison.Ordinal)));
         Assert.DoesNotContain(run.Of<MessagePosted>(), m => m.MessageKey == "!DEFEAT");
         // every map sets up its quests: the scenario win condition and at least one main quest
         Assert.Equal(WinConditions.Scenario, run.World.System<VictorySystem>().WinCondition);
         Assert.Contains(run.Script.Quests.All, q => q.Kind == 0);
+        run.Step(5000);
+        Assert.Equal(9999, run.World.Tick);
+        Assert.Equal(0, run.Script.ErrorCount);
+        Assert.Empty(run.Script.Reports);   // no nil call, no internal error, no unbuilt binding
+        Assert.DoesNotContain(log, line => line.Contains("Lua error", StringComparison.Ordinal) || line.Contains("Lua internal error", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -315,17 +322,6 @@ public sealed class MapScriptTests
         Assert.False(Ai(run, 5).Active);
         Assert.NotEmpty(Ai(run, 0).Buildings);
     }
-
-    /// <summary>
-    /// The <c>logic.ai_*</c> bindings that drive the built computer player (all but the AttackSystem's limiter).
-    /// </summary>
-    static readonly string[] WiredAi =
-    {
-        "logic.ai_isEnabled", "logic.ai_enable", "logic.ai_disable", "logic.ai_allowAttack", "logic.ai_enableExpansion",
-        "logic.ai_enableNeeds", "logic.ai_enableCoinProduction", "logic.ai_enableForesting", "logic.ai_enableCatapultsLocal",
-        "logic.ai_enableSacrifices", "logic.ai_enableShipConstruction", "logic.ai_forbidHarborPosition", "logic.ai_allowHarborPosition",
-        "logic.ai_forbidAttackingPlayer", "logic.ai_allowAttackingPlayer",
-    };
 
     static AiPlayer Ai(Run run, int slot) => run.World.System<ComputerPlayerSystem>().AiPlayers[slot];
 
@@ -430,8 +426,8 @@ public sealed class MapScriptTests
     public void TheSameCampaignRunGivesTheSameChecksums()
     {
         if (!MatchKit.Available) return;
-        var a = new Run(MatchKit.BuildScripted(MatchKit.Map("C01")));
-        var b = new Run(MatchKit.BuildScripted(MatchKit.Map("C01")));
+        var a = new Run(MatchKit.BuildScripted(MatchKit.Map("C01"))) { HashTicks = true };
+        var b = new Run(MatchKit.BuildScripted(MatchKit.Map("C01"))) { HashTicks = true };
         a.Step(1500);
         b.Step(1500);
         Assert.Equal(a.Checksums, b.Checksums);
@@ -456,10 +452,11 @@ public sealed class MapScriptTests
         Assert.True(loaded.World.View<IMapScriptView>()!.HasScript);
         Assert.Equal(run.Script.Quests.All.Select(q => (q.Id, q.Finished)), loaded.Script.Quests.All.Select(q => (q.Id, q.Finished)));
         Assert.Contains(loaded.Of<ScriptUi>(), u => u.Function == "menu.addTutorialPage" && u.Text(0) == "tutorial_02");
-        int from = run.Checksums.Count;
+        run.HashTicks = loaded.HashTicks = true;
         run.Step(100);
         loaded.Step(100);
-        Assert.Equal(run.Checksums.Skip(from), loaded.Checksums);
+        Assert.Equal(100, run.Checksums.Count);
+        Assert.Equal(run.Checksums, loaded.Checksums);
         Assert.Equal(run.Script.Data, loaded.Script.Data);
     }
 
@@ -473,10 +470,13 @@ public sealed class MapScriptTests
     {
         if (!MatchKit.Available) return;
         var (run, loaded) = SavedAndLoaded("C01", 2100);
-        int from = run.Checksums.Count, fromEvents = run.Events.Count;
+        int fromEvents = run.Events.Count;
+        run.HashTicks = loaded.HashTicks = true;
         run.Step(200);
         loaded.Step(200);
-        Assert.Equal(run.Checksums.Skip(from), loaded.Checksums);
+        // a record a tick, and one more where a cinematic of the script ends
+        Assert.InRange(run.Checksums.Count, 200, 210);
+        Assert.Equal(run.Checksums, loaded.Checksums);
         Assert.Equal(run.Script.Quests.All.Select(q => (q.Id, q.Finished)), loaded.Script.Quests.All.Select(q => (q.Id, q.Finished)));
         static IEnumerable<(int, string, bool)> Quests(IEnumerable<(int Tick, SimEvent Event)> events) =>
             events.Where(e => e.Tick >= 0 && e.Event is QuestChanged).Select(e => (e.Tick, ((QuestChanged)e.Event).Id, ((QuestChanged)e.Event).Finished));

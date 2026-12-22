@@ -55,7 +55,6 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
         }
     }
 
-    [Heavy]
     [Fact]
     public void AFreeGamesFrameEqualsTheWorld()
     {

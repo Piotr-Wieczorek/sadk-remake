@@ -27,7 +27,6 @@ namespace Sadk.Tests.MapEditor;
 /// sound's file is where the game looks for it; a changed texture's flags reach the cells; the Original format replaces both, undone to the
 /// byte; without the content mod Check map names what is missing.
 /// </summary>
-[Collection("harmony")]
 public sealed class ContentMatchTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord", MapPath = "maps/owncontent.sadkmap";

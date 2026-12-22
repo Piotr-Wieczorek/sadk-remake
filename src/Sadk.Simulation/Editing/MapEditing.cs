@@ -328,14 +328,22 @@ public sealed partial class MapEditing
                 if (kind.Capture(World, id) is { } token) before.Add((kind, id, token));
         }
         var result = edit();
+        // a kind's entities stand together in before, by their ids as the query gives them: both lists are walked side by side
+        int next = 0;
         foreach (var kind in EditObjectKinds.All)
         {
             found.Clear();
             World.Query(kind.Kind, cells, found);
-            foreach (var (k, id, token) in before)
-                if (k == kind && found.BinarySearch(id) < 0) r.Steps.Add(new EditRecord.ObjectStep(k, id, added: false, token));
+            int first = next;
+            while (next < before.Count && before[next].Kind == kind) next++;
+            for (int i = first; i < next; i++)
+                if (found.BinarySearch(before[i].Id) < 0) r.Steps.Add(new EditRecord.ObjectStep(kind, before[i].Id, added: false, before[i].Token));
+            int at = first;
             foreach (var id in found)
-                if (!before.Exists(b => b.Kind == kind && b.Id == id)) r.Steps.Add(new EditRecord.ObjectStep(kind, id, added: true, null));
+            {
+                while (at < next && before[at].Id.CompareTo(id) < 0) at++;
+                if (at == next || before[at].Id != id) r.Steps.Add(new EditRecord.ObjectStep(kind, id, added: true, null));
+            }
         }
         before.Clear();
         return result;

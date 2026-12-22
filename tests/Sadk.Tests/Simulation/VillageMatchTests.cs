@@ -22,6 +22,12 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
 {
     sealed record Session(World World, Building Site, List<SimEvent> Events, List<uint> Checksums)
     {
+        /// <summary>
+        /// Whether every tick's state hash is kept in <see cref="Checksums"/>: only for a test that compares them. The hash of
+        /// the whole world costs several times the tick it follows.
+        /// </summary>
+        public bool HashTicks { get; set; }
+
         public List<int> EventTicks { get; } = new();
 
         // the tick of the first event that matches, −1 for none
@@ -81,7 +87,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
                 s.Events.Add(e);
                 s.EventTicks.Add(s.World.Tick);
             }
-            s.Checksums.Add(s.World.ComputeStateHash());
+            if (s.HashTicks) s.Checksums.Add(s.World.ComputeStateHash());
             if (done is not null ? done(s) : !s.Site.UnderConstruction && s.Site.Builder == EntityId.None && s.Events.OfType<MessagePosted>().Any())
                 break;
         }
@@ -102,7 +108,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Assert.Single(s.Events.OfType<BuildingCompleted>(), c => c.Id == s.Site.Id);
         int strokes = s.Events.OfType<ConstructionChanged>().Count(c => c.Id == s.Site.Id);
         int units = Core.Game.Logic.GoodLists.TotalUnits(s.Site.Definition.Construction.FrameCost) + Core.Game.Logic.GoodLists.TotalUnits(s.Site.Definition.Construction.Cost);
-        output.WriteLine($"builder {builderAdded!.Id}; {strokes} strokes for {units} units; done after {s.Checksums.Count} ticks");
+        output.WriteLine($"builder {builderAdded!.Id}; {strokes} strokes for {units} units; done at tick {s.World.Tick}");
         var street = s.World.System<StreetNetSystem>().Streets(0)[^1];
         output.WriteLine($"carrier spawned at tick {s.TickOf(e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Carrier })}, " +
             $"first package at {s.TickOf(e => e is EntityAdded { Kind.Name: "package" })}, first delivery at {s.TickOf(e => e is EntityRemoved { Kind.Name: "package" })}, " +
@@ -115,7 +121,6 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Assert.Empty(s.Site.NeedGoods);
     }
 
-    [Heavy]
     [Fact]
     public void AFinishedWorkshopGetsItsWorkerWhoProducesFromTheDeliveredInputs()
     {
@@ -125,7 +130,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         int Cycles(Session x) => x.Events.Count(e => e is ProductionChanged { Running: false } p && p.Id == x.Site.Id);
         Run(s, 6000, x => Cycles(x) >= 2);
         int packages = s.Events.Count(e => e is EntityAdded { Kind.Name: "package" } a && ReferenceEquals(a.Type, product));
-        output.WriteLine($"site {s.Site}: {Cycles(s)} cycles, {packages} {product.Key} packages after {s.Checksums.Count} ticks");
+        output.WriteLine($"site {s.Site}: {Cycles(s)} cycles, {packages} {product.Key} packages at tick {s.World.Tick}");
         Assert.Equal(1, s.Site.WorkerCount);
         Assert.Equal(2, Cycles(s));
         Assert.True(packages >= 1);                             // the worker brings the products out onto the flag
@@ -211,6 +216,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
     public void TheSameSessionTwiceGivesTheSameChecksumsEveryTick()
     {
         if (Open() is not { } a || Open() is not { } b) return;
+        a.HashTicks = b.HashTicks = true;
         Run(a, 1500, _ => false);
         Run(b, 1500, _ => false);
         Assert.Equal(a.Checksums, b.Checksums);

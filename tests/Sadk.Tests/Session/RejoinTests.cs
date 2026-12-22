@@ -177,7 +177,6 @@ public sealed class RejoinTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             Assert.Equal(live[0].World!.Tick, p.World!.Tick);
             Assert.Equal(live[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
-            Assert.Equal(live[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
         }
         Assert.All(live, p => Assert.True(p.Session.InSync, $"{p.Name}: {p.Session.ChecksumReport}"));
         // every machine waits for the checks of the same players: those that play

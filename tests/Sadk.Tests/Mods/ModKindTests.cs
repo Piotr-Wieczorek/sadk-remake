@@ -11,7 +11,6 @@ namespace Sadk.Tests.Mods;
 /// requires it, adds and changes entries of that kind in C# (looked up typed) and in its <c>defs/*.xml</c> (the element
 /// named after the kind), one referring to another. The kind is a simulation kind: it enters the registry's checksum.
 /// </summary>
-[Collection("harmony")]
 public sealed class ModKindTests : IDisposable
 {
     readonly ModTestKit kit = new();

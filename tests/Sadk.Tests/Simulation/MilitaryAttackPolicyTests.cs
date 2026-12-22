@@ -37,7 +37,6 @@ public sealed class MilitaryAttackPolicyTests(ITestOutputHelper output)
             && r.Implementation.Contains(typeof(ProbeAttackPolicy).FullName!) && r.Implementation.Contains(typeof(AttackPolicy).FullName!));
     }
 
-    [Heavy]
     [Fact]
     public void AModsAttackDecidesTheAvailabilityAndWhoGoes()
     {
@@ -75,7 +74,6 @@ public sealed class MilitaryAttackPolicyTests(ITestOutputHelper output)
         output.WriteLine($"asked: {string.Join(", ", probe.Asked.Select(kv => $"{kv.Key} {kv.Value}"))}; the original's count {all}");
     }
 
-    [Heavy]
     [Fact]
     public void TheOriginalsPicksSendTheCountedSoldiers()
     {

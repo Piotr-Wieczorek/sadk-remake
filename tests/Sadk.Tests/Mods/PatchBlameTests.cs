@@ -15,7 +15,7 @@ namespace Sadk.Tests.Mods;
 /// of its own and keeps only the blame's names: an exception's stack trace holds the mod's methods, which would keep its code
 /// alive through the unload that follows.
 /// </summary>
-[Collection("harmony")]   // patches are process-wide
+[Collection("harmony")]
 public sealed class PatchBlameTests : IDisposable
 {
     readonly ModTestKit kit = new();

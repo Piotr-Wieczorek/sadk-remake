@@ -20,6 +20,7 @@ public sealed class ContinentRebuildTests
     /// gives it back, ids, kinds, counts, bounds and neighbour lists included, on all twenty free-game maps and the eleven
     /// campaign maps.
     /// </summary>
+    [Heavy]
     [Fact]
     public void RebuildOfAnUnchangedMapGivesTheStoredPartition()
     {

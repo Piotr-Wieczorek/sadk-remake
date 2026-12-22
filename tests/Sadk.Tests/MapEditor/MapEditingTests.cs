@@ -150,7 +150,7 @@ public sealed class MapEditingTests(ITestOutputHelper output)
         edit.AddDoodad(doodad, new MapPos(centre.X + 30, centre.Y).SampleVertex);
         edit.AddAnimal(animal, new MapPos(centre.X + 31, centre.Y + 2));
         var record = edit.End();
-        Assert.True(record.Changed > 100, $"{record.Changed} places changed");
+        Check.True(record.Changed > 100, $"{record.Changed} places changed");
         world.TakeEvents();
         var after = Export(world);
         Assert.NotEqual(before, after);
@@ -183,7 +183,7 @@ public sealed class MapEditingTests(ITestOutputHelper output)
         edit.SetHeight(cell.SampleVertex, map.WaterLevel - 1);
         var record = edit.End();
         Assert.True(map.HasBits(cell, GridBits.Water));
-        foreach (var n in HexGrid.Neighbours(cell)) Assert.True(map.HasBits(n, GridBits.Shore), $"{n} is shore");
+        foreach (var n in HexGrid.Neighbours(cell)) Check.True(map.HasBits(n, GridBits.Shore), $"{n} is shore");
         Assert.Contains(world.TakeEvents(), e => e is MapChanged { Layer: var l } && l == MapLayer.Heights);
         edit.Undo(record);
         Assert.False(map.HasBits(cell, GridBits.Water));
@@ -253,11 +253,11 @@ public sealed class MapEditingTests(ITestOutputHelper output)
                 var record = edit.End();
                 var after = Export(world);
                 if (one is null) one = after;
-                else Assert.True(one.AsSpan().SequenceEqual(after), $"{name} {change}: the deferred bits differ");
+                else Check.True(one.AsSpan().SequenceEqual(after), $"{name} {change}: the deferred bits differ");
                 edit.Undo(record);
                 var undone = Export(world);
                 int at = before.AsSpan().CommonPrefixLength(undone);
-                Assert.True(at == before.Length && undone.Length == before.Length, $"{name} {change} deferred={deferred}: undo differs at byte {at} of {before.Length}");
+                Check.True(at == before.Length && undone.Length == before.Length, $"{name} {change} deferred={deferred}: undo differs at byte {at} of {before.Length}");
             }
         }
     }

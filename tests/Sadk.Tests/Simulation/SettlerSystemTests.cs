@@ -542,7 +542,6 @@ public sealed class SettlerSystemTests
             {
                 run.Tick();
                 sums.Add(run.World.ComputeStateHash());
-                sums.Add(run.World.ComputeStateHash());
             }
             return (sums, run.Events.Select(e => $"{e.Tick} {e.Event}").ToList());
         }

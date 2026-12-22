@@ -20,7 +20,6 @@ namespace Sadk.Tests.MapEditor;
 /// object part on the converted shipped maps, their undo to the byte, the object list's data (biomes, ground resources), Fill's
 /// region and Select's magic wand.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class ObjectsTests(ITestOutputHelper output)
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -53,7 +52,7 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     public void SpawnsAmbientsAndResourcesUndoToTheByte()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -147,7 +146,7 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     public void ARemovedSpawnPointComesBackInItsSlot()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var spawns = world.System<SpawnPointSystem>();
         var edit = new MapEditing(world);

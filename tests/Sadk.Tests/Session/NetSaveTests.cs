@@ -231,7 +231,6 @@ public sealed class NetSaveTests
         {
             Assert.Equal(peers[0].World!.Tick, p.World!.Tick);
             Assert.Equal(peers[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
-            Assert.Equal(peers[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
         }
         Assert.All(peers, p => Assert.True(p.Session.InSync, $"{p.Name}: {p.Session.ChecksumReport}"));
         // every machine waits for the checks of the same players: those that play
@@ -268,7 +267,6 @@ public sealed class NetSaveTests
                 var worlds = loaded.Select(x => World.Load(catalog, MatchKit.Registry, x.Save)).ToList();
                 // one world in all of them: the checksums and state hashes agree
                 Assert.All(worlds, w => Assert.Equal(tick, w.Tick));
-                Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeStateHash(), w.ComputeStateHash()));
                 Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeStateHash(), w.ComputeStateHash()));
                 // what differs is the saving player's view: its own human local, the others remote
                 foreach (var (p, save) in loaded)

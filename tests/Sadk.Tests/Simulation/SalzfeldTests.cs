@@ -28,7 +28,6 @@ namespace Sadk.Tests.Simulation;
 /// finishes the cycle in step with the uninterrupted match; the computer player's site test; and the base game without the
 /// mod: nothing recorded, no job written or hashed. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class SalzfeldTests
 {
     const string Map = "MP_2P_ladybird_isle";
@@ -462,7 +461,6 @@ public sealed class SalzfeldTests
         var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(bytes, set.Registry));
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("work job"));
         Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
-        Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
         var lw = (Worker)loaded.System<SettlerSystem>().ById(c.Worker.Id)!;
         var lj = lw.StepJob!;
         Assert.Equal((job.Behaviour, job.InOtherwise, job.Step, job.Phase, job.Timer, job.Done, job.Cost),
@@ -492,7 +490,6 @@ public sealed class SalzfeldTests
     /// The computer player's site test (<c>SearchConstructionPlace.FitsCellFlags</c> S 0052eab0, which both its candidate scan
     /// and its re-check before placing ask) refuses a site whose flags fit but whose rules refuse, as the place command does.
     /// </summary>
-    [Heavy]
     [Fact]
     public void TheComputerPlayersSiteTestAsksThePlacementRules()
     {

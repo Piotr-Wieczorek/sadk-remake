@@ -11,7 +11,6 @@ namespace Sadk.Tests.Renderer;
 /// The military flags' providers (<see cref="BuildingFlags"/>): a mod's provider gives a type without soldiers its flag and
 /// the state it shows, asked before the original's rule; taken away, the original's rule alone decides again.
 /// </summary>
-[Collection("harmony")]
 public sealed class BuildingFlagTests
 {
     sealed class EveryWatchtower : IMilitaryFlagProvider
@@ -25,6 +24,7 @@ public sealed class BuildingFlagTests
     public void AProviderGivesAWatchtowerTheBowFlagUntilItIsTakenAway()
     {
         if (!MatchKit.Available) return;
+        using var scope = new TestScope();
         var map = MatchKit.Map("MP_2P_steinfjord");
         var world = MatchKit.Build(map, MatchKit.Setup(map) with { GodPlayers = new[] { 0 } });
         var watchtower = world.Registry!.Building("watchTowerBav");

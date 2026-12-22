@@ -80,7 +80,6 @@ public sealed class FightEndTests(ITestOutputHelper output)
     /// The scenarios: player 0 attacks player 1's guard house from one to three of its own; both are gods (complete buildings,
     /// garrisons from the headquarters). The variants interfere at a tick after the fight's start.
     /// </summary>
-    [Heavy]
     [Fact]
     public void TwoArrowsLandingOnOneSoldierInOnePassCreditOneKill()
     {

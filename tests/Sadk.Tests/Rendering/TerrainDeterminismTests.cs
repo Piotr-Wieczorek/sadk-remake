@@ -36,17 +36,18 @@ public class TerrainDeterminismTests
     static string Digest(TerrainBlockMesh b)
     {
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        void F(float f) => sha.AppendData(BitConverter.GetBytes(f));
+        void All<T>(List<T> values) where T : unmanaged =>
+            sha.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(values)));
         foreach (var p in b.Parts)
         {
             sha.AppendData(BitConverter.GetBytes(p.Pattern)); sha.AppendData(BitConverter.GetBytes(p.Blend));
-            foreach (var v in p.Pos) { F(v.X); F(v.Y); F(v.Z); }
-            foreach (var v in p.Nrm) { F(v.X); F(v.Y); F(v.Z); }
-            foreach (var v in p.Col) { F(v.X); F(v.Y); F(v.Z); F(v.W); }
-            foreach (var v in p.Morph) { F(v.X); F(v.Y); F(v.Z); F(v.W); }
-            foreach (var v in p.MorphNormal) { F(v.X); F(v.Y); F(v.Z); F(v.W); }
-            foreach (var v in p.Uv2) { F(v.X); F(v.Y); }
-            foreach (var i in p.Idx) sha.AppendData(BitConverter.GetBytes(i));
+            All(p.Pos);
+            All(p.Nrm);
+            All(p.Col);
+            All(p.Morph);
+            All(p.MorphNormal);
+            All(p.Uv2);
+            All(p.Idx);
         }
         return System.Convert.ToHexString(sha.GetHashAndReset());
     }

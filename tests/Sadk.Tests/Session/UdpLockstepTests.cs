@@ -237,6 +237,8 @@ public sealed class UdpLockstepTests
                 if (tick is 10 or 60 or 61 && sent.Add((p.Name, tick))) Assert.True(p.Host!.Submit(new Note(Array.IndexOf(peers, p) * 1000 + tick)).Queued);
                 if (tick == 30) Thread.Sleep(60);
             });
+            // the pings come by the clock, the ticks as fast as the machine runs them: on until enough pings were answered
+            for (int target = 230; target <= 4000 && peers.Any(p => p.World!.Session.NetTickLength != 1); target += 80) Run(peers, target);
             AssertInSync(peers);
             Assert.Equal(9, peers[0].World!.System<Recorder>().Journal.Count(j => j.StartsWith("note", StringComparison.Ordinal)));
             Assert.All(peers, p => Assert.Equal(1, p.World!.Session.NetTickLength));
@@ -244,6 +246,7 @@ public sealed class UdpLockstepTests
         finally { foreach (var p in peers) p.Dispose(); }
     }
 
+    [Heavy]
     [Fact]
     public void FifteenPercentLossChangesNothingButTheSpeed()
     {

@@ -183,9 +183,12 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             return null;
         }
 
-        bool Moves(Func<object?> get, Action<object?> set, Type t, out bool threw)
+        // whether the hash moves with a field; a field it moved with on an earlier sample is not tried again (a try hashes the
+        // whole world twice)
+        bool Moves(string name, Func<object?> get, Action<object?> set, Type t, out bool threw)
         {
             threw = false;
+            if (Seen.GetValueOrDefault(name)) return true;
             var old = get();
             if (Changed(old, t) is not { } changed) return false;
             try
@@ -232,7 +235,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                 var value = f.GetValue(o);
                 if (Changed(value, ft) is not null || Nullable.GetUnderlyingType(ft) is not null)
                 {
-                    bool moved = Moves(() => f.GetValue(o), v => f.SetValue(o, v), ft, out bool threw);
+                    bool moved = Moves(name, () => f.GetValue(o), v => f.SetValue(o, v), ft, out bool threw);
                     if (threw) Throws.Add(name);
                     Note(name, moved);
                     continue;
@@ -253,7 +256,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                         for (int i = 0; i < Math.Min(a.Length, 4) && !moved; i++)
                         {
                             int k = i;
-                            moved = Moves(() => a.GetValue(k), v => a.SetValue(v, k), et, out bool threw);
+                            moved = Moves(name + "[]", () => a.GetValue(k), v => a.SetValue(v, k), et, out bool threw);
                             if (threw) Throws.Add(name + "[]");
                         }
                         Note(name + "[]", moved);
@@ -268,7 +271,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                     var et = ft.GetGenericArguments()[0];
                     if (Changed(l[0], et) is not null)
                     {
-                        bool moved = Moves(() => l[0], v => l[0] = v, et, out bool threw);
+                        bool moved = Moves(name + "[]", () => l[0], v => l[0] = v, et, out bool threw);
                         if (threw) Throws.Add(name + "[]");
                         Note(name + "[]", moved);
                         continue;
@@ -279,7 +282,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
                     var key = d.Keys.Cast<object>().First();
                     if (Changed(d[key], kv[1]) is not null)
                     {
-                        bool moved = Moves(() => d[key], v => d[key] = v, kv[1], out bool threw);
+                        bool moved = Moves(name + "{}", () => d[key], v => d[key] = v, kv[1], out bool threw);
                         if (threw) Throws.Add(name + "{}");
                         Note(name + "{}", moved);
                     }

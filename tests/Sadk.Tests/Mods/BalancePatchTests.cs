@@ -11,7 +11,6 @@ namespace Sadk.Tests.Mods;
 /// code patches the scholars' search (the patch refuses to load when the search is not as it expects), a changed effect replaces
 /// the original's instead of standing beside it, and no cost is left at zero or below. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class BalancePatchTests : IDisposable
 {
     readonly ModTestKit kit = new();

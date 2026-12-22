@@ -71,7 +71,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
         var resources = world.System<ResourceSystem>();
         var growth = new GrowthProbe();
         var grown = resources.Deposits.Where(d => d.Definition is { GrowingSpeed: > 0f } && d.Growth >= 1f && d.DepletedTicks == 0).Take(8).ToList();
-        Assert.True(grown.Count == 8, $"{grown.Count} grown deposits of a growing type");
+        Check.True(grown.Count == 8, $"{grown.Count} grown deposits of a growing type");
         // sown before the first tick (a new deposit draws its vertex from the simulation's generator, which the host's fences
         // allow only in a tick or a command): they come with the build's record, their course with its announcements
         var sown = new List<Deposit>();
@@ -92,7 +92,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             run.Step();
         }
         output.WriteLine($"MP_2P_steinfjord: {sown.Count} sown, {sown.Count(d => d.Growth >= 1f)} of them grown at tick {world.Tick}; {growth}");
-        Assert.True(sown.Count >= 2 && sown.Any(d => d.Growth >= 1f), $"{sown.Count} sown");
+        Check.True(sown.Count >= 2 && sown.Any(d => d.Growth >= 1f), $"{sown.Count} sown");
         Assert.True(growth.Changes > 0 && growth.Steps > 0 && growth.Growing > 0 && growth.Depleting > 0, growth.ToString());
         // a course costs an event where it starts and where it ends, not one per tick
         Assert.True(growth.Changes < 60, growth.ToString());
@@ -190,10 +190,10 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             for (int i = 0; i < 100; i++) source.AnnounceRenderInputs();
             double us = watch.Elapsed.TotalMicroseconds / 100;
             output.WriteLine($"tick {world.Tick}: {system.GetType().Name}: {us:F1} µs per announcement, {bytes} bytes in 10, {events} events ({Counts(world, system)})");
-            Assert.True(events == 0, $"{system.GetType().Name} announced {events} changes of an unchanged world");
-            Assert.True(bytes == 0, $"{system.GetType().Name} allocated {bytes} bytes in 10 announcements of an unchanged world");
+            Check.True(events == 0, $"{system.GetType().Name} announced {events} changes of an unchanged world");
+            Check.True(bytes == 0, $"{system.GetType().Name} allocated {bytes} bytes in 10 announcements of an unchanged world");
         }
-        Assert.True(sources >= 4, $"{sources} render input sources");
+        Check.True(sources >= 4, $"{sources} render input sources");
         // the whole collection of a tick (the motion samples and every announcement), again at the same tick: what stands
         // gives no sample, and nothing is allocated (the list has its size)
         var motion = new List<MotionSample>(4096);
@@ -216,9 +216,9 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
         }
         output.WriteLine($"tick {world.Tick}: the whole collection: {all.Elapsed.TotalMicroseconds / 100:F1} µs, {collected} bytes in 10, {announced} events, "
             + $"{motion.Count} samples of moving entities ({moving} in the first)");
-        Assert.True(announced == 0, $"the collection announced {announced} changes of an unchanged world");
-        Assert.True(collected == 0, $"the collection allocated {collected} bytes in 10 runs over an unchanged world");
-        Assert.All(motion, m => Assert.True(m.Moving, $"a sample of {m.Id}, which stands"));
+        Check.True(announced == 0, $"the collection announced {announced} changes of an unchanged world");
+        Check.True(collected == 0, $"the collection allocated {collected} bytes in 10 runs over an unchanged world");
+        Assert.All(motion, m => Check.True(m.Moving, $"a sample of {m.Id}, which stands"));
     }
 
     static string Counts(World world, SimSystem system) => system switch
@@ -245,13 +245,13 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
         var growth = new GrowthProbe();
         var run = SettlerStreamTests.LongMatch(map, maxTicks, output, [goods, buildings, ships, animals, growth], compareSettlers: false);
         output.WriteLine($"{map}: tick {run.World.Tick}\n  goods: {goods}\n  buildings: {buildings}\n  ships: {ships}\n  animals: {animals}\n  deposits: {growth}");
-        Assert.True(animals.Compared > 0, $"{map}: {animals}");
-        Assert.True(growth.Compared > 0 && growth.Changes > 0 && growth.Depleting > 0, $"{map}: {growth}");
-        if (map == "MP_6P_ship_ahoi") Assert.True(ships.Compared > 0, $"{map}: {ships}");
-        Assert.True(goods.Carried > 0 && goods.Lying > 0, $"{map}: {goods}");
+        Check.True(animals.Compared > 0, $"{map}: {animals}");
+        Check.True(growth.Compared > 0 && growth.Changes > 0 && growth.Depleting > 0, $"{map}: {growth}");
+        if (map == "MP_6P_ship_ahoi") Check.True(ships.Compared > 0, $"{map}: {ships}");
+        Check.True(goods.Carried > 0 && goods.Lying > 0, $"{map}: {goods}");
         // C01's computer player builds nothing and player 0, a god, builds at once: no site there
-        if (map != "C01") Assert.True(goods.StockChanges > 0 && goods.StockedSites > 0, $"{map}: {goods}");
-        Assert.True(buildings.Changes > 0 && buildings.WithEntrance > 0 && buildings.Flags > 0 && buildings.ActiveFlags > 0, $"{map}: {buildings}");
+        if (map != "C01") Check.True(goods.StockChanges > 0 && goods.StockedSites > 0, $"{map}: {goods}");
+        Check.True(buildings.Changes > 0 && buildings.WithEntrance > 0 && buildings.Flags > 0 && buildings.ActiveFlags > 0, $"{map}: {buildings}");
     }
 
     /// <summary>
@@ -292,7 +292,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
         var slipway = navy.CreateShipAtPlacement(0, home.Exits[^1].Cell, home.Cell);
         var run = new SettlerStreamTests.Run(world, output, probes, compareSettlers: false);
         for (int i = 0; i < 3; i++) run.Step();
-        Assert.True(home.Owner == 0 && far.Owner == 0, $"harbour owners {home.Owner}, {far.Owner}");
+        Check.True(home.Owner == 0 && far.Owner == 0, $"harbour owners {home.Owner}, {far.Owner}");
         bool Street(MapPos from, MapPos to) =>
             run.Host.Submit(new StartStreet(from.X, from.Y, false)).Queued && run.Host.Submit(new ExtendStreet(to.X, to.Y)).Queued;
         var castle = village.Buildings.First(b => b.Owner == 0);
@@ -363,7 +363,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                         packages.Remove(r.Id.Value);
                         break;
                     case PackageHolderChanged h:
-                        Assert.True(packages.ContainsKey(h.Package.Value), $"tick {record.Tick}: a holder of the unknown package {h.Package}");
+                        Check.True(packages.ContainsKey(h.Package.Value), $"tick {record.Tick}: a holder of the unknown package {h.Package}");
                         if (packages[h.Package.Value].Ship != 0 && !h.CargoShip.IsValid) Unloaded++;
                         packages[h.Package.Value] = (h.PlacedOnFlag, h.Carrier.IsValid ? h.Carrier.Value : 0, h.CargoShip.IsValid ? h.CargoShip.Value : 0);
                         HolderChanges++;
@@ -393,14 +393,14 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             string where = $"after tick {world.Tick}";
             ids.Clear();
             world.Query(EntityKind.Package, Everywhere(world), ids);
-            Assert.True(ids.Count == packages.Count, $"{where}: {ids.Count} packages live, {packages.Count} from the records");
+            Check.True(ids.Count == packages.Count, $"{where}: {ids.Count} packages live, {packages.Count} from the records");
             foreach (var id in ids)
             {
-                Assert.True(packages.TryGetValue(id.Value, out var held), $"{where}: package {id} is not in the records");
+                Check.True(packages.TryGetValue(id.Value, out var held), $"{where}: package {id} is not in the records");
                 Assert.True(world.TryGet<IPackageView>(id, out var p));
                 long ship = world.TryGet<IPackageCargoView>(id, out var cargo) && cargo.CargoShip.IsValid ? cargo.CargoShip.Value : 0;
                 var now = (p.PlacedOnFlag, p.Carrier.IsValid ? p.Carrier.Value : 0, ship);
-                Assert.True(now == held, $"{where}: package {id} ({p.Good.Key}): holder {now}, {held} from the records");
+                Check.True(now == held, $"{where}: package {id} ({p.Good.Key}): holder {now}, {held} from the records");
                 Compared++;
                 if (held.Lying) Lying++;
                 if (held.Carrier != 0) Carried++;
@@ -415,9 +415,9 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                 Assert.True(world.TryGet<IBuildingView>(id, out var b));
                 if (!b.UnderConstruction) continue;
                 under++;
-                Assert.True(sites.TryGetValue(id.Value, out var site), $"{where}: the site {id} ({b.Type?.Key}) is not in the records");
+                Check.True(sites.TryGetValue(id.Value, out var site), $"{where}: the site {id} ({b.Type?.Key}) is not in the records");
                 var flag = world.TryGet<IEntityView>(b.EntranceFlag, out var f) ? f.Cell : MapPos.None;
-                Assert.True(flag == site.Flag, $"{where}: site {id}: entrance flag at {flag}, {site.Flag} from the records");
+                Check.True(flag == site.Flag, $"{where}: site {id}: entrance flag at {flag}, {site.Flag} from the records");
                 SitesCompared++;
                 // the goods feed left a site's pile as it was while an upgrade ran (the scaffold reads the own construction)
                 if (b.Upgrading) continue;
@@ -425,11 +425,11 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                 foreach (var kv in b.SiteStock)
                     if (kv.Value > 0) live.Add((kv.Key, kv.Value));
                 live.Sort((x, y) => x.Good.Id.CompareTo(y.Good.Id));
-                Assert.True(live.SequenceEqual(site.Stock),
+                Check.True(live.SequenceEqual(site.Stock),
                     $"{where}: site {id} ({b.Type?.Key}): stock [{string.Join(", ", live)}], from the records [{string.Join(", ", site.Stock)}]");
                 if (live.Count > 0) StockedSites++;
             }
-            Assert.True(under == sites.Count, $"{where}: {under} sites live, {sites.Count} from the records");
+            Check.True(under == sites.Count, $"{where}: {under} sites live, {sites.Count} from the records");
         }
     }
 
@@ -468,7 +468,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                         buildings.Remove(r.Id.Value);
                         break;
                     case BuildingRenderInputsChanged i:
-                        Assert.True(buildings.ContainsKey(i.Building.Value), $"tick {record.Tick}: render inputs of the unknown building {i.Building}");
+                        Check.True(buildings.ContainsKey(i.Building.Value), $"tick {record.Tick}: render inputs of the unknown building {i.Building}");
                         buildings[i.Building.Value] = i.Inputs;
                         Changes++;
                         break;
@@ -480,17 +480,17 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             string where = $"after tick {world.Tick}";
             ids.Clear();
             world.Query(EntityKind.Building, Everywhere(world), ids);
-            Assert.True(ids.Count == buildings.Count, $"{where}: {ids.Count} buildings live, {buildings.Count} from the records");
+            Check.True(ids.Count == buildings.Count, $"{where}: {ids.Count} buildings live, {buildings.Count} from the records");
             // the stream's store (StreamStore, as a mod keeps one): what the events said, building by building (a building at
             // the start's values, None, it answers as the start), and the village's values
-            Assert.True(stream.Count <= buildings.Count, $"{where}: {stream.Count} buildings in the stream's store, {buildings.Count} from the records");
+            Check.True(stream.Count <= buildings.Count, $"{where}: {stream.Count} buildings in the stream's store, {buildings.Count} from the records");
             var differences = StreamDifferential.Differences(stream, ((World)world).System<VillageSystem>());
-            Assert.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
+            Check.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             var queries = world.View<IMilitaryQueries>();
             foreach (var id in ids)
             {
-                Assert.True(buildings.TryGetValue(id.Value, out var inputs), $"{where}: building {id} is not in the records");
-                Assert.True(stream.Get(id) == inputs, $"{where}: building {id}: the stream's store {stream.Get(id)}, the records {inputs}");
+                Check.True(buildings.TryGetValue(id.Value, out var inputs), $"{where}: building {id} is not in the records");
+                Check.True(stream.Get(id) == inputs, $"{where}: building {id}: the stream's store {stream.Get(id)}, the records {inputs}");
                 Assert.True(world.TryGet<IBuildingView>(id, out var b) && world.TryGet<IMilitaryBuildingView>(id, out var m));
                 world.TryGet<IMilitaryBuildingView>(id, out m);
                 var flag = b.EntranceFlag.IsValid && world.TryGet<IFlagView>(b.EntranceFlag, out var f) ? f.Cell : MapPos.None;
@@ -500,7 +500,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                     m.CatapultFireStamp > 0f, b.UnderConstruction, buffs);
                 if (buffs.Applies != 0) BuffTests++;
                 if (buffs.Holds != 0) Buffed++;
-                Assert.True(live == inputs, $"{where}: building {id} ({b.Type?.Key}): render inputs\n  live    {live}\n  records {inputs}");
+                Check.True(live == inputs, $"{where}: building {id} ({b.Type?.Key}): render inputs\n  live    {live}\n  records {inputs}");
                 Compared++;
                 if (!inputs.EntranceFlag.IsNone) WithEntrance++;
                 if (inputs.CatapultFiring) Firing++;
@@ -553,7 +553,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                         routes.Remove(r.Id.Value);
                         break;
                     case ShipRenderInputsChanged i:
-                        Assert.True(ships.TryGetValue(i.Ship.Value, out var before), $"tick {record.Tick}: render inputs of the unknown ship {i.Ship}");
+                        Check.True(ships.TryGetValue(i.Ship.Value, out var before), $"tick {record.Tick}: render inputs of the unknown ship {i.Ship}");
                         if (before is { Finished: false })
                         {
                             if (i.Inputs.Finished) Launched++;
@@ -563,7 +563,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                         Changes++;
                         break;
                     case ShipRouteServedChanged s:
-                        Assert.True(routes.ContainsKey(s.Route.Value), $"tick {record.Tick}: the unknown route {s.Route} is served");
+                        Check.True(routes.ContainsKey(s.Route.Value), $"tick {record.Tick}: the unknown route {s.Route} is served");
                         routes[s.Route.Value] = s.Served;
                         RouteChanges++;
                         break;
@@ -575,18 +575,18 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             string where = $"after tick {world.Tick}";
             ids.Clear();
             world.Query(EntityKind.Ship, Everywhere(world), ids);
-            Assert.True(ids.Count == ships.Count, $"{where}: {ids.Count} ships live, {ships.Count} from the records");
+            Check.True(ids.Count == ships.Count, $"{where}: {ids.Count} ships live, {ships.Count} from the records");
             // the stream's store (StreamStore, as a mod keeps one): what the events said, ship by ship, and the navy's values
-            Assert.True(stream.Count == ships.Count, $"{where}: {stream.Count} ships in the stream's store, {ships.Count} from the records");
+            Check.True(stream.Count == ships.Count, $"{where}: {stream.Count} ships in the stream's store, {ships.Count} from the records");
             var differences = StreamDifferential.Differences(stream, ((World)world).System<NavySystem>());
-            Assert.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
+            Check.True(differences.Count == 0, $"{where}: the stream's store:\n{string.Join("\n", differences)}");
             foreach (var id in ids)
             {
-                Assert.True(ships.TryGetValue(id.Value, out var inputs) && inputs is not null, $"{where}: ship {id} has no render inputs from the records");
-                Assert.True(stream.TryGet(id, out var streamed) && streamed == inputs, $"{where}: ship {id}: the stream's store {streamed}, the records {inputs}");
+                Check.True(ships.TryGetValue(id.Value, out var inputs) && inputs is not null, $"{where}: ship {id} has no render inputs from the records");
+                Check.True(stream.TryGet(id, out var streamed) && streamed == inputs, $"{where}: ship {id}: the stream's store {streamed}, the records {inputs}");
                 Assert.True(world.TryGet<IShipView>(id, out var view));
                 var live = new ShipRenderInputs(view.State, view.RemainingMain, view.RemainingFrame);
-                Assert.True(live == inputs, $"{where}: ship {id}: render inputs\n  live    {live}\n  records {inputs}");
+                Check.True(live == inputs, $"{where}: ship {id}: render inputs\n  live    {live}\n  records {inputs}");
                 Assert.Equal(view.Finished, inputs!.Value.Finished);
                 Compared++;
                 if (!view.Finished) Unfinished++;
@@ -594,7 +594,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             }
             ids.Clear();
             world.Query(EntityKind.ShipRoute, Everywhere(world), ids);
-            Assert.True(ids.Count == routes.Count, $"{where}: {ids.Count} routes live, {routes.Count} from the records");
+            Check.True(ids.Count == routes.Count, $"{where}: {ids.Count} routes live, {routes.Count} from the records");
             foreach (var id in ids)
             {
                 Assert.True(world.TryGet<IShipRouteView>(id, out var route));
@@ -602,7 +602,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                 bool served = false;
                 foreach (var ship in route.Ships)
                     if (world.TryGet<IShipView>(ship, out _)) served = true;
-                Assert.True(routes.TryGetValue(id.Value, out bool known) && known == served, $"{where}: route {id}: served {served}, the records say {known}");
+                Check.True(routes.TryGetValue(id.Value, out bool known) && known == served, $"{where}: route {id}: served {served}, the records say {known}");
                 if (served) Served++;
                 else Unserved++;
             }
@@ -647,15 +647,15 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
             string where = $"after tick {world.Tick}";
             ids.Clear();
             world.Query(EntityKind.Animal, Everywhere(world), ids);
-            Assert.True(ids.Count == animals.Count, $"{where}: {ids.Count} animals live, {animals.Count} from the records");
+            Check.True(ids.Count == animals.Count, $"{where}: {ids.Count} animals live, {animals.Count} from the records");
             foreach (var id in ids)
             {
-                Assert.True(animals.TryGetValue(id.Value, out var sample), $"{where}: animal {id} is not in the records");
+                Check.True(animals.TryGetValue(id.Value, out var sample), $"{where}: animal {id} is not in the records");
                 Assert.True(world.TryGet<IMotionView>(id, out var view));
                 // an animal made in a gap or by the build has its first sample with the next tick's record
                 if (sample is null && (last.BetweenTicks || last.Tick < 0)) continue;
                 var live = view.Motion;
-                Assert.True(sample == live, $"{where}: animal {id}: motion\n  live    {live}\n  records {sample}");
+                Check.True(sample == live, $"{where}: animal {id}: motion\n  live    {live}\n  records {sample}");
                 Compared++;
                 if (live.Moving) Walking++;
                 if ((live.Flags & MotionFlags.Dying) != 0) Dying++;
@@ -715,7 +715,7 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                         deposits.Remove(r.Id.Value);
                         break;
                     case DepositGrowthChanged g:
-                        Assert.True(deposits.ContainsKey(g.Deposit.Value), $"tick {record.Tick}: a course of the deposit {g.Deposit}, which was not shown");
+                        Check.True(deposits.ContainsKey(g.Deposit.Value), $"tick {record.Tick}: a course of the deposit {g.Deposit}, which was not shown");
                         deposits[g.Deposit.Value] = new Course
                         {
                             Growth = g.Growth, GrowthPerTick = g.GrowthPerTick, DepletedTicks = g.DepletedTicks, DepletedPerTick = g.DepletedPerTick,
@@ -741,23 +741,23 @@ public sealed class WorldStreamTests(ITestOutputHelper output)
                     continue;
                 }
                 shown++;
-                Assert.True(deposits.TryGetValue(id.Value, out var c), $"{where}: the shown deposit {id} is not in the records");
-                Assert.True(c.Growth == view.Growth && c.DepletedTicks == view.DepletedTicks,
+                Check.True(deposits.TryGetValue(id.Value, out var c), $"{where}: the shown deposit {id} is not in the records");
+                Check.True(c.Growth == view.Growth && c.DepletedTicks == view.DepletedTicks,
                     $"{where}: deposit {id}: growth {view.Growth:R}, removal {view.DepletedTicks} live; {c.Growth:R} (+{c.GrowthPerTick:R}), {c.DepletedTicks} (+{c.DepletedPerTick}) from the records");
                 // the scene's class: what it follows equals the view, and it follows every deposit that grows or disappears
                 if (scene.CourseOf(id) is { } followed)
                 {
-                    Assert.True(followed.Growth == view.Growth && followed.DepletedTicks == view.DepletedTicks,
+                    Check.True(followed.Growth == view.Growth && followed.DepletedTicks == view.DepletedTicks,
                         $"{where}: deposit {id}: growth {view.Growth:R}, removal {view.DepletedTicks} live; the scene follows {followed.Growth:R}, {followed.DepletedTicks}");
                     Followed++;
                 }
-                else Assert.True(view.Growth >= 1.0f && view.DepletedTicks == 0,
+                else Check.True(view.Growth >= 1.0f && view.DepletedTicks == 0,
                     $"{where}: deposit {id} (growth {view.Growth:R}, removal {view.DepletedTicks}) is not followed by the scene");
                 Compared++;
                 if (view.Growth < 1.0f) Growing++;
                 if (view.DepletedTicks > 0) Depleting++;
             }
-            Assert.True(shown == deposits.Count, $"{where}: {shown} shown deposits live, {deposits.Count} from the records");
+            Check.True(shown == deposits.Count, $"{where}: {shown} shown deposits live, {deposits.Count} from the records");
         }
     }
 }

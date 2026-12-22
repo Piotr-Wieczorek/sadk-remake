@@ -35,7 +35,6 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         return loaded;
     }
 
-    [Heavy]
     [Fact]
     public void AFightSavedAndLoadedSavesToTheSameBytes()
     {

@@ -24,6 +24,11 @@ public sealed class SacrificeTests(ITestOutputHelper output)
     {
         public World World { get; } = world;
         public List<(int Tick, SimEvent Event)> Events { get; } = new();
+        /// <summary>
+        /// Whether every tick's state hash is kept in <see cref="Checksums"/>: only for a test that compares them. The hash of
+        /// the whole world costs several times the tick it follows.
+        /// </summary>
+        public bool HashTicks { get; set; }
         public List<uint> Checksums { get; } = new();
         public SacrificeSystem Sacrifices => World.System<SacrificeSystem>();
         public VillageSystem Village => World.System<VillageSystem>();
@@ -35,7 +40,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
                 World.BeginTick();
                 World.UpdateSystems();
                 Take();
-                Checksums.Add(World.ComputeStateHash());
+                if (HashTicks) Checksums.Add(World.ComputeStateHash());
                 if (until?.Invoke() == true) return;
             }
         }
@@ -234,7 +239,6 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Assert.True(r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Accepted);
     }
 
-    [Heavy]
     [Fact]
     public void ResearchTakesItsDurationAndThenAllowsTheOrder()
     {
@@ -440,6 +444,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Run? Session()
         {
             if (Open() is not { } r) return null;
+            r.HashTicks = true;
             var a = PlaceFlame(r, 0);
             var b = PlaceFlame(r, 1);
             OrderAndDeliver(r, a, Def(r, "sacrifice_carrierSpeed"));

@@ -198,6 +198,7 @@ public sealed class ResizeTests(ITestOutputHelper output)
     /// Keeping the density on a map twice as large scatters about four times the objects; on a map half as large thins them to
     /// about a quarter; the same seed gives the same map.
     /// </summary>
+    [Heavy]
     [Fact]
     public void DensityScattersAndThins()
     {

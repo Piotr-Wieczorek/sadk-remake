@@ -16,7 +16,6 @@ namespace Sadk.Tests.Renderer;
 /// original's by name, else its first cost good's (<see cref="SacrificeIcons"/>). The registries are process-wide, so the
 /// tests that register run alone (the harmony collection).
 /// </summary>
-[Collection("harmony")]
 public sealed class ActionPanelArcTests
 {
     static readonly Vector2 ButtonSize = new(44, 45);
@@ -113,6 +112,7 @@ public sealed class ActionPanelArcTests
         const string box = "test.manyActions";
         var ran = new List<string>();
         SelectionAction Act(string name) => new(name) { Run = _ => ran.Add(name) };
+        using var own = new TestScope();
         using var registered = TestRegistrar.To.Register<IInfoBox>(InfoBoxes.Registry, box, new InfoBox(box, null, () => new EmptyPart())
         {
             // a gap among the box's own: SetSelectionKind fills the buttons without gaps

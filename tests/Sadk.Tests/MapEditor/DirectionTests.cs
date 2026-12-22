@@ -27,12 +27,11 @@ namespace Sadk.Tests.MapEditor;
 /// and taken with the object in set-up mode, kept in the map's section, a match's world and its save and in no checksum, and
 /// turned, mirrored and kept by the tools that move a part of the map.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class DirectionTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord";
 
-    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+    readonly IDisposable spawnKind = TestScope.With(new SpawnPointEditKind());
     readonly string folder = Path.Combine(Path.GetTempPath(), "sadk-mapeditor-directions-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()

@@ -39,7 +39,6 @@ public sealed class GoodsOrdersTests
         return (world, MatchKit.Host(world), village.BuildingAt(cell)!);
     }
 
-    [Heavy]
     [Fact]
     public void ALayerAskingTheBaseGamesLeavesTheMatchAsItWas()
     {
@@ -61,7 +60,6 @@ public sealed class GoodsOrdersTests
     /// site); routed at once (<see cref="TransportSystem.SetNextHop"/>), the transport carries it there, where the need is
     /// delivered.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AModGivesAPackageToANeedThroughTheLink()
     {
@@ -101,7 +99,6 @@ public sealed class GoodsOrdersTests
         Assert.DoesNotContain(need, transport.NeedsOf(site));
     }
 
-    [Heavy]
     [Fact]
     public void ALayerWithoutSuppliesKeepsTheSitesNeedsOpen()
     {

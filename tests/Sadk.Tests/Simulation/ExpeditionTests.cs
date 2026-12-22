@@ -62,7 +62,6 @@ public sealed class ExpeditionTests(ITestOutputHelper output)
         Assert.DoesNotContain(ship.Id, route.Ships);
     }
 
-    [Heavy]
     [Fact]
     public void AnExpeditionLandsAndPlacesItsBuilding()
     {

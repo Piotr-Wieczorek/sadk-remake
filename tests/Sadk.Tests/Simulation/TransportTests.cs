@@ -313,7 +313,6 @@ public sealed class TransportTests(ITestOutputHelper output)
         Assert.True(Core.Game.Settlers.Kernels.PhaseSchedule.IsDue(unchecked((uint)claimed), carrier.IdLo, 7), $"claimed at {claimed}, id phase {carrier.IdLo % 7}");
     }
 
-    [Heavy]
     [Fact]
     public void ACarrierAtAFullFlagGivesThePackageUpAfterThreeHundredSixtyFailedTries()
     {

@@ -14,7 +14,6 @@ namespace Sadk.Tests.Mods;
 /// smiths over the base, its consumer of <see cref="SoundEvents.Started"/> hears what starts; unloaded, nothing of it stays.
 /// The registries are process-wide, so the test runs alone (the harmony collection).
 /// </summary>
-[Collection("harmony")]
 public sealed class AudioModTests : IDisposable
 {
     readonly ModTestKit kit = new();

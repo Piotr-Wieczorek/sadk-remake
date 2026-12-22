@@ -17,7 +17,6 @@ namespace Sadk.Tests.Mods;
 /// match plays on as the saved one does. A good naming a class no mod registers stops the load.
 /// Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class HeraldModTests : IDisposable
 {
     readonly ModTestKit kit = new();

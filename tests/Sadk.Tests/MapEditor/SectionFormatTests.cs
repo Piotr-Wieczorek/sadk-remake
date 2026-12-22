@@ -15,9 +15,12 @@ namespace Sadk.Tests.MapEditor;
 /// object section, a loaded mod's section the editor knows nothing of, a section of a mod that is not loaded. Check map says which
 /// sections nobody reads and which Save leaves out.
 /// </summary>
-[Collection("harmony")]
-public sealed class SectionFormatTests
+public sealed class SectionFormatTests : IDisposable
 {
+    readonly TestScope scope = new();
+
+    public void Dispose() => scope.Dispose();
+
     [SimSystem("test.towers")]
     sealed class Towers : SimSystem, IMapSectionSource
     {

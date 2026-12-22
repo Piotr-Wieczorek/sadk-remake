@@ -28,32 +28,29 @@ namespace Sadk.Tests.Mods;
 /// is declared with it and gone after it, and its declaration of core.game's fog switch with another type is left out with
 /// both owners named. The registries are process-wide, so the test runs alone (the harmony collection).
 /// </summary>
-[Collection("harmony")]
 public sealed class RenderModTests : IDisposable
 {
     readonly ModTestKit kit = new();
 
+    public RenderModTests() => RegisterBase();
+
     public void Dispose() => kit.Dispose();
 
-    static readonly bool based = RegisterBase();
-
-    // core.game's clip event kinds, character families, minimap parts, map layers and shader globals into the process's scope,
+    // core.game's clip event kinds, character families, minimap parts, map layers and shader globals into the test's scope,
     // not as core.game (a test's mod set takes its mods' entries away by their ids)
-    static bool RegisterBase()
+    static void RegisterBase()
     {
-        var to = RegistrySet.Default.For("test.base");
+        var to = RegistrySet.Current.For("test.base");
         ClipEventKinds.Register(to);
         CharacterLibrary.RegisterOriginalFamilies(to);
         MinimapContributors.Register(to);
         RendererMod.RegisterLayers(to);
         RendererMod.RegisterGlobals(to);
-        return true;
     }
 
     [Fact]
     public void AModsClipEventKindAndCharacterClassTakeEffectAndTheBaseGamesAreBackOnUnload()
     {
-        _ = based;
         Check(loaded: false);
         var dir = kit.Mod("rendermod", extra: "<Assemblies><Client>bin/RenderMod.dll</Client></Assemblies>");
         Directory.CreateDirectory(Path.Combine(dir, "bin"));
@@ -166,7 +163,7 @@ public sealed class RenderModTests : IDisposable
         // the shader globals: the mod's own declared with it and gone after it; its Float under the fog switch's name left out
         // with both owners named, core.game's Bool standing
         var server = new RecordingGlobals();
-        var followed = new ShaderGlobalServer(server).Follow(RegistrySet.Default);
+        var followed = new ShaderGlobalServer(server).Follow(RegistrySet.Current);
         Assert.Equal(loaded, server.Declared.ContainsKey(ClientName.Glow));
         Assert.Equal(Godot.RenderingServer.GlobalShaderParameterType.Bool, server.Declared[FogOfWarLayer.OnGlobal]);
         Assert.Equal(loaded ? new[] { $"{FogOfWarLayer.OnGlobal}: rendermod's registration is left out, test.base's stands (a Float, not a Bool)" } : [],

@@ -22,7 +22,6 @@ namespace Sadk.Tests.MapEditor;
 /// Sacrifices and starting goods (docs/remake/map-editor.md §3.8): the map's two per-tribe lists changed through the set-up mode,
 /// undone and saved, used by a match on the map; what a tribe can be given; a new map's defaults.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class TribeSetupTests
 {
     // the shipped mapeditor/newmap.xml

@@ -11,8 +11,8 @@ using Sadk.Tests.Simulation;
 namespace Sadk.Tests.Campaign;
 
 /// <summary>
-/// The 11 missions' packages, <c>DontWantToLose</c> progression, main-menu campaign scroller math,
-/// and 10,000-tick headless campaign script runs.
+/// The 11 missions' packages, <c>DontWantToLose</c> progression and main-menu campaign scroller math. The maps' own runs are
+/// <c>Simulation/MapScriptTests</c>' campaign runs.
 /// </summary>
 public sealed class CampaignMissionTests
 {
@@ -110,47 +110,6 @@ public sealed class CampaignMissionTests
         var bottomTarget = MainMenuRules.ScrollTarget(new Vector2(960f, 540f), scrollerFrame);
         Assert.Equal(1f, bottomTarget.Y);
         Assert.Equal(scrollerFrame.Size.Y - bigChild.Y, MainMenuRules.BigChildOffset(bottomTarget, scrollerFrame.Size, bigChild).Y);
-    }
-
-    [Heavy]
-    [Theory]
-    [InlineData("C01")]
-    [InlineData("C02")]
-    [InlineData("C03")]
-    [InlineData("C04")]
-    [InlineData("C05")]
-    [InlineData("C06")]
-    [InlineData("C07")]
-    [InlineData("C08")]
-    [InlineData("C09")]
-    [InlineData("C10")]
-    [InlineData("C11")]
-    public void ACampaignMapRunsTenThousandTicksWithoutLuaErrors(string name)
-    {
-        if (!MatchKit.Available) return;
-        var map = MatchKit.Map(name);
-        Assert.True(map.IsCampaign);
-        Assert.NotNull(map.Script);
-
-        var log = new List<string>();
-        var world = MatchKit.BuildScripted(map, log);
-        var host = MatchKit.Host(world);
-        _ = host.Flush();
-
-        for (int i = 0; i < 10_000; i++)
-        {
-            foreach (var r in host.Step(1).Records)
-            {
-                if (r.Events.ToArray().Any(e => e is ScriptUi { Function: "menu.startCinematic" }))
-                    Assert.True(host.Submit(new CinematicFinished(), force: true).Queued);
-            }
-        }
-
-        var script = world.System<MapScriptSystem>();
-        Assert.Equal(9_999, world.Tick);
-        Assert.Equal(0, script.ErrorCount);
-        Assert.Empty(script.Reports);
-        Assert.DoesNotContain(log, line => line.Contains("Lua error", StringComparison.Ordinal) || line.Contains("Lua internal error", StringComparison.Ordinal));
     }
 
     // the match's end as the typed DontWantToLose reaches it

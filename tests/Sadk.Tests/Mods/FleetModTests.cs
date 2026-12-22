@@ -21,7 +21,6 @@ namespace Sadk.Tests.Mods;
 /// MP_6P_ship_ahoi player 0 holds both ends of a route: two new ships both take it up (the base game: one), a docked ship
 /// stays off the routes and afloat at its anchorage, and undocked takes the route up again. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class FleetModTests : IDisposable
 {
     const string Map = "MP_6P_ship_ahoi";

@@ -12,7 +12,7 @@ namespace Sadk.Tests.Mods;
 /// match set's mods that are not built in carry their content hash (mods.md §9.1). The base game alone records neither part,
 /// so its bytes stay as they were (<see cref="Sadk.Tests.Simulation.MatchIdentityTests"/>).
 /// </summary>
-[Collection("harmony")]   // patches are process-wide
+[Collection("harmony")]
 public sealed class PatchIdentityTests : IDisposable
 {
     readonly ModTestKit kit = new();
@@ -70,7 +70,6 @@ public sealed class PatchIdentityTests : IDisposable
 
         // the checksum: the patches' fingerprint when there are any, nothing without them (a world of the engine alone sums the same)
         var engineOnly = new World(SimulationCatalog.Build(Array.Empty<SimulationSource>()), Setup);
-        Assert.NotEqual(unpatched.ComputeStateHash(), patched.ComputeStateHash());
         Assert.NotEqual(unpatched.ComputeStateHash(), patched.ComputeStateHash());
         Assert.Equal(engineOnly.ComputeStateHash(), unpatched.ComputeStateHash());
 

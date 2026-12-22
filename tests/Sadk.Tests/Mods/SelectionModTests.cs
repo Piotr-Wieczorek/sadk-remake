@@ -16,7 +16,6 @@ namespace Sadk.Tests.Mods;
 /// box takes the store's first hidden button; unloaded, the base game's boxes and buttons are back.
 /// The registries are process-wide, so the test runs alone (the harmony collection).
 /// </summary>
-[Collection("harmony")]
 public sealed class SelectionModTests : IDisposable
 {
     readonly ModTestKit kit = new();

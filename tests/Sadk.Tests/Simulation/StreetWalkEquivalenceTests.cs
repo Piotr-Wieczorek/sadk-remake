@@ -54,7 +54,7 @@ public class StreetWalkEquivalenceTests
             var y = layered.ComputeStateHashes();
             Assert.Equal(x.Count, y.Count);
             for (int i = 0; i < x.Count; i++)
-                Assert.True(x[i] == y[i], $"tick {plain.Tick}: {x[i].Id} {x[i].Hash:x8} / {y[i].Id} {y[i].Hash:x8}");
+                Check.True(x[i] == y[i], $"tick {plain.Tick}: {x[i].Id} {x[i].Hash:x8} / {y[i].Id} {y[i].Hash:x8}");
         }
         var net = plain.System<StreetNetSystem>();
         for (int p = 0; p < 8; p++)
@@ -70,10 +70,10 @@ public class StreetWalkEquivalenceTests
                         Assert.Equal(s.Path.Contains(c), s.ContainsCell(c));
                     }
             }
-        Assert.True(streets > 10, $"{streets} streets");
+        Check.True(streets > 10, $"{streets} streets");
         // the layered match asked the full query for every step its walkers took
         int asked = ((ForwardingStepSpeed)layered.System<SettlerSystem>().StepSpeedRule).Asked;
-        Assert.True(asked > 2000, $"{asked} steps asked");
+        Check.True(asked > 2000, $"{asked} steps asked");
     }
 
     static SlotUse Steps(params SlotUse[] steps)

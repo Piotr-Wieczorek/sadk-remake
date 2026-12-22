@@ -16,7 +16,6 @@ namespace Sadk.Tests.MapEditor;
 /// the cells' flags derived anew (a cell whose flags change losing its ground resource, counted), a resource swap keeping its
 /// amount, an object swap across kinds, lines building on the ones before, and the undo to the byte.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class SwapTests
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -106,7 +105,7 @@ public sealed class SwapTests
     public void ObjectsAndResourcesSwapAcrossKinds()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var resources = world.System<ResourceSystem>();

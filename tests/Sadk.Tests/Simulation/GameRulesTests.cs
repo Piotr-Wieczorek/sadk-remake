@@ -162,8 +162,6 @@ public sealed class GameRulesTests
         var off = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog(MatchKit.RuleLayersOff));
         var layered = MatchKit.Build(map, MatchKit.Setup(map), MatchKit.RuleLayersCatalog());
         Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
-        Assert.Equal(core.ComputeStateHash(), off.ComputeStateHash());
-        Assert.NotEqual(core.ComputeStateHash(), layered.ComputeStateHash());
         Assert.NotEqual(core.ComputeStateHash(), layered.ComputeStateHash());
         Assert.Same(layered.Rules, ((IWorldView)layered).Rules);
     }

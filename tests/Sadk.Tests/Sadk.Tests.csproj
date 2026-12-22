@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- a test's code runs too short for the JIT's profiles to pay: gathering them costs more than they give back
+         (docs/development.md "Tests") -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -127,6 +130,8 @@
     <None Include="Simulation/SalzfeldSource/**" />
   </ItemGroup>
   <ItemGroup>
+    <!-- how long the tests take, for the order they start in (HeavyFirstOrderer) -->
+    <None Include="timings.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- the kept dump of the base game's open registries (RegistryDumpTests) -->
     <None Include="Mods/registries.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- the kept dump of every declared setting and the base game's options plan (SettingsDumpTests) -->

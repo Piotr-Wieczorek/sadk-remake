@@ -159,6 +159,8 @@ public sealed class TcpLockstepTests
                 Assert.True(p.Host!.Submit(new Note(p == host ? tick : 1000 + tick)).Queued);
             if (tick == 30) Thread.Sleep(70);
         });
+        // the pings come by the clock, the ticks as fast as the machine runs them: on until enough pings were answered
+        for (int target = 200; target <= 4000 && peers.Any(p => p.World!.Session.NetTickLength != 1); target += 80) RunTcp(peers, target);
 
         Assert.Equal(host.Host!.Log.Checksums, client.Host!.Log.Checksums);
         Assert.Equal(host.World!.ComputeStateHash(), client.World!.ComputeStateHash());
@@ -360,7 +362,6 @@ public sealed class TcpLockstepTests
 
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
         Assert.Equal(host.World.ComputeStateHash(), client.World!.ComputeStateHash());
-        Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.True(host.World.System<VillageSystem>().Buildings.Count >= initialBuildings + 4,
             "both players should have placed two buildings each");
         Assert.Equal(1, host.World.Session.GameSpeed);
@@ -384,7 +385,6 @@ public sealed class TcpLockstepTests
 
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
         Assert.Equal(host.World!.ComputeStateHash(), client.World!.ComputeStateHash());
-        Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.Equal(1, host.World.Session.NetTickLength);
         Assert.Equal(1, client.World.Session.NetTickLength);
     }

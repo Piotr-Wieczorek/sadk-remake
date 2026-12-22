@@ -11,7 +11,7 @@ namespace Sadk.Tests.Mods;
 /// sources and references, loaded into the mod's collectible context like a built mod's assembly. The test mods' own
 /// sources (tests/TestMods) are the source mods here.
 /// </summary>
-[Collection("harmony")]   // the patch mod patches process-wide
+[Collection("harmony")]
 public sealed class SourceModTests : IDisposable
 {
     readonly ModTestKit kit = new();

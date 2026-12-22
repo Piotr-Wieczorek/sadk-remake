@@ -36,7 +36,6 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
         return (world, host, records);
     }
 
-    [Heavy]
     [Fact]
     public void NpcsWalkTheMapInTheOriginalsStepTimesAndWorkersWithoutWorkGoHome()
     {
@@ -104,7 +103,6 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
         output.WriteLine($"settlers left: {settlers.Count}; draws {world.Random.Draws}; ids up to {world.Ids.Next}");
     }
 
-    [Heavy]
     [Fact]
     public void TheSameSessionTwiceGivesTheSameNetTickChecksums()
     {

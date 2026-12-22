@@ -14,6 +14,7 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class FlagPathCostBatchTests
 {
+    [Heavy]
     [Fact]
     public void OneSearchForManyTargetsLeavesWhatTheCallsOneByOneLeave()
     {

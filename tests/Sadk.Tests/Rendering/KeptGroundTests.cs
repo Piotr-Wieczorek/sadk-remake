@@ -210,9 +210,8 @@ public class KeptGroundTests(ITestOutputHelper output)
     /// how far the drawn terrain under its plot (the <c>GROUND</c> mesh of <c>PB_B_Sawmill01</c>) and its house's base (the
     /// <c>House</c> mesh's lowest vertices) leaves the heights the levels from the finest to the fine grid give there (the band a
     /// kept block draws in), with the selection point swept from the plot out to 600 units and back in four directions, for
-    /// every heading of the house in 60° steps; without the claim (the terrain before) and with it. Prints the numbers, the
-    /// extra triangles with the eye far away and the rebuild time of the kept blocks; checks that with the claim the ground
-    /// stays in the band.
+    /// every heading of the house in 60° steps, with the ground claimed. Prints the numbers; checks that the ground stays in the
+    /// band.
     /// </summary>
     [Heavy]
     [Theory]
@@ -258,10 +257,8 @@ public class KeptGroundTests(ITestOutputHelper output)
         float minY = house.Positions.Min(p => p.Y);
         var groundTris = ground.Primitives.SelectMany(p => p.Indices).Select(i => ground.Positions[i]).ToArray();
         var baseRing = house.Positions.Where(p => p.Y <= minY + 0.3f).Distinct().ToArray();
-        double worstBefore = 0, worstAfter = 0, houseBefore = 0, houseAfter = 0, cameraBefore = 0, cameraAfter = 0, nearBefore = 0;
-        int extraTriangles = 0, keptBlocks = 0, rebuiltBlocks = 0;
-        double buildMs = 0;
-        long keptBytes = 0;
+        double worst = 0, worstHouse = 0, worstCamera = 0;
+        int keptBlocks = 0;
         bool outside = false;
         for (int heading = 0; heading < 360; heading += 60)
         {
@@ -287,76 +284,44 @@ public class KeptGroundTests(ITestOutputHelper output)
                 return Math.Max(0, Math.Max(lo - y, y - hi));
             }
 
-            (double Plot, double House, double Near, double Camera, int Far) Sweep()
+            (double Plot, double House, double Camera) Sweep()
             {
                 var drawn = new DrawnTerrain(mesher, chain);
-                double plot = 0, home = 0, near = 0, cam = 0;
-                void Measure(Vector2 eye, float d)
+                double plot = 0, home = 0, cam = 0;
+                void Measure(Vector2 eye)
                 {
                     drawn.Look(eye);
-                    double here = 0;
-                    foreach (var p in plotPoints) here = Math.Max(here, Off(drawn, p));
-                    plot = Math.Max(plot, here);
-                    foreach (var p in housePoints)
-                    {
-                        double e = Off(drawn, p);
-                        home = Math.Max(home, e);
-                        here = Math.Max(here, e);
-                    }
-                    if (d <= 100) near = Math.Max(near, here);
+                    foreach (var p in plotPoints) plot = Math.Max(plot, Off(drawn, p));
+                    foreach (var p in housePoints) home = Math.Max(home, Off(drawn, p));
                 }
                 foreach (var dir in new[] { Vector2.UnitX, -Vector2.UnitX, Vector2.UnitY, -Vector2.UnitY })
                 {
-                    for (float d = 0; d <= 600; d += 4) Measure(at + dir * d, d);
-                    for (float d = 600; d >= 0; d -= 4) Measure(at + dir * d, d);
+                    for (float d = 0; d <= 600; d += 4) Measure(at + dir * d);
+                    for (float d = 600; d >= 0; d -= 4) Measure(at + dir * d);
                 }
                 // the default camera looking at the sawmill: the selection point 12.6 units toward the camera (Godot's +z)
                 var fresh = new DrawnTerrain(mesher, chain);
                 fresh.Look(at + new Vector2(0, 12.6f));
                 foreach (var p in all) cam = Math.Max(cam, Off(fresh, p));
-                // the eye far away: every block at its coarsest but the kept ones
-                var far = new DrawnTerrain(mesher, chain);
-                far.Look(at + new Vector2(5000, 5000));
-                int tris = 0;
-                for (int b = 0; b < mesher.Grid.Count; b++)
-                {
-                    var (min, max) = mesher.Grid.Rects[b];
-                    if (Vector2.Distance((min + max) / 2, at) < 150) tris += far.Triangles(b);
-                }
-                return (plot, home, near, cam, tris);
+                return (plot, home, cam);
             }
 
             mesher.Scales = new TerrainLodScales(mesher, chain, shape);
-            var off = Sweep();
             var blocks = mesher.BlocksUnder(area).ToList();
-            var rebuilt = mesher.Scales!.Keep(blocks, true);
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            long bytes = 0;
-            foreach (int b in blocks) bytes += mesher.BuildBlock(b, chain, 0).Bytes;
-            buildMs = Math.Max(buildMs, sw.Elapsed.TotalMilliseconds / blocks.Count);
-            keptBytes = Math.Max(keptBytes, bytes / blocks.Count);
+            mesher.Scales!.Keep(blocks, true);
             var on = Sweep();
-            worstBefore = Math.Max(worstBefore, off.Plot);
-            houseBefore = Math.Max(houseBefore, off.House);
-            cameraBefore = Math.Max(cameraBefore, off.Camera);
-            worstAfter = Math.Max(worstAfter, on.Plot);
-            houseAfter = Math.Max(houseAfter, on.House);
-            cameraAfter = Math.Max(cameraAfter, on.Camera);
-            extraTriangles = Math.Max(extraTriangles, on.Far - off.Far);
-            nearBefore = Math.Max(nearBefore, off.Near);
+            worst = Math.Max(worst, on.Plot);
+            worstHouse = Math.Max(worstHouse, on.House);
+            worstCamera = Math.Max(worstCamera, on.Camera);
             keptBlocks = Math.Max(keptBlocks, blocks.Count);
-            rebuiltBlocks = Math.Max(rebuiltBlocks, rebuilt.Count);
         }
         output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{detail} ground {groundDetail} {(shape ? "Shape" : "Distance")}: ground leaves the kept band under the plot {worstBefore:0.000} before, {worstAfter:0.0000} after; " +
-            $"under the house's base {houseBefore:0.000} before, {houseAfter:0.0000} after; either with the eye within 100: {nearBefore:0.000} before; " +
-            $"at the default camera {cameraBefore:0.000} before, {cameraAfter:0.0000} after; house base outside the plot box: {outside}; " +
-            $"{keptBlocks} blocks kept ({rebuiltBlocks} rebuilt), {extraTriangles} more triangles within 150 with the eye far away; " +
-            $"{buildMs:0.00} ms to build a kept block at the finest level, {keptBytes / 1024} KB kept on the CPU per block"));
+            $"{detail} ground {groundDetail} {(shape ? "Shape" : "Distance")}: the ground leaves the kept band under the plot by {worst:0.0000}, " +
+            $"under the house's base by {worstHouse:0.0000}, at the default camera by {worstCamera:0.0000}; {keptBlocks} blocks kept"));
         Assert.False(outside);
         // the finer levels blend each vertex by its own distance from the eye, so a blended triangle leaves the band between the
         // two levels' surfaces by a second-order amount (about a millimetre on this hill)
-        Assert.InRange(worstAfter, 0, 2e-3);
-        Assert.InRange(houseAfter, 0, 2e-3);
+        Assert.InRange(worst, 0, 2e-3);
+        Assert.InRange(worstHouse, 0, 2e-3);
     }
 }

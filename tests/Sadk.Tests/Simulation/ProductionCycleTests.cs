@@ -100,7 +100,6 @@ public sealed class ProductionCycleTests
     /// <summary>
     /// In a match, a sawmill whose type names the mod's cycle delivers every product twice; the match records the mod's cycle.
     /// </summary>
-    [Heavy]
     [Fact]
     public void AShippedTypeNamingAModsCycleRunsItInAMatch()
     {

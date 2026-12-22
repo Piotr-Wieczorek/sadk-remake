@@ -16,7 +16,6 @@ namespace Sadk.Tests.MapEditor;
 /// What the shaping tools carry besides the ground (docs/remake/map-editor.md §4.3, §3.4): Copy, Rotate and Mirror take the drawn
 /// cliffs along (Cliff mode), Mirror smooths its seam over a number of cells, and Routes connects all harbours in one step.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class CarriedCliffsTests
 {
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -147,7 +146,7 @@ public sealed class CarriedCliffsTests
     public void MirrorCarriesCliffsAndSmoothsItsSeam()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+        using var spawnKind = TestScope.With(new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);

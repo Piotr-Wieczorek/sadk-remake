@@ -31,7 +31,6 @@ public sealed class SettlerSaveTests
     /// Soldiers in the guard house and on their way to the attacked castle (before a fight exists, whose objects are the
     /// military's).
     /// </summary>
-    [Heavy]
     [Fact]
     public void TheSoldiersRoundTrip() => RoundTrip(Attack, 1300, 1405, 1420);
 

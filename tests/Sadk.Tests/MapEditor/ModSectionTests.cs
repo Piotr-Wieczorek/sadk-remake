@@ -21,7 +21,6 @@ namespace Sadk.Tests.MapEditor;
 /// saved, opened without the mod (kept to the byte) and with it, moved by a resize, taken off for the Original format, and in a
 /// match they do their work and come back from its save.
 /// </summary>
-[Collection("harmony")]
 public sealed class ModSectionTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord", SectionId = "beacons.map";

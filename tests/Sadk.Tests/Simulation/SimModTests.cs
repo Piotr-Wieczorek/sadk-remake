@@ -12,7 +12,6 @@ namespace Sadk.Tests.Simulation;
 /// assembly in a collectible context; its command and systems join the set's catalog, run, replay, and are released with
 /// the set.
 /// </summary>
-[Collection("harmony")]
 public sealed class SimModTests : IDisposable
 {
     readonly ModTestKit kit = new();

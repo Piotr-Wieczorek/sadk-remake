@@ -17,7 +17,6 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class SettlerClassTests
 {
-    [Heavy]
     [Fact]
     public void AWorkerDerivedFromTheBaseGamesWorksAndKeepsItsStateThroughASave()
     {

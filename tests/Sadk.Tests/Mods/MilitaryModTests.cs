@@ -25,7 +25,6 @@ namespace Sadk.Tests.Mods;
 /// component), the Doctrine of the Human Wave (idea 13, <c>src/Mods/HumanWave</c>: the group superiority as a rule
 /// that knows the striker's owner). Each uses only <c>[ModApi]</c> members and no Harmony. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class MilitaryModTests : IDisposable
 {
     const string Map = "MP_2P_ladybird_isle";

@@ -40,7 +40,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         for (int t = 0; t < 300; t++) again.Step();
         again.Report("MP_2P_steinfjord, loaded");
         output.WriteLine($"  buildings: {buildings}\n  goods: {goods}\n  animals: {animals}");
-        Assert.True(buildings.Compared > 0 && goods.Carried > 0 && animals.Walking > 0, $"{buildings}; {goods}; {animals}");
+        Check.True(buildings.Compared > 0 && goods.Carried > 0 && animals.Walking > 0, $"{buildings}; {goods}; {animals}");
     }
 
     /// <summary>
@@ -63,8 +63,8 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var (run, entry, held, over) = Sacrifice(world, effect, [buildings, speeds], compareSettlers: true, holds, workshop);
         run.Report($"MP_2P_steinfjord, {entry.Key}");
         output.WriteLine($"  {speeds.Raised} speed effects raised, {speeds.Lowered} lowered; {buildings}");
-        Assert.True(held && over, $"{entry.Key}: held {held}, over {over}");
-        if (effect == SacrificeEffectType.CarrierSpeed) Assert.True(speeds.Raised > 0 && speeds.Lowered > 0, $"{speeds.Raised} raised, {speeds.Lowered} lowered");
+        Check.True(held && over, $"{entry.Key}: held {held}, over {over}");
+        if (effect == SacrificeEffectType.CarrierSpeed) Check.True(speeds.Raised > 0 && speeds.Lowered > 0, $"{speeds.Raised} raised, {speeds.Lowered} lowered");
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
             else after |= holds;
         }
         output.WriteLine($"MP_2P_steinfjord: tick {world.Tick}: {tower.Type?.Key} buffed before {before}, during {during}, after {after}; {buildings}");
-        Assert.True(!before && during && !after, $"buffed before {before}, during {during}, after {after}");
+        Check.True(!before && during && !after, $"buffed before {before}, during {during}, after {after}");
     }
 
     /// <summary>
@@ -140,7 +140,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var (_, entry, held, over) = Sacrifice(world, SacrificeEffectType.CornDoubleProduction, [buildings], compareSettlers: false,
             () => village.BuffsOf(farm)[village.BuffKinds.IndexOf(BuildingBuffNames.Product)] == true, farm);
         output.WriteLine($"MP_2P_steinfjord: {entry.Key}: {buildings}");
-        Assert.True(held && over, $"{entry.Key}: held {held}, over {over}");
+        Check.True(held && over, $"{entry.Key}: held {held}, over {over}");
     }
 
     /// <summary>

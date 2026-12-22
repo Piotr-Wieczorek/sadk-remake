@@ -17,7 +17,6 @@ namespace Sadk.Tests.Mods;
 /// values go back to the start); a save's world announces in its build what a fresh store needs and goes on in step; the mod
 /// unloads cleanly. Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class StreamModTests : IDisposable
 {
     const string Map = "MP_2P_ladybird_isle";

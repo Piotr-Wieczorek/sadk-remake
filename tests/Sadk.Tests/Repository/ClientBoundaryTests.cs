@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -15,14 +16,35 @@ namespace Sadk.Tests.Repository;
 /// <c>host.World</c>, a system lookup on it). Loading the workspace takes about 18 s, hence <c>[Heavy]</c>.
 /// </summary>
 [Heavy]
-public class ClientBoundaryTests
+public class ClientBoundaryTests : IClassFixture<ClientBoundaryTests.Reading>
 {
-    static readonly Lazy<AuditWorkspace> Workspace = new(() =>
+    /// <summary>
+    /// The repository's projects and their files' semantic models, for as long as the class runs: every test walks the same
+    /// files, and a model keeps what it has bound, which is nearly all the time a walk takes.
+    /// </summary>
+    public sealed class Reading : IDisposable
     {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "Sadk.sln"))) dir = Path.GetDirectoryName(dir);
-        return AuditWorkspace.Load(dir ?? throw new DirectoryNotFoundException("the repository root"));
-    });
+        internal static Lazy<AuditWorkspace> Workspace { get; private set; } = Load();
+        internal static readonly ConcurrentDictionary<SyntaxTree, SemanticModel> Models = new();
+
+        static Lazy<AuditWorkspace> Load() => new(() =>
+        {
+            var dir = AppContext.BaseDirectory;
+            while (dir is not null && !File.Exists(Path.Combine(dir, "Sadk.sln"))) dir = Path.GetDirectoryName(dir);
+            return AuditWorkspace.Load(dir ?? throw new DirectoryNotFoundException("the repository root"));
+        });
+
+        public void Dispose()
+        {
+            Models.Clear();
+            Workspace = Load();
+        }
+    }
+
+    static Lazy<AuditWorkspace> Workspace => Reading.Workspace;
+
+    static SemanticModel Model(AuditProject project, SyntaxTree tree) =>
+        Reading.Models.GetOrAdd(tree, t => project.Compilation.GetSemanticModel(t));
 
     /// <summary>
     /// The presentation's projects. The map editor (<c>Sadk.MapEditor</c>) is not among them: its world stands still
@@ -193,7 +215,7 @@ public class ClientBoundaryTests
             var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
             foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
             {
-                var model = project.Compilation.GetSemanticModel(tree);
+                var model = Model(project, tree);
                 var lines = tree.GetText().Lines;
                 var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
                 foreach (var node in tree.GetRoot().DescendantNodes())
@@ -245,7 +267,7 @@ public class ClientBoundaryTests
             var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
             foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
             {
-                var model = project.Compilation.GetSemanticModel(tree);
+                var model = Model(project, tree);
                 var lines = tree.GetText().Lines;
                 var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
                 foreach (var node in tree.GetRoot().DescendantNodes())
@@ -540,7 +562,7 @@ public class ClientBoundaryTests
             var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
             foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
             {
-                var model = project.Compilation.GetSemanticModel(tree);
+                var model = Model(project, tree);
                 var lines = tree.GetText().Lines;
                 var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
                 foreach (var node in tree.GetRoot().DescendantNodes())
@@ -639,7 +661,7 @@ public class ClientBoundaryTests
             {
                 var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
                 if (name == "Sadk.Simulation" && !rel.StartsWith("src/Sadk.Simulation/ReadModel/", StringComparison.Ordinal)) continue;
-                var model = project.Compilation.GetSemanticModel(tree);
+                var model = Model(project, tree);
                 bool mod = !Interface.Contains(name) && name != "Sadk.Simulation";
                 foreach (var (node, text) in SimulationOnlyReads(model, tree))
                     if (!mod || !InSimulationType(node, model)) found.Add($"{rel}:{text}");
@@ -661,7 +683,7 @@ public class ClientBoundaryTests
         foreach (var tree in trees)
         {
             if (!inFiles(Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/'))) continue;
-            var model = project.Compilation.GetSemanticModel(tree);
+            var model = Model(project, tree);
             foreach (var type in tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
                 if (model.GetDeclaredSymbol(type) is INamedTypeSymbol symbol) drawing.Add(symbol);
         }
@@ -669,7 +691,7 @@ public class ClientBoundaryTests
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var tree in trees)
         {
-            var model = project.Compilation.GetSemanticModel(tree);
+            var model = Model(project, tree);
             var lines = tree.GetText().Lines;
             var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
             foreach (var node in tree.GetRoot().DescendantNodes())

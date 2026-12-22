@@ -16,9 +16,12 @@ namespace Sadk.Tests.MapEditor;
 /// are there: every one reads to its end, converts, saves in both formats and starts a match that runs. Check map's errors are the
 /// map's own and are listed, not failed (DnG's map pack has one: <c>sig5.s2m</c>, whose map maker put stones on a start position);
 /// such a map saves but starts no match. No DnG map is committed; while the folder is missing or empty the test passes without a map.
+/// The maps are dealt out to <see cref="Parts"/> cases, which run in parallel.
 /// </summary>
 public sealed class DngImportSampleTests(ITestOutputHelper output) : IDisposable
 {
+    const int Parts = 6;
+
     readonly string root = Path.Combine(Path.GetTempPath(), "sadk-mapeditor-dngsample-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -33,14 +36,24 @@ public sealed class DngImportSampleTests(ITestOutputHelper output) : IDisposable
         ? e
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_dng_maps");
 
-    static IEnumerable<string> Maps() =>
-        Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder, "*.s2m", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
+    // a part's maps: every Parts-th of them all
+    static List<string> Maps(int part) =>
+        Directory.Exists(Folder)
+            ? Directory.EnumerateFiles(Folder, "*.s2m", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Where((_, i) => i % Parts == part).ToList()
+            : [];
 
-    [Fact]
-    [Trait("Category", "Heavy")]
-    public void EveryDngMapImportsChecksSavesAndPlays()
+    [Heavy]
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void EveryDngMapImportsChecksSavesAndPlays(int part)
     {
-        if (!MatchKit.Available || !Maps().Any())
+        var maps = Maps(part);
+        if (!MatchKit.Available || maps.Count == 0)
         {
             output.WriteLine($"no DnG maps in {Folder}");
             return;
@@ -51,7 +64,7 @@ public sealed class DngImportSampleTests(ITestOutputHelper output) : IDisposable
         Directory.CreateDirectory(root);
         var failed = new List<string>();
         var ownErrors = new List<string>();
-        foreach (var file in Maps())
+        foreach (var file in maps)
         {
             string name = EditorMaps.Sanitize(Path.GetFileNameWithoutExtension(file));
             try
@@ -99,7 +112,7 @@ public sealed class DngImportSampleTests(ITestOutputHelper output) : IDisposable
                 failed.Add($"{Path.GetFileName(file)}: {e.Message}");
             }
         }
-        output.WriteLine($"{Maps().Count()} maps; {failed.Count} failed; {ownErrors.Count} with Check map's errors of their own:");
+        output.WriteLine($"{maps.Count} maps; {failed.Count} failed; {ownErrors.Count} with Check map's errors of their own:");
         foreach (var e in ownErrors) output.WriteLine("  " + e);
         Assert.Empty(failed);
     }

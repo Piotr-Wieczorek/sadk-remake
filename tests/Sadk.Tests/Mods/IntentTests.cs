@@ -10,7 +10,6 @@ namespace Sadk.Tests.Mods;
 /// patched, checked, bound; the bus with modes, overlays, handlers, events, listeners and routes. The test mod
 /// <c>IntentMod</c> is a real assembly in a collectible context; its views are strings.
 /// </summary>
-[Collection("harmony")]
 public sealed class IntentTests : IDisposable
 {
     readonly ModTestKit kit = new();

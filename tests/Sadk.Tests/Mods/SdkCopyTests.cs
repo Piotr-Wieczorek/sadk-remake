@@ -32,7 +32,6 @@ public sealed class SdkCopyTests : IDisposable
         return dir ?? throw new DirectoryNotFoundException("src/Sdk/example");
     }
 
-    [Heavy]
     [Fact]
     public void TheSdkCopiesTheModsDataFolderAndDropsAStaleFile()
     {

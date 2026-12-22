@@ -64,7 +64,7 @@ public sealed class StreamTests
         {
             var found = StreamDifferential.Differences(Plain, world.System<PlainProbes>())
                 .Concat(StreamDifferential.Differences(Marked, world.System<MarkedProbes>())).ToList();
-            Assert.True(found.Count == 0, $"{where}:\n{string.Join("\n", found)}");
+            Check.True(found.Count == 0, $"{where}:\n{string.Join("\n", found)}");
         }
     }
 
@@ -86,7 +86,7 @@ public sealed class StreamTests
             int t = world.Tick;
             if (Quiet(t))
             {
-                Assert.True(changes == 0, $"tick {t} changed nothing but announced {changes}");
+                Check.True(changes == 0, $"tick {t} changed nothing but announced {changes}");
                 quiet++;
             }
             if (t % 11 == 0) { if (t % 2 == 0) reusedSame++; else reusedOther++; }
@@ -94,14 +94,14 @@ public sealed class StreamTests
             if (t % 3 == 0 && t % 4 == 0 && t % 5 != 0 && t % 11 != 0) startSpawns++;
         }
         // the schedule went through every case
-        Assert.True(quiet > 50 && reusedSame > 5 && reusedOther > 5 && givenUp > 5 && startSpawns > 5, $"{quiet} {reusedSame} {reusedOther} {givenUp} {startSpawns}");
-        Assert.True(fed.Removals > 50, $"{fed.Removals} removals");
+        Check.True(quiet > 50 && reusedSame > 5 && reusedOther > 5 && givenUp > 5 && startSpawns > 5, $"{quiet} {reusedSame} {reusedOther} {givenUp} {startSpawns}");
+        Check.True(fed.Removals > 50, $"{fed.Removals} removals");
         // a probe spawned at the start's values costs no event: the plain store holds fewer probes than the source follows
         var plain = world.System<PlainProbes>();
-        Assert.True(fed.Plain.Count < plain.Probes.Count, $"{fed.Plain.Count} held, {plain.Probes.Count} followed");
+        Check.True(fed.Plain.Count < plain.Probes.Count, $"{fed.Plain.Count} held, {plain.Probes.Count} followed");
         // a store holds values only: the stream's struct is made of values (the generator refuses anything else)
         foreach (var f in typeof(ProbeShown).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
-            Assert.True(f.FieldType.IsValueType || f.FieldType == typeof(string), $"{f.Name} is a {f.FieldType}");
+            Check.True(f.FieldType.IsValueType || f.FieldType == typeof(string), $"{f.Name} is a {f.FieldType}");
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class StreamTests
             for (int i = 0; i < 150; i++) fed.Take(host.Step(1).Records);
             runs.Add(fed.Events);
         }
-        Assert.True(runs[0].Count > 100, $"{runs[0].Count} events");
+        Check.True(runs[0].Count > 100, $"{runs[0].Count} events");
         Assert.Equal(runs[0], runs[1]);
     }
 

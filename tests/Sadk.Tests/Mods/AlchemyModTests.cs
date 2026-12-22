@@ -22,7 +22,6 @@ namespace Sadk.Tests.Mods;
 /// loads with the recorded amounts.
 /// Skipped without a conversion.
 /// </summary>
-[Collection("harmony")]
 public sealed class AlchemyModTests : IDisposable
 {
     readonly ModTestKit kit = new();

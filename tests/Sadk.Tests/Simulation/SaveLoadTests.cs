@@ -189,7 +189,7 @@ public sealed class SaveLoadTests
     }
 
     /// <summary>
-    /// One run of the session to <paramref name="end"/>, recording the checksum and state hash after every tick and saving at
+    /// One run of the session to <paramref name="end"/>, recording every system's state hash after every tick and saving at
     /// each of <paramref name="saveTicks"/> (before that tick's commands); then each save is loaded, saved again (the bytes must
     /// be equal) and run to the end with the commands from its tick on. Returns what differed.
     /// </summary>
@@ -203,11 +203,11 @@ public sealed class SaveLoadTests
         // settler orders are served in another order than in the uninterrupted game and the two part (AiSaveTests)
         var world = MatchKit.Build(map, computers ? null : MatchKit.WithoutComputers(map), catalog);
         var host = MatchKit.GameSpeedHost(world);
-        var reference = new Dictionary<int, (uint Checksum, uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
+        var reference = new Dictionary<int, IReadOnlyList<(string Id, uint Hash)>>();
         var saves = new List<(int Tick, byte[] Bytes)>();
         Drive(host, world, commands, end, t =>
         {
-            reference[t] = (world.ComputeStateHash(), world.ComputeStateHash(), world.ComputeStateHashes());
+            reference[t] = world.ComputeStateHashes();
             if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
         });
         var failures = new List<string>();
@@ -227,8 +227,7 @@ public sealed class SaveLoadTests
             {
                 if (diverged is not null) return;
                 // every system's state hash, the computer players' included
-                var r = reference[t];
-                var differ = loaded.ComputeStateHashes().Zip(r.Systems).Where(p => p.First.Hash != p.Second.Hash)
+                var differ = loaded.ComputeStateHashes().Zip(reference[t]).Where(p => p.First.Hash != p.Second.Hash)
                     .Select(p => p.First.Id).ToList();
                 if (differ.Count == 0) return;
                 diverged = $"{mapName} @{tick}: diverged at tick {t}: {string.Join(", ", differ)}";

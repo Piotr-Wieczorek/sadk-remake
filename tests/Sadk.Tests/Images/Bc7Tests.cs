@@ -76,7 +76,6 @@ public class Bc7Tests
         }
     }
 
-    [Heavy]
     [Fact]
     public void EncodingTwiceGivesTheSameBytes()
     {

@@ -23,7 +23,6 @@ namespace Sadk.Tests.Mods;
 /// package, is asked, and plays it: two worlds of it run alike, a save goes on as the match did, and without the mods the match says what is
 /// missing.
 /// </summary>
-[Collection("harmony")]
 public sealed class WholeMapModTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord", MapPath = "maps/highlands.sadkmap";
@@ -32,8 +31,8 @@ public sealed class WholeMapModTests : IDisposable
 
     public void Dispose()
     {
-        author.Dispose();
         player.Dispose();
+        author.Dispose();
     }
 
     [Heavy]

@@ -20,11 +20,10 @@ namespace Sadk.Tests.MapEditor;
 /// shipped presets (the original's whole-map tools rebuilt as rules, map-editor-devtools.md §3.5) against the original's code as
 /// read, each undone to the byte.
 /// </summary>
-[Collection(EditKindsCollection.Name)]
 public sealed class LogicTests(ITestOutputHelper output) : IDisposable
 {
     // caves are copied, added and removed here: their undo needs the spawn points' kind, which the editor registers when it loads
-    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
+    readonly IDisposable spawnKind = TestScope.With(new SpawnPointEditKind());
 
     public void Dispose() => spawnKind.Dispose();
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));
@@ -75,13 +74,18 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
     /// a copy built so, from the map as Save would write it, is the copy built on the calling thread, and collects the same places.
     /// </summary>
     [Fact]
-    public async Task ACopyBuiltOnAWorkerCollectsWhatOneBuiltHereDoes()
+    public void ACopyBuiltOnAWorkerCollectsWhatOneBuiltHereDoes()
     {
         if (!MatchKit.Available) return;
         var loaded = MatchKit.Map("MP_2P_steinfjord");
         var map = new LoadedMap(loaded.Ref, EditorWorlds.ExportMap(Open("MP_2P_steinfjord"), loaded.Map), false);
         var here = new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map));
-        var there = await Task.Run(() => new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map)));
+        // joined, not awaited: the test's registries are its thread's (TestScope)
+        MapEditing? built = null;
+        var worker = new Thread(() => built = new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map)));
+        worker.Start();
+        worker.Join();
+        var there = built!;
         Assert.Equal(Export(here.World), Export(there.World));
         var list = LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.forest"));
         var (a, _) = Apply(here, list);

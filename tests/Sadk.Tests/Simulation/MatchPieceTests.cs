@@ -186,7 +186,6 @@ public sealed class MatchPieceTests
         // switched off, the match checksums as the base game's: the toll's settings are not hashed by their values
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
         Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
-        Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
         Assert.Equal(original.ComputeStateHash(), Mapless(catalog, Values(false, 9)).ComputeStateHash());
         Assert.NotEqual(original.ComputeStateHash(), on.ComputeStateHash());
         Assert.NotEqual(on.ComputeStateHash(), Mapless(catalog, Values(true, 5)).ComputeStateHash());

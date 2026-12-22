@@ -12,7 +12,6 @@ namespace Sadk.Tests.Mods;
 /// The mods and the code a map package brings (docs/remake/map-editor.md §6.1, §6.3): read from the package, loaded for the map
 /// alone, taken away after it, and the question before its code runs.
 /// </summary>
-[Collection("harmony")]
 public sealed class MapModTests : IDisposable
 {
     const string MapPath = "maps/valley.sadkmap";

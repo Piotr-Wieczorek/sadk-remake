@@ -17,7 +17,6 @@ namespace Sadk.Tests.Simulation;
 /// Maps' scripts in C# (docs/remake/map-editor.md §6.2): compiled, run at the places of the tick, saved with the match, and what
 /// the compiler says to their authors.
 /// </summary>
-[Collection("harmony")]
 public sealed class MapCodeTests
 {
     const string MapName = "MP_2P_steinfjord";
@@ -131,7 +130,6 @@ public sealed class MapCodeTests
         }
         foreach (var other in new[] { b, loaded })
         {
-            Assert.Equal(a.World.ComputeStateHash(), other.World.ComputeStateHash());
             Assert.Equal(a.World.ComputeStateHash(), other.World.ComputeStateHash());
             Assert.Equal("5/5", other.Script.Code!.GetQuest("Hold the bridge").Progress);
             Assert.Empty(other.Script.Reports);
