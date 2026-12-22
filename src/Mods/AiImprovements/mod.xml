@@ -1,10 +1,9 @@
 <Mod id="ai-improvements" version="0.3.0">
   <Title>AI Improvements</Title>
   <Description>Adds two computer levels above Strong, Master and Nightmare, with cheats for the economy, faster sacrifices and construction without back-off. It changes the simulation: every player of a match needs it.</Description>
-  <Engine min="0.3" max="0.*"/>
   <Dependencies>
-    <!-- Level and LevelText exist since core.game 0.3.1 -->
-    <Requires id="core.game" version="^0.3.1"/>
+    <!-- 0.4: the bundled AI tasks run as named steps; a profile's tasks may run after one -->
+    <Requires id="core.game" version="^0.4.0"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/AiImprovements.dll</Simulation>

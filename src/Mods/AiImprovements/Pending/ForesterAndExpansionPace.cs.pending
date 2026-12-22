@@ -1,0 +1,21 @@
+// Rename to ForesterAndExpansionPace.cs and move next to NoBackoff.cs ONLY after the ForesterConstruction and
+// MilitaryBuildingCreation patches (see the chat) are applied; without them the mod does not compile.
+using Core.Game.AI;
+using Sadk.Engine.Content;
+
+namespace AiImprovements;
+
+/// <summary>
+/// Keeps <c>minimum</c> foresters (default 2) standing from the start, whatever the forest's amount, and shortens the wait
+/// after each placed military building from the original's 3 updates to <c>cooldown</c> (default 1).
+/// </summary>
+[AiTask("aiimprovements.pace")]
+[AiTaskAfter(AiTaskNames.Cells)]
+public sealed class Pace : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        c.Player.Construction.Forester.MinimumForesters = c.Use.Int("minimum", 2);
+        c.Player.Military.MilitaryCreation.CooldownAfterPlacement = c.Use.Int("cooldown", 1);
+    }
+}

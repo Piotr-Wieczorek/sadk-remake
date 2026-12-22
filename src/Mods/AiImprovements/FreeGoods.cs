@@ -17,7 +17,8 @@ namespace AiImprovements;
 /// and, with a finished barracks, one first-tier (level 0) melee soldier, one first-tier ranged soldier and one coin.</item>
 /// </list>
 /// </summary>
-[AiTask("aiimprovements.freeGoods", After = AiTaskNames.Economy)]
+[AiTask("aiimprovements.freeGoods")]
+[AiTaskAfter(AiTaskNames.Economy)]
 public sealed class FreeGoods : AiTask
 {
     public override void Run(in AiTaskContext c)

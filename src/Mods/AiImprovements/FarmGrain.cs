@@ -10,7 +10,8 @@ namespace AiImprovements;
 /// every 3000 ticks for Egyptians (good <c>egyptCorn</c>) and 1000 for the other nations (good <c>corn</c>); on Nightmare
 /// 1500 and 500. A farm is a building whose key contains "farm" (not the Egyptian goat farm).
 /// </summary>
-[AiTask("aiimprovements.farmGrain", After = AiTaskNames.Economy)]
+[AiTask("aiimprovements.farmGrain")]
+[AiTaskAfter(AiTaskNames.Economy)]
 public sealed class FarmGrain : AiTask
 {
     public override void Run(in AiTaskContext c)

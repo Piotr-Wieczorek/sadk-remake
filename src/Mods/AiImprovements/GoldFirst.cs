@@ -9,7 +9,8 @@ namespace AiImprovements;
 /// makes) while its gold mines plus its open gold needs are fewer than <c>goldMines</c> (default 5), and wants coin while its
 /// mints plus open coin needs are fewer than <c>mints</c> (default 2).
 /// </summary>
-[AiTask("aiimprovements.goldFirst", After = AiTaskNames.NeedCreation)]
+[AiTask("aiimprovements.goldFirst")]
+[AiTaskAfter(AiTaskNames.NeedCreation)]
 public sealed class GoldFirst : AiTask
 {
     public override void Run(in AiTaskContext c)

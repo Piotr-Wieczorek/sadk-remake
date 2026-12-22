@@ -9,7 +9,8 @@ namespace AiImprovements;
 /// switched off at <c>toolLimit</c> (default 15) or more (the base LockSmith switches them on below 20 and off from 20, so
 /// below 15 it is the base that keeps them on). Egypt has no plank good, so its brickyards are left alone.
 /// </summary>
-[AiTask("aiimprovements.productionLimits", After = AiTaskNames.Economy)]
+[AiTask("aiimprovements.productionLimits")]
+[AiTaskAfter(AiTaskNames.Economy)]
 public sealed class ProductionLimits : AiTask
 {
     public override void Run(in AiTaskContext c)

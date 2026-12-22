@@ -8,7 +8,8 @@ namespace AiImprovements;
 /// manager's public steps (<c>TryOrder</c>: its research, its needs, then the order), every <c>every</c> ticks (default 331),
 /// only while the player's sacrifices are on and a sacrifice building is idle.
 /// </summary>
-[AiTask("aiimprovements.minerStarve", After = AiTaskNames.Sacrifices)]
+[AiTask("aiimprovements.minerStarve")]
+[AiTaskAfter(AiTaskNames.Sacrifices)]
 public sealed class MinerStarve : AiTask
 {
     public override void Run(in AiTaskContext c)
